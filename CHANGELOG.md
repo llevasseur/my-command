@@ -5,6 +5,12 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-04
+
+### Changed
+
+- **`worktree begin` runs the repo's bootstrap by default.** A worktree made without `--bootstrap`, as the Copilot `/manage` and `/fb` skills did, no longer comes up with no env files linked. Pass `--no-bootstrap` to skip it; `--bootstrap` still works as a no-op. See [task-bootstrap](docs/features/task-bootstrap.md).
+
 ## 2026-10-31
 
 ### Added

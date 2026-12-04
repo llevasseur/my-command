@@ -257,6 +257,24 @@ test('worktree begin places the checkout under the named host’s directory', ()
   assert.throws(() => begin({ branch: 'feat/nope', host: 'vim' }), /unknown host: vim/);
 });
 
+test('worktree begin runs the repo bootstrap unless --no-bootstrap', () => {
+  const { dir, git } = repo();
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'scripts', 'bootstrap-worktree.sh'), 'touch bootstrapped\n');
+  git(['add', 'scripts']);
+  git(['commit', '-qm', 'bootstrap']);
+  const begin = (/** @type {Record<string, string | true>} */ flags) =>
+    /** @type {{ path: string; bootstrapped: { ok: boolean } | null }} */ (worktree(ctx(dir, ['begin'], flags)));
+
+  const ran = begin({ branch: 'feat/default' });
+  assert.equal(ran.bootstrapped?.ok, true);
+  assert.equal(existsSync(join(ran.path, 'bootstrapped')), true);
+
+  const skipped = begin({ branch: 'feat/skipped', 'no-bootstrap': true });
+  assert.equal(skipped.bootstrapped, null);
+  assert.equal(existsSync(join(skipped.path, 'bootstrapped')), false);
+});
+
 /**
  * A process carrying `marker` in its argv, orphaned rather than spawned as a child:
  * a reaped child of the test run would linger as a zombie and still read back alive.
