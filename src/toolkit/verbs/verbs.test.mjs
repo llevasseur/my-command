@@ -246,6 +246,31 @@ test('worktree begin --existing checks out a branch instead of creating one', ()
   assert.equal(head, execFileSync('git', ['rev-parse', 'feat/existing'], { cwd: dir, encoding: 'utf8' }).trim());
 });
 
+test('worktree begin --adopt reuses a checkout another tool made, and creates nothing', () => {
+  const { dir, git } = repo();
+  // A checkout outside any host directory, the way T3 Code places a thread's worktree.
+  const elsewhere = mkdtempSync(join(tmpdir(), 'adopt-'));
+  const made = join(elsewhere, 'thread-tree');
+  git(['worktree', 'add', '-q', made, '-b', 'feat/adopted']);
+  const before = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+
+  const r = /** @type {{ adopted: boolean; existing: boolean; path: string; shotsDir: string }} */ (
+    worktree(ctx(dir, ['begin'], { branch: 'feat/adopted', adopt: true }))
+  );
+  assert.equal(r.adopted, true);
+  assert.equal(r.existing, true);
+  assert.equal(realpathSync(r.path), realpathSync(made));
+  assert.ok(r.shotsDir);
+  assert.equal(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: dir, encoding: 'utf8' }), before);
+
+  // Nothing to adopt is a failure naming the branch, never a silent create.
+  assert.throws(() => worktree(ctx(dir, ['begin'], { branch: 'feat/nowhere', adopt: true })), /feat\/nowhere/);
+  assert.throws(
+    () => worktree(ctx(dir, ['begin'], { branch: 'feat/adopted', adopt: true, base: 'main' })),
+    /--base cannot apply/,
+  );
+});
+
 test('worktree begin places the checkout under the named host’s directory', () => {
   const { dir } = repo();
   const begin = (/** @type {Record<string, string>} */ flags) =>

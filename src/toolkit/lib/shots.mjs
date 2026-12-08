@@ -60,9 +60,12 @@ const RUN_DIR = /^run-(\d+)$/;
 /** Where `/verify` records what it did, inside its run directory. */
 export const VERDICT_FILE = 'verdict.json';
 
-/** The driver tiers `mycommand-verifier` reports, and the one that drives a browser. */
-export const TIERS = ['playwright', 'http', 'static'];
-const BROWSER_TIERS = new Set(['playwright']);
+/**
+ * The driver tiers `mycommand-verifier` reports, and the ones that drive a browser. `t3-preview`
+ * is T3 Code's own browser, driven through its `preview_*` tools when the agent runs inside T3.
+ */
+export const TIERS = ['playwright', 't3-preview', 'http', 'static'];
+const BROWSER_TIERS = new Set(['playwright', 't3-preview']);
 
 /** The four flat verdicts a round can end on. */
 export const VERDICTS = ['green', 'red', 'unverified', 'skipped'];

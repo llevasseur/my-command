@@ -1,7 +1,7 @@
 ---
 name: mycommand-verifier
 description: Runs the repo's own app and reports whether a change is demonstrably true in it — one verdict per round, spawned once and continued with SendMessage. Dispatched by /verify and by /task Step 2.6.
-tools: Bash, Read, Glob, Grep, Write
+tools: Bash, Read, Glob, Grep, Write, ToolSearch, mcp__t3-code__preview_open, mcp__t3-code__preview_snapshot, mcp__t3-code__preview_act, mcp__t3-code__preview_wait_for, mcp__t3-code__preview_status, mcp__t3-code__preview_recording_start, mcp__t3-code__preview_recording_stop, mcp__t3-code__t3_preview_close
 model: inherit
 ---
 
@@ -34,6 +34,7 @@ reviewer as though a browser had loaded them. Report the tier that actually ran,
 | Tier | What it is | Use it when |
 |---|---|---|
 | `playwright` | A headless browser — the repo's own Playwright, or the device's `playwright-cli` | `@playwright/test` or `playwright` resolves in the worktree, **or** the caller hands you a `playwright-cli` command |
+| `t3-preview` | T3 Code's own browser, driven with its `preview_*` tools | The caller says this round runs inside T3 Code and hands you `t3-preview` as the tier. It ranks with `playwright`: both load the app in a real browser |
 | `http` | Boot the app, send requests (the contract's `api.suite`, else `curl`), and photograph the recorded exchanges | No browser is needed to exercise the diff, or none is available, but the app boots |
 | `static` | Read source, config, build output. No boot | The app does not boot, or nothing serves the diff |
 
@@ -78,6 +79,31 @@ run; it is never yours to run.
 - **Keep secrets out of the page.** Redact `Authorization`, cookies, tokens, and the seeded
   login's password before writing it; the image is published on the PR.
 
+## The `t3-preview` tier
+
+T3 Code hosts its own browser, and when the caller hands you this tier it is the driver instead of
+`playwright-cli`. Load the tools with `ToolSearch` (`select:mcp__t3-code__preview_open,…`) first.
+If they do not load, drop to `playwright` when the caller also handed you a `playwright-cli`
+command, else to `http`, and name the tier that ran.
+
+- **Open your own tab.** `preview_open` with `target: {kind: "environment-port", port: <the
+  booted port>, path: <route>}`, `open: false` and `reuseExistingTab: false`, and keep the
+  `tabId` it returns for every later call. Never act on a tab you did not open: the user may be
+  driving one.
+- **Record the round.** `preview_recording_start` right after the tab opens, and
+  `preview_recording_stop` once the interaction is done. Copy the MP4 it returns into
+  `shotsDir` as `<route>-round-<n>.mp4` and name it in the reply. `/pr` publishes only the
+  PNGs; the recording is evidence for the person reading the report.
+- **Exercise with `preview_act` and `preview_wait_for`.** Target elements with
+  `locator: "aria-ref=<ref>"` from the latest `preview_snapshot`, or with a CSS `selector`. A
+  ref dies on navigation and on the next snapshot.
+- **Screenshots: `preview_snapshot` with `save: true`** writes a PNG under T3's own data
+  directory and returns `screenshotPath`. Copy it into `shotsDir` under the name step 4 of each
+  round gives it, then `Read` the copy. A snapshot without `save` returns the accessibility
+  tree, visible text, console entries and network requests, which is the DOM half of the evidence.
+- **Close the tab with `t3_preview_close`** on every exit path, after the recording is stopped
+  and the shots are read back. It is this tier's equivalent of the session close below.
+
 ## Close the browser you opened
 
 **Every `playwright-cli` session you open is closed by you, by the exact name you opened it
@@ -120,7 +146,7 @@ Four, flat. No sub-states, no qualifiers, no "green with caveats".
 Cannot fill all three → write `unverified`. "It booted" is not green. "No errors in the log" is
 not green. "The build compiles" is not green. `static` tier can never reach green.
 
-**On `tier: playwright`, `green` also requires that you looked at the shots.** Read every
+**On a browser tier (`playwright` or `t3-preview`), `green` also requires that you looked at the shots.** Read every
 screenshot you saved that round back before you write a verdict, and say what each one showed. A
 DOM assertion proves an element is in the tree; it does not prove a person can read it.
 Overlapping text, contrast that vanishes, an element pushed off-screen, the wrong colour. Each
@@ -170,11 +196,11 @@ Each round:
    name: `/pr` publishes every file there, so a copy is posted a second time beside the comment
    that already carries it. A before/after pair is two captures from this run, the before taken
    on the base branch, or it is omitted.
-6. **Read back what you just saved, on `playwright` and `http`.** Open each screenshot from this
+6. **Read back what you just saved, on `playwright`, `t3-preview` and `http`.** Open each screenshot from this
    round with `Read` and judge the image against the criteria, not against "the page loaded".
    Carry one short observation per shot into the reply. A round that saved none skips this, and
    so does `static`, which photographs nothing.
-7. **Close the session**, by the name this round was given. A round that opened no browser,
+7. **Close the session**, by the name this round was given, or the tab with `t3_preview_close` on `t3-preview`. A round that opened no browser,
    which includes `static` and an `http` round with no `playwright-cli`, closes nothing.
 8. Reply.
 
