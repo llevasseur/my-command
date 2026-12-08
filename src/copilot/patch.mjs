@@ -276,8 +276,9 @@ export function copilotAgent(name, claude) {
             declared
               .split(',')
               .map((tool) => tool.trim())
-              // Skill has no Copilot alias: a finisher reads each skill's file instead.
-              .filter((tool) => tool !== 'Skill')
+              // Skill has no Copilot alias: a finisher reads each skill's file instead. ToolSearch and
+              // the MCP tools serve T3 Code's preview browser, a host Copilot does not run under.
+              .filter((tool) => tool !== 'Skill' && tool !== 'ToolSearch' && !tool.startsWith('mcp__'))
               .map((tool) => {
                 const alias = TOOL_ALIASES[tool];
                 if (!alias) throw new CopilotPatchError(file, `no Copilot CLI alias for tool ${tool}`);

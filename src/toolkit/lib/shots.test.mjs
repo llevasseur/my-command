@@ -177,8 +177,11 @@ test('collecting a shots directory finds nested images and ignores everything el
   assert.deepEqual(collectShots(join(dir, 'absent')), []);
 });
 
-test('only the browser tier counts as having taken a screenshot', () => {
+test('only the browser tiers count as having taken a screenshot', () => {
   assert.equal(isBrowserTier('playwright'), true);
+  // T3 Code's preview browser loads the app the same way, so its shots publish the same way.
+  assert.equal(isBrowserTier('t3-preview'), true);
+  assert.equal(isPublishable({ tier: 't3-preview', verdict: 'green' }), true);
   assert.equal(isBrowserTier('http'), false);
   assert.equal(isBrowserTier('static'), false);
   assert.equal(isBrowserTier('anything else'), false);

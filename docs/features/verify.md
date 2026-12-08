@@ -95,7 +95,10 @@ Taken in order, highest available, and **always reported**:
 
 1. `playwright` — a headless browser: the repo's own installed Playwright, or a
    device-wide `playwright-cli` that `my-command-tools doctor` reports as
-   installed.
+   installed. Inside T3 Code the verifier drives T3's own preview browser
+   instead and reports `t3-preview`, which ranks with `playwright` and publishes
+   the same way. It also records each round as an MP4. See
+   [Running inside T3 Code](../specs/t3-host.md).
 2. `http` — boot plus HTTP requests: the contract's `api.suite` when it declares
    one, else `curl` probes. Every exchange goes into an evidence HTML page that
    `playwright-cli` photographs and the verifier reads back, as

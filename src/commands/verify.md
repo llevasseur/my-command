@@ -89,6 +89,15 @@ own close, so the sweep is the half that needs no cooperation from a run that is
 It never touches a session this scheme did not name, and `playwright-cli close-all` is never
 used — that would take a browser a human is driving.
 
+**Inside T3 Code, the browser is T3's.** When this session can call `mcp__t3-code__*` tools, tell
+the verifier its browser tier is `t3-preview`: it drives T3's own browser with the `preview_*`
+tools, records each round as an MP4, and copies its screenshots into the `shotsDir`. Everything
+else here is unchanged — the contract, `app start`, one verifier spawned once, repair in this
+run, and `shots record` — so `/pr` publishes those screenshots exactly as it publishes
+`playwright` ones. Hand it the `playwright-cli` command and a session name as well when `doctor`
+reports one, as its fallback if the preview tools do not load. The sweep below still runs, since
+it only touches `playwright-cli` sessions.
+
 Then `my-command-tools browser session --round 1` for the name this round opens under. `Agent`
 with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
 
@@ -116,11 +125,11 @@ with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
 driver, and its repo context are paid for once.
 
 It replies with a verdict — `green`, `red`, `unverified`, `skipped` — a tier, an `exercised`
-line, a path to its evidence, and the screenshots it saved. **On `playwright` it also reads each
+line, a path to its evidence, and the screenshots it saved, plus the recording on `t3-preview`. **On `playwright` and `t3-preview` it also reads each
 of those screenshots back, one `saw:` line per shot above the verdict, in three parts split by
 ` | `: the filename, a label naming what the shot is, and one sentence on what it proves.** A
-`green` on `playwright` is not reachable without it, and a screenshot contradicting the intent
-makes the verdict `red` however the DOM assertions read. A reply with shots, a `playwright`
+`green` on a browser tier is not reachable without it, and a screenshot contradicting the intent
+makes the verdict `red` however the DOM assertions read. A reply with shots, a browser
 tier, and no `saw:` lines has not looked at its own evidence — message it back for them rather
 than accepting the verdict; so has one whose `saw:` lines carry a filename and nothing else. It
 also lists what the round could not prove, one `gap:` line each. **The `http` tier reads its
@@ -194,7 +203,7 @@ question: with both log tails in hand the comparison is a function, not a judgem
 `http` round puts unexercised images in front of a reviewer as though a browser had loaded them,
 which is the one failure this record exists to prevent. An `http` round records `http`, and its
 caption on the PR says the images were rendered from recorded HTTP exchanges. The verb refuses a tier or verdict
-outside the four-and-three vocabulary rather than recording a typo.
+outside the four-tier, four-verdict vocabulary rather than recording a typo.
 
 The report:
 
@@ -202,7 +211,7 @@ The report:
 - the `exercised` line for a `green`, or what stood in the way for anything else,
 - the intent, and whether it was given or inferred,
 - contract or detection,
-- the evidence path,
+- the evidence path, and on `t3-preview` each round's recording by path,
 - **each failure recorded, by id**, with its gate and its one-line message, and that its
   provenance is unset. An id nobody is told is an id nobody can resolve,
 
