@@ -12,6 +12,7 @@ import { GATED_VERBS, requireArmed } from './lib/require-armed.mjs';
 import * as abDiff from './verbs/ab-diff.mjs';
 import * as app from './verbs/app.mjs';
 import * as browser from './verbs/browser.mjs';
+import * as bundle from './verbs/bundle.mjs';
 import * as cleanup from './verbs/cleanup.mjs';
 import * as commit from './verbs/commit.mjs';
 import * as concepts from './verbs/concepts.mjs';
@@ -56,6 +57,7 @@ const VERBS = {
   verify,
   app,
   browser,
+  bundle,
   commit,
   pr,
   prs,
@@ -100,6 +102,7 @@ const SWITCHES = new Set([
   'keep-remote',
   'keep-local',
   'yes',
+  'no-git',
 ]);
 
 /**
