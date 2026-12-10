@@ -11,6 +11,7 @@ import { ToolkitError } from './lib/proc.mjs';
 import { GATED_VERBS, requireArmed } from './lib/require-armed.mjs';
 import * as abDiff from './verbs/ab-diff.mjs';
 import * as app from './verbs/app.mjs';
+import * as artifact from './verbs/artifact.mjs';
 import * as browser from './verbs/browser.mjs';
 import * as cleanup from './verbs/cleanup.mjs';
 import * as commit from './verbs/commit.mjs';
@@ -68,6 +69,7 @@ const VERBS = {
   identity,
   concepts,
   stash,
+  artifact,
   doctor,
 };
 

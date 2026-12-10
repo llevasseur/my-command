@@ -61,7 +61,7 @@ window.MC_GUIDE_COMMANDS = {
   },
   "artifact": {
     "description": "Build one self-contained HTML explainer that plays a flow step by step through dataflow, UI, code, wire, evidence and before/after panels",
-    "argumentHint": "[--from <path|url|PR|branch|trace>]... [--panels <a,b>] [--add <panel>] [--drop <panel>] [--out <path>] <what to explain>",
+    "argumentHint": "[--from <path|url|PR|branch|trace>]... [--panels <a,b>] [--add <panel>] [--drop <panel>] [--throwaway[=<dur>] | --out <path>] <what to explain> | --keep <slug|words> [--out <path>] | --extend <slug|words> [--by <dur>] | --list",
     "summary": "Builds one HTML file that walks a reader through how something works, one step at a time. A step player (scrubber, play/pause, prev/next, arrow keys) drives every panel together, so the same moment shows as a dataflow, as what the end user sees, as the code that runs, and as what crosses the wire. It writes one file and commits nothing.",
     "steps": [
       {
@@ -103,8 +103,24 @@ window.MC_GUIDE_COMMANDS = {
         "adjust the inferred set; repeat either."
       ],
       [
+        "`--throwaway[=<dur>]`",
+        "write a throwaway page into the artifact store, `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`, `7d`, `2w`; default `7d`)."
+      ],
+      [
         "`--out <path>`",
-        "where to write."
+        "a durable file with no expiry."
+      ],
+      [
+        "`--keep <slug | words from its subject>`",
+        "keep a throwaway artifact instead of building one: clear its expiry, and with `--out <path>` also move the file to that durable path."
+      ],
+      [
+        "`--extend <slug | words> [--by <dur>]`",
+        "push a throwaway artifact's expiry out by `<dur>` (default `7d`) instead of building one."
+      ],
+      [
+        "`--list`",
+        "show what the store holds and when each entry expires, instead of building one."
       ]
     ]
   },

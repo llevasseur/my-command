@@ -48,8 +48,19 @@
       "claudeProxy": "none"
     },
     "artifact": {
-      "flags": ["--add", "--drop", "--from", "--out", "--panels"],
-      "verbs": [],
+      "flags": [
+        "--add",
+        "--by",
+        "--drop",
+        "--extend",
+        "--from",
+        "--keep",
+        "--list",
+        "--out",
+        "--panels",
+        "--throwaway"
+      ],
+      "verbs": ["artifact"],
       "stores": [],
       "claudeProxy": "none"
     },
