@@ -84,9 +84,10 @@ refs add `compare`.
    beside the config or code that bounds it.
 4. **Render.** Start from the skeleton. Replace everything under its `Data` marker and the
    `src-*` source blocks; keep the `Player` code. Set `EXPIRES` and `KEEP` from step 1's
-   `expires` and `keep`; a durable page sets `EXPIRES = null`. Drop the cards for panels not chosen. Keep it
-   one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or server — and escape
-   source text for HTML. Write it with the file-writing tool, never through a shell heredoc.
+   `expires` and `keep`; a durable page sets `EXPIRES = null`. Drop the cards for panels not
+   chosen. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
+   server — and escape source text for HTML. Write it with the file-writing tool, never through
+   a shell heredoc.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
    and edge id a step names exists. When `playwright-cli` is on PATH, serve the directory on an
@@ -116,8 +117,8 @@ after the last tool call returns rather than alongside it. A run's outcome is re
 a message with no tool call in it, so ending on one — or bundling the report into one — records
 no outcome at all. Every ending owes that turn, including one that stops early, is blocked or
 refused, or hands work back to an invoking workflow. Lead with the file path and the panel set
-(and, for a throwaway page, its expiry and the keep command), then the step count, every `illustrative` claim by step title, what verification ran and its
-result, and any gap.
+(and, for a throwaway page, its expiry and the keep command), then the step count, every
+`illustrative` claim by step title, what verification ran and its result, and any gap.
 
 Which turn that is depends on how this run was invoked, and there are exactly
 three cases. Invoked directly by the user, this is the outermost run and it

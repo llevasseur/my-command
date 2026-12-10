@@ -138,7 +138,8 @@ config or code that bounds it.
 Start from the skeleton in the reference. Replace everything under its `Data` marker — title,
 `EXPIRES`, `KEEP`, `PANELS`, `FILES`, `NODES`, `EDGES`, `STEPS` — and the `src-*` source
 blocks; keep the `Player` code. `EXPIRES` and `KEEP` are Step 1's `expires` and `keep`, and a
-durable page sets `EXPIRES = null`. Drop the cards for panels not chosen and let the remaining ones take the space.
+durable page sets `EXPIRES = null`. Drop the cards for panels not chosen and let the remaining
+ones take the space.
 
 Keep it one file: inline CSS, JS and source excerpts, with no CDN, web font, fetch or server, so
 it opens from disk and survives being attached to a pull request or a chat. Escape source text
@@ -200,6 +201,6 @@ Repeat until every check passes:
 <!-- /include-block -->
 
 Lead with the file path and the panel set. For a throwaway page, add its expiry and the keep
-command. Then give the step count, every `illustrative` claim
-by step title, what verification ran and its result, and any gap — a step that could not be
-sourced, a panel that was dropped for lack of material.
+command. Then give the step count, every `illustrative` claim by step title, what verification
+ran and its result, and any gap — a step that could not be sourced, a panel that was dropped for
+lack of material.
