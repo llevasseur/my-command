@@ -52,6 +52,9 @@
 #  28. the Copilot CLI surface still builds from the Codex skills and Claude agents — every
 #      install-time patch still finds its anchor — and the wizard still offers and installs it
 #      (docs/specs/copilot-surface.md).
+#  29. every command appears in the guide's NAV, every curated guide entry names a real
+#      command, and docs/guide/commands.generated.js matches its sources
+#      (scripts/build-guide.mjs --check).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -866,6 +869,14 @@ fi
 
 if ! grep -Fq "installToolkit(deviceRoot('copilot'))" src/my-command.ts; then
   echo "::error::src/my-command.ts no longer installs the toolkit for the Copilot CLI choice; every skill there shells out to my-command-tools."
+  fail=1
+fi
+
+# 29. The guide is generated from the command sources, so a new command, a renamed one, or a
+# changed description or step heading leaves it stale until build-guide.mjs runs again. The
+# script names the missing command or the stale file itself.
+if ! node scripts/build-guide.mjs --check; then
+  echo "::error::the command guide is out of date. Add any new command to NAV in docs/guide/curated.js, run 'node scripts/build-guide.mjs', and commit the result."
   fail=1
 fi
 
