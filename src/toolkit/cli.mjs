@@ -82,6 +82,7 @@ const SWITCHES = new Set([
   'retitle',
   'force',
   'bootstrap',
+  'no-bootstrap',
   'existing',
   'unarmed',
   'diff',
