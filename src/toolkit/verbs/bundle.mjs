@@ -1184,7 +1184,7 @@ function create(ctx, vault, rest) {
     throw new UsageError(`--attach ${clash}: two files would land at ${kind}/${slug}/${clash}`, { attach: clash });
   }
   const attached = names.map((name) => `${kind}/${slug}/${name}`);
-  // An attachment .bundleignore excludes would be invisible to every reader, so it is refused.
+  // Refuse an attachment .bundleignore would hide from every reader.
   const hidden = attached.filter((rel) => verdictFor(ignoreOf(vault).rules, rel, false) === 'ignored');
   if (hidden.length > 0) {
     throw new ToolkitError(`.bundleignore excludes ${hidden.join(', ')} — rename it or add a \`!\` rule`, {
