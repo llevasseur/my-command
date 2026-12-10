@@ -10,6 +10,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 ### Added
 
 - **`/artifact` builds a step-by-step HTML explainer.** One self-contained file plays a flow through the panels the request asks for: dataflow, what the user sees, the code that runs, wire frames, measured evidence, before/after. Each step is tagged `code`, `measured` or `illustrative`, and a performance or blame claim must be sourced. See [artifact](docs/features/artifact.md).
+- **A browsable guide to the core workflows.** One self-contained HTML file with a left nav explains `task`, `fb`, `review`, `verify`, `clean`, `pr`, `mc`, `god`, `manage`, `cp` and `research`: what each does, its steps, its flags and what it refuses to do. The overview charts which stages of a change each command covers. Open [docs/guide/index.html](docs/guide/index.html) in a browser.
 
 ## 2026-12-08
 
