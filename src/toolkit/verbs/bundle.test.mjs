@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { flagsFrom } from '../lib/flags.mjs';
 import { UsageError } from '../lib/proc.mjs';
@@ -614,6 +614,177 @@ test('gc reports the node_modules trees with their sizes and deletes nothing', (
     report.stale.map((/** @type {any} */ entry) => entry.path),
     ['plans/old.md'],
   );
+});
+
+// --- where, new --body-file, save, search, pinned ---------------------------------------------
+
+/** @param {string} dir */
+const commitAll = (dir) =>
+  git(dir, [
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'init',
+  ]);
+
+test('the default layout carries a context kind', () => {
+  assert.equal(DEFAULT_KINDS.includes('context'), true);
+  const vault = join(sandbox(), 'tmp');
+  call(['init', vault], { 'no-git': true });
+  assert.equal(existsSync(join(vault, 'context')), true);
+  assert.equal(call(['new', vault, 'context', 'Who the client is']).kind, 'context');
+});
+
+test('where finds the repo’s vaults from the repo, a subfolder and a linked worktree', () => {
+  const repo = sandbox();
+  git(repo, ['init', '-q']);
+  put(join(repo, '.gitignore'), 'tmp/\nnotes/\n');
+  put(join(repo, 'src', 'a.txt'), 'a');
+  git(repo, ['add', '.gitignore', 'src/a.txt']);
+  commitAll(repo);
+  const tmp = join(repo, 'tmp');
+  call(['init', tmp], { 'no-git': true });
+
+  /** @param {string} cwd @param {string[]} [positionals] @returns {any} */
+  const at = (cwd, positionals = []) =>
+    bundle({ verb: 'bundle', positionals: ['where', ...positionals], flags: flagsFrom({}), cwd });
+
+  assert.equal(at(repo).vault, tmp);
+  assert.equal(at(join(repo, 'src')).vault, tmp);
+  assert.equal(at(join(tmp, 'research')).vault, tmp);
+
+  // Beside the repo rather than in a fresh sandbox, which would point the registry elsewhere.
+  const linked = join(repo, '..', `${basename(repo)}-wt`);
+  made.push(linked);
+  git(repo, ['worktree', 'add', '-q', '-b', 'feat/x', linked]);
+  const fromWorktree = at(linked);
+  assert.equal(fromWorktree.vault, tmp);
+  assert.equal(fromWorktree.repo, repo);
+
+  // A second vault makes the lookup ambiguous until one is named.
+  const notes = join(repo, 'notes');
+  call(['init', notes], { 'no-git': true });
+  const both = at(repo);
+  assert.equal(both.vault, null);
+  assert.equal(both.ambiguous, true);
+  assert.deepEqual(both.vaults.map((/** @type {any} */ v) => v.name).sort(), ['notes', 'tmp']);
+  assert.equal(at(repo, ['notes']).vault, notes);
+  assert.equal(at(repo, [tmp]).vault, tmp);
+
+  // Nothing registered for a repo is a null vault, not an error.
+  const other = realpathSync(mkdtempSync(join(tmpdir(), 'mct-bundle-')));
+  made.push(other);
+  git(other, ['init', '-q']);
+  const none = at(other);
+  assert.equal(none.vault, null);
+  assert.deepEqual(none.vaults, []);
+});
+
+test('new --body-file writes the body under the template frontmatter, and --attach commits a file beside it', () => {
+  const root = sandbox();
+  const vault = join(root, 'tmp');
+  call(['init', vault]);
+  put(join(root, 'body.md'), '---\ntitle: ignored\n---\n## Findings\n\nThe 429s come from APIM.\n');
+  put(join(root, 'flow.html'), '<html></html>');
+  const result = call(['new', vault, 'research', 'Rate limits'], {
+    'body-file': join(root, 'body.md'),
+    attach: join(root, 'flow.html'),
+    pinned: true,
+  });
+
+  const text = readFileSync(result.file, 'utf8');
+  const data = readFrontmatter(text);
+  assert.equal(data?.title, 'Rate limits');
+  assert.equal(data?.kind, 'research');
+  assert.equal(data?.pinned, 'true');
+  // The body's own frontmatter is dropped; with no H1 it gets the title as one.
+  assert.match(text, /\n# Rate limits\n\n## Findings\n\nThe 429s come from APIM\.\n$/);
+  assert.equal(text.match(/^---$/gm)?.length, 2);
+  assert.deepEqual(result.attached, ['research/rate-limits/flow.html']);
+  assert.deepEqual(git(vault, ['log', '-1', '--name-only', '--format=']).split('\n').sort(), [
+    'research/rate-limits/flow.html',
+    'research/rate-limits/index.md',
+  ]);
+
+  assert.throws(() => call(['new', vault, 'research', 'Other'], { 'body-file': join(root, 'nope.md') }), /not a file/);
+  assert.equal(existsSync(join(vault, 'research', 'other')), false);
+  put(join(root, '.env'), 'SECRET=1\n');
+  assert.throws(() => call(['new', vault, 'research', 'Leak'], { attach: join(root, '.env') }), /excludes/);
+  assert.equal(existsSync(join(vault, 'research', 'leak')), false);
+});
+
+test('save commits an edit to one entry, stamps updated, and refuses what is not an entry', () => {
+  const root = sandbox();
+  const vault = join(root, 'tmp');
+  call(['init', vault]);
+  const made = call(['new', vault, 'plans', 'Rollout']);
+  writeFileSync(
+    made.file,
+    readFileSync(made.file, 'utf8').replace(/updated: .*/, 'updated: 2020-01-01').concat('\nStep one.\n'),
+  );
+  put(join(vault, 'plans', 'draft.md'), 'mine\n');
+
+  const saved = call(['save', vault, made.path]);
+  const data = readFrontmatter(readFileSync(made.file, 'utf8'));
+  assert.equal(data?.updated, saved.updated);
+  assert.notEqual(saved.updated, '2020-01-01');
+  assert.match(readFileSync(made.file, 'utf8'), /Step one\./);
+  assert.match(git(vault, ['log', '-1', '--format=%s']), /^bundle: save — Rollout$/);
+  // Only the saved entry is committed; a person's other work stays uncommitted.
+  assert.equal(git(vault, ['status', '--porcelain']), '?? plans/draft.md');
+
+  put(join(root, 'new-body.md'), '# Rollout\n\nRewritten.\n');
+  call(['save', vault, made.file], { 'body-file': join(root, 'new-body.md') });
+  const rewritten = readFileSync(made.file, 'utf8');
+  assert.equal(readFrontmatter(rewritten)?.kind, 'plans');
+  assert.match(rewritten, /\n# Rollout\n\nRewritten\.\n$/);
+  assert.doesNotMatch(rewritten, /Step one/);
+
+  assert.throws(() => call(['save', vault, 'plans/missing.md']), /not an entry/);
+  assert.throws(() => call(['save', vault, '../outside.md']), /not an entry/);
+  assert.throws(() => call(['save', vault, 'plans']), /not a Markdown entry/);
+});
+
+test('search finds text only in files ls lists, never in what .bundleignore hides', () => {
+  const vault = messy();
+  put(join(vault, 'research', 'apim.md'), '# APIM\n\nThe ZEBRAQUARTZ gateway.\n');
+  put(join(vault, 'remotion', 'node_modules', 'pkg', 'README.md'), 'zebraquartz in a dependency\n');
+  put(join(vault, 'setup', '.env.local'), 'ZEBRAQUARTZ=secret\n');
+  call(['init', vault]);
+  put(join(vault, 'research', 'second.md'), 'zebraquartz again\n');
+
+  const found = call(['search', vault, 'zebraQuartz']);
+  assert.deepEqual(
+    found.hits.map((/** @type {any} */ hit) => hit.path),
+    ['research/apim.md', 'research/second.md'],
+  );
+  assert.equal(
+    readFileSync(join(vault, 'research', 'apim.md'), 'utf8').split('\n')[found.hits[0].line - 1],
+    'The ZEBRAQUARTZ gateway.',
+  );
+  assert.equal(found.hits[0].kind, 'research');
+  assert.match(found.hits[0].snippet, /ZEBRAQUARTZ gateway/);
+  assert.equal(call(['search', vault, 'zebraquartz'], { limit: '1' }).hits.length, 1);
+  assert.equal(call(['search', vault, 'no such words']).count, 0);
+  assert.throws(() => call(['search', vault]), /needs <path> <query>/);
+});
+
+test('ls --pinned lists only entries pinned in their frontmatter', () => {
+  const vault = join(sandbox(), 'tmp');
+  call(['init', vault]);
+  call(['new', vault, 'research', 'Pinned one'], { pinned: true });
+  call(['new', vault, 'research', 'Loose one']);
+  const pinned = call(['ls', vault], { pinned: true });
+  assert.deepEqual(
+    pinned.entries.map((/** @type {any} */ entry) => entry.path),
+    ['research/pinned-one/index.md'],
+  );
+  assert.equal(pinned.entries[0].pinned, true);
 });
 
 test('a subverb with no path, and an unknown one, are usage errors', () => {

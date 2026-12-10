@@ -10,14 +10,19 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, extname, join } from 'node:path';
-import { history, readable, readFrontmatter, registeredVaults, snapshot } from '../verbs/bundle.mjs';
+import {
+  history,
+  isText,
+  readable,
+  readFrontmatter,
+  registeredVaults,
+  searchVault,
+  snapshot,
+} from '../verbs/bundle.mjs';
 import { PAGE } from './bundle-page.mjs';
 
 /** Text files past this are sent truncated; the raw route still serves them whole. */
 const TEXT_LIMIT = 2 * 1024 * 1024;
-
-/** Files the search reads. Larger ones are skipped rather than read into memory. */
-const SEARCH_LIMIT = 1024 * 1024;
 
 /** How a file is shown, by extension. Anything not here is sniffed for text. */
 const VIEWS = {
@@ -54,9 +59,6 @@ const TYPES = {
 
 /** @param {string} path */
 export const vaultId = (path) => createHash('sha1').update(path).digest('hex').slice(0, 10);
-
-/** @param {Buffer} bytes */
-const isText = (bytes) => !bytes.subarray(0, 8192).includes(0);
 
 /**
  * @param {string} path
@@ -107,27 +109,6 @@ function fileView(vault, path, bytes) {
   const truncated = raw.length > TEXT_LIMIT;
   const text = raw.subarray(0, TEXT_LIMIT).toString('utf8');
   return { ...base, text, truncated, frontmatter: view === 'markdown' ? readFrontmatter(text) : null };
-}
-
-/**
- * Full-text search over the files the walk lets through, case-insensitive, one snippet per hit.
- * @param {string} vault @param {string} query
- */
-function search(vault, query) {
-  const needle = query.toLowerCase();
-  const view = snapshot(vault);
-  /** @type {Array<{path: string, title: string | null, line: number, snippet: string}>} */
-  const hits = [];
-  for (const entry of view.entries) {
-    if (entry.bytes > SEARCH_LIMIT) continue;
-    const raw = readFileSync(join(vault, entry.path));
-    if (!isText(raw)) continue;
-    const lines = raw.toString('utf8').split(/\r?\n/);
-    const at = lines.findIndex((line) => line.toLowerCase().includes(needle));
-    if (at === -1) continue;
-    hits.push({ path: entry.path, title: entry.title, line: at + 1, snippet: lines[at].trim().slice(0, 240) });
-  }
-  return { query, hits };
 }
 
 /**
@@ -182,7 +163,7 @@ function handle(req, res, vaults) {
     }
     if (route === '/api/search') {
       const query = (url.searchParams.get('q') ?? '').trim();
-      json(res, 200, query ? search(vault.path, query) : { query, hits: [] });
+      json(res, 200, query ? searchVault(vault.path, query) : { query, hits: [] });
       return;
     }
     const path = url.searchParams.get('path') ?? '';
