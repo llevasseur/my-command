@@ -131,6 +131,10 @@ path; cite ADRs as "ADR 0011"); history wording ("used to", "now refuses", "reco
 and more than 5 uppercase MUST/NEVER/CRITICAL in one file. Fix a hit in `src/commands/` or
 `src/shared/`, then run `./scripts/build-plugin.sh`.
 
+It also runs `scripts/build-guide.mjs --check` (`pnpm check:guide`), which fails when a command
+is missing from `NAV` in `docs/guide/curated.js` or `docs/guide/commands.generated.js` is
+stale. Fix it by adding the command to `NAV` and running `node scripts/build-guide.mjs`.
+
 Docs also validate: `okq --bundle docs validate` (and `okq --bundle docs index` to refresh
 the generated `docs/**/index.md` after adding a feature doc).
 

@@ -19,9 +19,27 @@ the panels the reader wants.
   an ADR, a pull request, a branch, a trace or eval URL, a log, or an earlier artifact.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set; repeat either.
-- `--out <path>` — a path ending in `.html` is the file; anything else is a directory that
-  receives `index.html`. Without it, write to `${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`,
-  never into the repository.
+- `--template command-run` — walk one run of a MyCommand command. It fixes the panels to
+  `flow`, `code` and `ui` (plus `narration`), and limits the flow's nodes to the command, its
+  toolkit verbs, `git`/`gh` calls and subagents. It is exclusive with `--panels`, `--add` and
+  `--drop`. `references/player.md` holds its rules.
+- `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
+  `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
+  `7d`, `2w`; default `7d`). **The default when neither `--throwaway` nor `--out` is given.** The
+  page opens with a banner naming its expiry date and the command that keeps it.
+- `--out <path>` — a durable file with no expiry. A path ending in `.html` is the file; anything
+  else is a directory that receives `index.html`. Exclusive with `--throwaway`.
+- `--keep <slug | words from its subject>` — keep a throwaway artifact instead of building one;
+  with `--out <path>` the file also moves to that durable path, and without it stays in the store.
+- `--extend <slug | words> [--by <dur>]` — push a throwaway artifact's expiry out (default `7d`).
+- `--list` — show what the store holds and when each entry expires.
+
+Never write into the repository unless `--out` names a path there. Every artifact is recorded in
+the store's `index.json` (slug, subject, created, expires — `null` once kept or written with
+`--out` — path, and the `--from` sources), and `my-command-tools artifact` owns that file: never
+edit it or the store by hand. `--keep`, `--extend` and `--list` are one call each —
+`my-command-tools artifact keep|extend|list` with the same arguments — and then the run closes
+with what it reported.
 
 ## The model
 
@@ -47,16 +65,22 @@ refs add `compare`.
 
 ## Steps
 
-1. **Resolve.** Parse the flags, infer the panel set, and pick the output path. State the panel
-   set and the path in the first message, before gathering anything, so a wrong guess costs one
-   correction instead of a rebuild. With no subject, ask what to explain.
+1. **Resolve.** Parse the flags and infer the panel set; with no subject, ask what to explain.
+   Under `--template command-run` the panel set is fixed and the subject is the command to walk.
+   Run `my-command-tools artifact gc` to expire old pages (report a failure and carry on), then
+   `my-command-tools artifact new --json --subject "<one-line subject>"` with one
+   `--from <source>` per source, plus `--ttl <dur>` for `--throwaway=<dur>` or `--out <path>`.
+   Its `path` is where step 4 writes; its `expires` and `keep` fill the banner. State the panel
+   set, the path and the expiry in the first message, before gathering anything, so a wrong guess
+   costs one correction instead of a rebuild.
 2. **Gather, as one batched pass.** Enumerate every path first, issue those reads together
    instead of one per turn, and read each file once. Read every `--from` source, then the code
    the subject runs through. Read the repository's own docs for the subject first — contracts,
    capability docs, ADRs. For measured data, use the repository's own route to it: an admin API,
    a forensics or trace skill, test output. An earlier artifact in `--from` is a style source:
    reuse its node names, labels and colours. **Read `references/player.md` in this skill's
-   directory before step 4**; it holds the player skeleton and the shape of each step field.
+   directory before step 4**; it holds the player skeleton, the shape of each step field, and the rules
+   of the `command-run` template.
 3. **Script and tag.** Write 8 to 15 steps, one moment each, in the order the system runs them.
    When the subject has a notable failure or edge — a timeout, a 403, a 429, a retry — add one
    step for it and show it in every chosen panel. Every step's body carries a claim: `code` (the
@@ -65,12 +89,16 @@ refs add `compare`.
    blame claim is never `illustrative`:** source it or cut it, and label a worst case as one,
    beside the config or code that bounds it.
 4. **Render.** Start from the skeleton. Replace everything under its `Data` marker and the
-   `src-*` source blocks; keep the `Player` code. Drop the cards for panels not chosen. Keep it
-   one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or server — and escape
-   source text for HTML. Write it with the file-writing tool, never through a shell heredoc.
+   `src-*` source blocks; keep the `Player` code. Set `EXPIRES` and `KEEP` from step 1's
+   `expires` and `keep`; a durable page sets `EXPIRES = null`. Drop the cards for panels not
+   chosen. Under `--template command-run`, give every node its `kind` and follow the template's
+   rules for steps, code tabs and `ui` strings. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
+   server — and escape source text for HTML. Write it with the file-writing tool, never through
+   a shell heredoc.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
-   and edge id a step names exists. When `playwright-cli` is on PATH, serve the directory on an
+   and edge id a step names exists; under `--template command-run`, also that every node has one
+   of the four kinds. When `playwright-cli` is on PATH, serve the directory on an
    ephemeral local port, open the page, step from first to last, read the console, then close
    the session and stop the server; any console error but a missing favicon, or a
    `marker not found:` warning, fails. Without the tool, say the page was checked rather than
@@ -88,7 +116,7 @@ refs add `compare`.
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.
 - Do not edit the repository's source to make the artifact easier to draw. This skill writes one
-  file and commits nothing.
+  file, records it in the store's index, and commits nothing.
 
 ## Closing turn
 
@@ -96,9 +124,9 @@ Close the run in a text-only turn: one final message carrying text and zero tool
 after the last tool call returns rather than alongside it. A run's outcome is recorded only from
 a message with no tool call in it, so ending on one — or bundling the report into one — records
 no outcome at all. Every ending owes that turn, including one that stops early, is blocked or
-refused, or hands work back to an invoking workflow. Lead with the file path and the panel set,
-then the step count, every `illustrative` claim by step title, what verification ran and its
-result, and any gap.
+refused, or hands work back to an invoking workflow. Lead with the file path and the panel set
+(and, for a throwaway page, its expiry and the keep command), then the step count, every
+`illustrative` claim by step title, what verification ran and its result, and any gap.
 
 Which turn that is depends on how this run was invoked, and there are exactly
 three cases. Invoked directly by the user, this is the outermost run and it
