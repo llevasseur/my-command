@@ -1,9 +1,5 @@
-// `artifact` owns the /artifact store, so its documented behaviour is asserted here: a throwaway
-// entry expires on schedule, a kept one never does, gc deletes nothing outside the store, and a
-// name that matches two entries is refused rather than guessed.
-//
-// Every test points CLAUDE_CONFIG_DIR at a throwaway directory, so a test run never touches the
-// developer's real store.
+// Asserts the `artifact` store's behaviour: throwaway expiry, keep, gc scope, ambiguous names.
+// Every test points CLAUDE_CONFIG_DIR at a throwaway directory.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

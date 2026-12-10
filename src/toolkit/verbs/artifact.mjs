@@ -1,14 +1,8 @@
 // `artifact` — the /artifact store: one directory of HTML files and the index that says which of
 // them are throwaway and when they go.
 //
-// The store replaces writing to `$TMPDIR`, which macOS empties after a few days unused, without
-// warning and with no way to hold on to a page worth keeping. Here a page has a stated expiry, a
-// banner that names it, and one command that keeps it. Expiry is enforced by `gc`, which /artifact
-// runs at the start of every build, so nothing runs in the background.
-//
-// The store lives under ~/.claude (or $CLAUDE_CONFIG_DIR) for the same reason the /cp stash does:
-// nothing is written into the repository the session is in, and every call is one allowlisted
-// `my-command-tools` command.
+// Expiry is enforced by `gc`, which /artifact runs at the start of every build. The store lives
+// under ~/.claude (or $CLAUDE_CONFIG_DIR), never in the repository.
 import {
   copyFileSync,
   existsSync,
