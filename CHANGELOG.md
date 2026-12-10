@@ -19,6 +19,11 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **`/cp` starts a T3 thread inside T3 Code**, with the composed invocation as its prompt, instead of copying it. `--clip` copies as before. See [cp](docs/features/cp.md).
 - **`/verify` drives T3's browser inside T3 Code.** The verifier reports the new `t3-preview` tier and records each round as an MP4. Its screenshots publish on the PR like `playwright` ones. See [verify](docs/features/verify.md).
 
+### Fixed
+
+- **`/mc -t` fast-forwards the branch before merging its base.** A local branch behind `origin/<branch>` no longer gets the base merged onto a stale tip; a diverged branch stops the run. See [mc](docs/features/mc.md).
+- **`/mc` falls back to the repo's own gates when verify finds none.** "No recognized verification gate" is no longer read as a pass, because a clean textual merge can still fail the repo's tests.
+
 ## 2026-10-31
 
 ### Added
