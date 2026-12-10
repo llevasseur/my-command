@@ -103,6 +103,7 @@ const SWITCHES = new Set([
   'keep-local',
   'yes',
   'no-git',
+  'open',
 ]);
 
 /**

@@ -424,17 +424,36 @@ test('a parent that ignores what is in the folder and keeps the folder counts as
   assert.equal(git(repo, ['status', '--porcelain', '--untracked-files=all', '--', 'tmp']), '');
 });
 
-test('--target app is refused with a message that names phase 2', () => {
-  const vault = join(sandbox(), 'tmp');
+test('--target app writes the same vault, and any other target is refused before a write', () => {
+  const app = join(sandbox(), 'tmp');
+  const obsidian = join(sandbox(), 'tmp');
+  call(['init', app], { target: 'app', 'no-git': true });
+  call(['init', obsidian], { 'no-git': true });
+  // One on-disk contract for both readers: nothing to migrate between them.
+  assert.deepEqual(tree(app), tree(obsidian));
+
+  const other = join(sandbox(), 'tmp');
   assert.throws(
-    () => call(['init', vault], { target: 'app' }),
+    () => call(['init', other], { target: 'web' }),
     (err) => {
       assert.equal(err instanceof UsageError, true);
-      assert.match(String(err), /phase 2/);
+      assert.match(String(err), /obsidian or app/);
       return true;
     },
   );
-  assert.equal(existsSync(vault), false);
+  assert.equal(existsSync(other), false);
+});
+
+test('ls leaves out a dotfile that only keeps a folder in place', () => {
+  const vault = join(sandbox(), 'tmp');
+  put(join(vault, '.gitkeep'), '');
+  put(join(vault, 'research', '.gitkeep'), '');
+  call(['init', vault], { 'no-git': true });
+  call(['new', vault, 'research', 'Kept']);
+  assert.deepEqual(
+    call(['ls', vault]).entries.map((/** @type {any} */ entry) => entry.path),
+    ['research/kept/index.md'],
+  );
 });
 
 // --- the .env guarantee -----------------------------------------------------------------------

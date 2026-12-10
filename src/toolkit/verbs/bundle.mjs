@@ -24,7 +24,7 @@ import { bool, list, str } from '../lib/flags.mjs';
 import { asRecord } from '../lib/json.mjs';
 import { run as exec, must, ToolkitError, UsageError } from '../lib/proc.mjs';
 
-export const usage = `bundle <init|sync-ignore|new|ls|gap|gc> <path> [...]
+export const usage = `bundle <init|sync-ignore|new|ls|gap|gc|serve> [<path>] [...]
 
 Turn a gitignored scratch folder into an Obsidian vault agents read and write through this verb.
 
@@ -35,7 +35,7 @@ Turn a gitignored scratch folder into an Obsidian vault agents read and write th
       body. Idempotent: a second run changes nothing. --dry-run writes nothing and reports the
       plan. Refuses to write when <path> sits in a git repo that does not ignore it.
       --map moves one existing top-level folder under a kind; nothing moves without it.
-      --target takes only \`obsidian\`; \`app\` is phase 2 and is refused.
+      --target takes \`obsidian\` (default) or \`app\`; both write the same vault.
 
   bundle sync-ignore <path>
       Regenerate the nested .gitignore and Obsidian's excluded files from .bundleignore.
@@ -48,6 +48,12 @@ Turn a gitignored scratch folder into an Obsidian vault agents read and write th
 
   bundle gap <path> "<text>"
       Append a dated row to _gaps.md and commit it.
+
+  bundle serve [<path>] [--port <n>] [--open]
+      Run the browser UI on 127.0.0.1 for <path> and every registered vault: entries by kind
+      with filters, rendered Markdown, HTML, CSV and JSON, full-text search, the gap log, the
+      gc report and the nested repo's history. Read-only. Port: --port, then $PORT, then 4317,
+      then any free one. Stops on SIGINT or SIGTERM.
 
   bundle gc <path> [--top <n>] [--stale <days>]
       Report only: the heaviest ignored paths, files over the size ceiling, and stale entries.
@@ -76,6 +82,12 @@ export const DEFAULT_KINDS = ['research', 'plans', 'artifacts', 'demos', 'prompt
 
 /** Layout presets, by name. `--layout <file>` takes a YAML of the same shape. */
 const PRESETS = { default: DEFAULT_KINDS };
+
+/** What a vault can be opened in. The files on disk are the same for both. */
+const TARGETS = ['obsidian', 'app'];
+
+/** Where `bundle serve` listens unless told otherwise. Falls back to any free port when taken. */
+const DEFAULT_PORT = 4317;
 
 /** 50 MB. A file past it is excluded unless a `!` rule matches it. */
 export const SIZE_CEILING = 50 * 1024 * 1024;
@@ -539,7 +551,7 @@ export function parseLayout(text, from) {
  * @param {string} vault @param {string | undefined} given  `--layout`. @param {string} cwd
  * @returns {{source: string, kinds: string[], explicit: boolean}}
  */
-function layoutFor(vault, given, cwd) {
+export function layoutFor(vault, given, cwd) {
   if (given !== undefined) {
     if (Object.hasOwn(PRESETS, given)) {
       return { source: `preset:${given}`, kinds: PRESETS[/** @type {keyof typeof PRESETS} */ (given)], explicit: true };
@@ -900,7 +912,7 @@ function register(vault, repo) {
  * @param {string} vault
  * @returns {{text: string, rules: Rule[]}}
  */
-function ignoreOf(vault) {
+export function ignoreOf(vault) {
   const file = join(vault, '.bundleignore');
   if (!existsSync(file)) {
     throw new ToolkitError(
@@ -979,14 +991,11 @@ function backfillFor(vault, scanned, kinds, moves) {
  */
 function init(ctx, vault) {
   const target = str(ctx.flags.target) ?? 'obsidian';
-  if (target === 'app') {
-    throw new UsageError(
-      '--target app is phase 2 and is not built yet: a TanStack Start viewer over the same vault, built only for gaps that keep recurring in _gaps.md. Use --target obsidian (the default)',
-      { target },
-    );
+  // Both targets read the same vault, so both scaffold the same files. `app` differs only in
+  // what the caller opens afterwards: `bundle serve` rather than Obsidian.
+  if (!TARGETS.includes(target)) {
+    throw new UsageError(`--target takes ${TARGETS.join(' or ')} — got ${JSON.stringify(target)}`, { target });
   }
-  if (target !== 'obsidian')
-    throw new UsageError(`--target takes obsidian — got ${JSON.stringify(target)}`, { target });
 
   const dryRun = bool(ctx.flags['dry-run']);
   const useGit = !bool(ctx.flags['no-git']);
@@ -1170,11 +1179,13 @@ const asText = (value) => (Array.isArray(value) ? value.join(', ') : (value ?? n
  * Every entry, Markdown ones with their frontmatter. The vault's own machinery is left out.
  * @param {string} vault @param {string[]} kinds @param {Scan} scanned
  */
-function entries(vault, kinds, scanned) {
+export function entries(vault, kinds, scanned) {
   const now = Date.now();
   return scanned.files
     .filter((file) => {
       if (file.path.startsWith('.obsidian/') || file.path.startsWith('_templates/')) return false;
+      // A dotfile such as `.gitkeep` keeps a folder in place; it is not something anyone wrote.
+      if (basename(file.path).startsWith('.')) return false;
       return !CONTROL.has(file.path);
     })
     .map((file) => {
@@ -1263,16 +1274,12 @@ function gap(vault, rest) {
 }
 
 /**
- * @param {import('../cli.mjs').Ctx} ctx @param {string} vault
+ * What `gc` reports, shared with the browser UI so the two cannot disagree.
+ * @param {string} vault @param {string[]} kinds @param {Scan} scanned @param {number} top
+ * @param {number} stale
  */
-function gc(ctx, vault) {
-  const { rules } = ignoreOf(vault);
-  const { kinds } = layoutFor(vault, undefined, ctx.cwd);
-  const top = count(str(ctx.flags.top), 'top') ?? 10;
-  const stale = count(str(ctx.flags.stale), 'stale') ?? 30;
-  const scanned = scan(vault, rules);
+export function gcReport(vault, kinds, scanned, top, stale) {
   return {
-    subcommand: 'gc',
     vault,
     // Stated in the payload because it is the verb's whole contract: this is a report.
     deleted: 0,
@@ -1286,16 +1293,151 @@ function gc(ctx, vault) {
 }
 
 /**
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} vault
+ */
+function gc(ctx, vault) {
+  const { rules } = ignoreOf(vault);
+  const { kinds } = layoutFor(vault, undefined, ctx.cwd);
+  const top = count(str(ctx.flags.top), 'top') ?? 10;
+  const stale = count(str(ctx.flags.stale), 'stale') ?? 30;
+  return { subcommand: 'gc', ...gcReport(vault, kinds, scan(vault, rules), top, stale) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The read side the browser UI shares with `ls`, `gap` and `gc`
+
+/**
+ * The rows of `_gaps.md`, oldest first.
+ * @param {string} vault
+ * @returns {Array<{date: string, text: string}>}
+ */
+export function gapRows(vault) {
+  const file = join(vault, '_gaps.md');
+  if (!existsSync(file)) return [];
+  /** @type {Array<{date: string, text: string}>} */
+  const rows = [];
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const row = line.match(/^\|\s*(\d{4}-\d\d-\d\d)\s*\|\s*(.*?)\s*\|\s*$/);
+    if (row) rows.push({ date: row[1], text: row[2].replaceAll('\\|', '|') });
+  }
+  return rows;
+}
+
+/**
+ * Commits in the nested repo, newest first: the whole vault, or the ones that touched one path.
+ * Empty rather than an error for a vault with no repo or no commits yet.
+ * @param {string} vault @param {string | null} path @param {number} limit
+ * @returns {Array<{sha: string, date: string, author: string, subject: string}>}
+ */
+export function history(vault, path, limit) {
+  if (!hasRepo(vault)) return [];
+  const args = ['-C', vault, 'log', `-${limit}`, '--format=%h%x09%aI%x09%an%x09%s'];
+  if (path) args.push('--follow', '--', path);
+  const r = exec('git', args);
+  if (!r.ok) return [];
+  return r.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [sha, date, author, ...subject] = line.split('\t');
+      return { sha, date, author, subject: subject.join('\t') };
+    });
+}
+
+/**
+ * Every vault the device registry records, in registration order.
+ * @returns {Array<{path: string, repo: string | null, createdAt: string | null}>}
+ */
+export function registeredVaults() {
+  const existing = readJsonObject(registryPath());
+  const bundles = Array.isArray(existing?.bundles) ? existing.bundles : [];
+  /** @type {Array<{path: string, repo: string | null, createdAt: string | null}>} */
+  const out = [];
+  for (const raw of bundles) {
+    const entry = asRecord(raw);
+    if (!entry?.path) continue;
+    out.push({
+      path: String(entry.path),
+      repo: entry.repo ? String(entry.repo) : null,
+      createdAt: entry.createdAt ? String(entry.createdAt) : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * Everything the UI shows for one vault, read the same way `ls`, `gap` and `gc` read it.
+ * @param {string} vault
+ */
+export function snapshot(vault) {
+  const { rules } = ignoreOf(vault);
+  const { kinds } = layoutFor(vault, undefined, vault);
+  const scanned = scan(vault, rules);
+  return {
+    vault,
+    name: basename(vault),
+    kinds,
+    git: hasRepo(vault),
+    entries: entries(vault, kinds, scanned),
+    gaps: gapRows(vault),
+    gc: gcReport(vault, kinds, scanned, 20, 30),
+    commits: history(vault, null, 50),
+    unconverted: obsidianFilters(rules).unconverted,
+  };
+}
+
+/**
+ * The file at one vault-relative path, when it may be read: it has to be a file the ignore
+ * rules let through, which also rules out `..` and anything outside the vault. The answer comes
+ * from the walk every other reader uses, so the UI can never show what `ls` would hide.
+ * @param {string} vault @param {string} path
+ * @returns {VaultFile | null}
+ */
+export function readable(vault, path) {
+  const { rules } = ignoreOf(vault);
+  return scan(vault, rules).files.find((file) => file.path === path) ?? null;
+}
+
+/**
+ * Run the browser UI in the foreground until it is signalled. The server lives in its own
+ * module and is loaded only here, so every other subverb starts without it.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string | undefined} given
+ */
+async function serveVaults(ctx, given) {
+  const extra = given ? [isAbsolute(given) ? resolve(given) : resolve(ctx.cwd, given)] : [];
+  const vaults = [...new Set([...extra, ...registeredVaults().map((entry) => entry.path)])];
+  if (vaults.length === 0) {
+    throw new UsageError('no vault to serve — pass a <path>, or run `bundle init` on one first so it is registered', {
+      subcommand: 'serve',
+    });
+  }
+  const requested = count(str(ctx.flags.port) ?? process.env.PORT, 'port');
+  const { startServer } = await import('../lib/bundle-server.mjs');
+  const server = await startServer(vaults, requested ?? DEFAULT_PORT);
+  // Printed before the wait, not after: the URL is the point, and `app start` reads the port
+  // out of this line while the server is still running.
+  process.stdout.write(`bundle ui listening on ${server.url}\n`);
+  if (bool(ctx.flags.open)) exec('open', [server.url]);
+  await new Promise((done) => {
+    for (const signal of /** @type {NodeJS.Signals[]} */ (['SIGTERM', 'SIGINT'])) process.once(signal, done);
+  });
+  await server.close();
+  return { subcommand: 'serve', url: server.url, vaults, stopped: true };
+}
+
+/**
  * @param {import('../cli.mjs').Ctx} ctx
  */
 export function run(ctx) {
   const [sub, given, ...rest] = ctx.positionals;
-  const known = ['init', 'sync-ignore', 'new', 'ls', 'gap', 'gc'];
+  const known = ['init', 'sync-ignore', 'new', 'ls', 'gap', 'gc', 'serve'];
   if (!sub || !known.includes(sub)) {
     throw new UsageError(`unknown subcommand ${JSON.stringify(sub ?? '')} — expected ${known.join(', ')}`, {
       subcommand: String(sub ?? ''),
     });
   }
+  // The UI serves every registered vault, so it is the one subverb with no required path.
+  if (sub === 'serve') return serveVaults(ctx, given);
   if (!given) throw new UsageError(`bundle ${sub} needs the vault <path>, such as ./tmp`, { subcommand: sub });
   const vault = isAbsolute(given) ? resolve(given) : resolve(ctx.cwd, given);
 
