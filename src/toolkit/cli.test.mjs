@@ -67,7 +67,7 @@ test('a switch never swallows the path that follows it', () => {
 });
 
 test('every switch stays a switch in front of a positional', () => {
-  for (const sw of ['--draft', '--retitle', '--force', '--bootstrap']) {
+  for (const sw of ['--draft', '--retitle', '--force', '--bootstrap', '--no-bootstrap']) {
     const { flags, positionals } = parseArgs(['pr', sw, 'kept.md']);
     assert.equal(bool(flags[sw.slice(2)]), true, `${sw} should not take a value`);
     assert.deepEqual(positionals, ['kept.md'], `${sw} should not eat the positional`);

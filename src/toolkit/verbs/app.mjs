@@ -93,9 +93,10 @@ function scriptsOf(root) {
 
 /**
  * The repo's run contract, when its bootstrap script declares one. A bootstrap without the
- * flag, or no bootstrap at all, answers null and detection takes over.
+ * flag, or no bootstrap at all, answers null and detection takes over. `api` is read by the
+ * verifier's `http` tier, not here: `{suite, report?, journal?}`, ADR 0035.
  * @param {string} root
- * @returns {{boot?: string, health?: string, login?: unknown, routes?: unknown} | null}
+ * @returns {{boot?: string, stop?: string, health?: string, login?: unknown, routes?: unknown, api?: {suite: string, report?: string, journal?: string[]}} | null}
  */
 export function runContract(root) {
   const script = join(root, 'scripts', 'bootstrap-worktree.sh');
@@ -300,7 +301,8 @@ async function start(ctx, root) {
 
   let bound = port;
   let url = `http://localhost:${bound}`;
-  let health = str(ctx.flags.health) ?? contract?.health ?? url;
+  // Rebase the contract's health URL to the requested port; a strict-binding server never logs another.
+  let health = str(ctx.flags.health) ?? (contract?.health ? rebase(contract.health, port) : url);
   let healthy = false;
 
   while (Date.now() - started < timeoutMs) {

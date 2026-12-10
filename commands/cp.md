@@ -1,7 +1,7 @@
 ---
-description: Compose another command's invocation and copy it to the clipboard, ready to paste into another agent
-argument-hint: [--verbatim] [--again [slot]] <command> <prompt>
-allowed-tools: Bash, Write
+description: Compose another command's invocation and copy it to the clipboard, ready to paste into another agent — inside T3 Code, start it in a new thread instead
+argument-hint: [--verbatim] [--clip] [--again [slot]] <command> <prompt>
+allowed-tools: Bash, Write, ToolSearch, mcp__t3-code__create_threads
 ---
 
 Put a ready-to-paste invocation of another command on the clipboard. **Never run that command, load its instructions, or print the composed text.** This command's whole point is to spend as few tokens as possible, so every step below is about what *not* to do.
@@ -22,6 +22,7 @@ Put a ready-to-paste invocation of another command on the clipboard. **Never run
 ## Flags
 
 - `--verbatim` / `-v` — copy the prompt exactly as typed; skip the shaping in step 2.
+- `--clip` / `-c` — inside T3 Code, copy to the clipboard as everywhere else instead of starting a thread. Ignored outside T3 Code.
 - `--again` / `-a` `[slot]` — restore the last copy to the clipboard from the stash instead of composing anything. Takes no command and no prompt. An optional slot number reaches an older ring entry (`/my-command:cp --again 2`).
 
 ## Steps
@@ -32,9 +33,10 @@ Put a ready-to-paste invocation of another command on the clipboard. **Never run
    my-command-tools stash restore
    ```
 
-   A slot number reaches an older ring entry — `/my-command:cp --again 2` is `my-command-tools stash restore 2`, valid through slot 4. The verb detects the clipboard sink itself, so there is nothing to substitute per platform. If the slot holds nothing it says so and leaves the clipboard alone — an empty clipboard is worse than whatever is on it now — so repeat that plainly and write nothing — that run has no slot to name, because the verb reported a failure instead of an entry. Then stop — steps 2 and 3 do not run. A restore that *succeeded* names the slot it read; carry that number into the reply the way a compose run does.
+   A slot number reaches an older ring entry — `/my-command:cp --again 2` is `my-command-tools stash restore 2`, valid through slot 4. The verb detects the clipboard sink itself, so there is nothing to substitute per platform. If the slot holds nothing it says so and leaves the clipboard alone — an empty clipboard is worse than whatever is on it now — so repeat that plainly and write nothing — that run has no slot to name, because the verb reported a failure instead of an entry. Then stop — steps 2 to 4 do not run. A restore that *succeeded* names the slot it read; carry that number into the reply the way a compose run does.
 2. **Compose.** The first token of `$ARGUMENTS` is the target command (a leading `/` is optional); everything after it is the prompt. Rewrite the prompt so it stands alone for an agent that cannot see this conversation — resolve `this`/`that`/`it`, name files, branches, and PR numbers explicitly, and keep every constraint the user stated. Add no scope. Preserve any flags the user typed for the target command as typed. With `--verbatim`, use the prompt as given.
-3. **Copy.** Two calls, in this order — the stash and the clipboard end up carrying identical bytes, so a later copy from anywhere else can be undone with step 1. First write the composed line with the `Write` tool, spelling the home directory out — the tool does not expand `~`:
+3. **Inside T3 Code, start a thread instead of copying.** When this session can call `mcp__t3-code__*` tools and `--clip` was not given, the receiving agent is one `create_threads` call away, so the clipboard is skipped. Load the tool with `ToolSearch` (`select:mcp__t3-code__create_threads`), then make one call: `create_threads({threads: [{title: "/<command> <short summary>", prompt: "/<command> <composed prompt>"}]})`. The new thread inherits this project, branch and worktree, and starts working at once. Nothing is stashed and nothing is written, so step 4's copy below does not run. The reply is `Done!` followed by the thread's `link` exactly as the tool returned it, plus the one optional line about direction. With no `mcp__t3-code__*` tool, or with `--clip`, copy as below.
+4. **Copy.** Two calls, in this order — the stash and the clipboard end up carrying identical bytes, so a later copy from anywhere else can be undone with step 1. First write the composed line with the `Write` tool, spelling the home directory out — the tool does not expand `~`:
 
    ```
    Write({file_path: "/Users/<you>/.claude/cp-compose-<unique>.txt", content: "/<command> <composed prompt>\n"})
@@ -85,7 +87,7 @@ cpagain() { pbcopy < "$HOME/.claude/cp-last${1:+.$1}.txt"; }
 - The stash is plain text and lives under `~/.claude` only — no markdown, no doc artifact, and nothing written into the repository you happen to be in. The ring is five deep: `cp-last.txt` plus `cp-last.1.txt` through `cp-last.4.txt`, the oldest dropped on each copy.
 - `--again` is a restore and nothing else: no compose step, no target command, no reads, no enrichment, no tokens spent on the text it puts back. A missing stash file is reported plainly — never copied as an empty clipboard.
 - If the arguments are too vague to compose, ask one focused question instead of guessing — no clipboard write.
-- The whole reply is `Done!` followed by the slot the copy is in — `Done! 0` — then at most one short line naming the direction taken (what you resolved, assumed, or preserved verbatim). Nothing else — no preamble, no composed command, no next steps. The slot is what reaches that copy again without recomposing it: `/my-command:cp --again 0` puts that entry back, and every later copy shifts it one slot older. Take the number from the verb's own report on both paths — a compose names the slot it wrote, a `--again` run the slot it read — never from a guess. The one reply that carries no slot is a `--again` against an empty slot: nothing was copied, so there is no entry to name and the reply is that failure alone. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+- Outside the T3 thread path in step 3, the whole reply is `Done!` followed by the slot the copy is in — `Done! 0` — then at most one short line naming the direction taken (what you resolved, assumed, or preserved verbatim). Nothing else — no preamble, no composed command, no next steps. The slot is what reaches that copy again without recomposing it: `/my-command:cp --again 0` puts that entry back, and every later copy shifts it one slot older. Take the number from the verb's own report on both paths — a compose names the slot it wrote, a `--again` run the slot it read — never from a guess. The one reply that carries no slot is a `--again` against an empty slot: nothing was copied, so there is no entry to name and the reply is that failure alone. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Close the run in a text-only turn
 

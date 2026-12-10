@@ -11,6 +11,7 @@ import { ToolkitError } from './lib/proc.mjs';
 import { GATED_VERBS, requireArmed } from './lib/require-armed.mjs';
 import * as abDiff from './verbs/ab-diff.mjs';
 import * as app from './verbs/app.mjs';
+import * as artifact from './verbs/artifact.mjs';
 import * as browser from './verbs/browser.mjs';
 import * as cleanup from './verbs/cleanup.mjs';
 import * as commit from './verbs/commit.mjs';
@@ -29,6 +30,7 @@ import * as stash from './verbs/stash.mjs';
 import * as state from './verbs/state.mjs';
 import * as trim from './verbs/trim.mjs';
 import * as verify from './verbs/verify.mjs';
+import * as workflow from './verbs/workflow.mjs';
 import * as worktree from './verbs/worktree.mjs';
 
 /**
@@ -59,6 +61,7 @@ const VERBS = {
   pr,
   prs,
   worktree,
+  workflow,
   sandbox,
   'ab-diff': abDiff,
   shots,
@@ -66,6 +69,7 @@ const VERBS = {
   identity,
   concepts,
   stash,
+  artifact,
   doctor,
 };
 
@@ -80,6 +84,7 @@ const SWITCHES = new Set([
   'retitle',
   'force',
   'bootstrap',
+  'no-bootstrap',
   'existing',
   'unarmed',
   'diff',

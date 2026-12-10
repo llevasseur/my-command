@@ -3,9 +3,9 @@
 // This verb does not move the caller's working directory: in Claude Code that is
 // EnterWorktree/ExitWorktree's job. `begin` prepares the checkout and hands back the
 // path to enter; `end` verifies the work is on origin before removing the local copy.
-// `end` also stops the processes still running out of the worktree; `reap` is that
-// step alone, for the teardowns ExitWorktree owns. `list` reports which of them have
-// outlived their branch.
+// `end` also runs the repo's own `stop` from its run contract, then stops the processes
+// still running out of the worktree; `reap` is that second step alone, for the teardowns
+// ExitWorktree owns. `list` reports which of them have outlived their branch.
 //
 // `begin` opens this run's screenshot directory — `<keep>/<repo>/<branch>/run-N/`, outside
 // the checkout, so the images outlive a teardown that never reaches `end`. `end` sweeps up
@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
+import { resolveHost, worktreesDir } from '../lib/host.mjs';
 import { run as exec, lines, must, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { defaultBranch, repoRoot, resolveBase } from '../lib/repo.mjs';
 import {
@@ -27,17 +28,25 @@ import {
   shotsIn,
   sweepInTree,
 } from '../lib/shots.mjs';
+import { runContract } from './app.mjs';
 
-export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--bootstrap]
-worktree end --branch <name> [--force] [--no-reap] [--drop-shots]
+export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--no-bootstrap] [--host <host>]
+worktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]
 worktree reap [--branch <name> | --path <dir>]
 worktree list
 
-  begin   Fetch, then create a worktree for <name> under .claude/worktrees/.
+  begin   Fetch, then create a worktree for <name> under <host dir>/worktrees/.
+          --host <host>  claude (.claude/), codex (.codex/) or copilot (.copilot/).
+                         Default: $MY_COMMAND_HOST, else claude.
           --base <ref>   Branch off <ref> instead of origin/<default-branch>.
           --existing     Check out an existing branch instead of creating one.
                          Mutually exclusive with --base.
-          --bootstrap    Run the repo's scripts/bootstrap-worktree.sh if it has one.
+          --adopt        Reuse the worktree that already has <name> checked out,
+                         wherever it lives (a T3 Code thread's, for one), instead
+                         of creating one. Creates nothing; reports \`adopted\`.
+                         Mutually exclusive with --base.
+          --no-bootstrap Skip the repo's scripts/bootstrap-worktree.sh, which runs by
+                         default when the repo has one. --bootstrap is accepted as a no-op.
           Reports \`shotsDir\` — ~/.my-command/shots/<repo>/<branch>/run-N/, this run's
           own directory in the device-wide keep, created either way, for whatever
           captures the running app. Outside the checkout, so the images survive any
@@ -46,9 +55,13 @@ worktree list
           Reports the branch's keep as \`shotsKept\`. Anything a tool still wrote to
           .my-command/shots/ in the checkout is swept into a run directory of its own
           first, reported as \`shotsMigrated\`. Then it ages the keep out and reports
-          that as \`shotsPruned\`. See \`shots prune\`.
+          that as \`shotsPruned\`. See \`shots prune\`. Before the reap it runs the
+          \`stop\` command the worktree's run contract declares, inside the worktree,
+          and reports it as \`stopped\` — null when the contract declares none.
           --force        Remove even with unpushed commits or a dirty tree.
-          --no-reap      Leave processes rooted in the worktree running.
+          --no-stop      Skip the run contract's \`stop\`.
+          --no-reap      Leave processes rooted in the worktree running. Skips
+                         \`stop\` too, since stopping them is what it is for.
           --drop-shots   Delete this worktree's screenshots instead of keeping them.
   reap    Stop processes rooted in a worktree without removing it — the step
           ExitWorktree does not take. Names it by --branch or by --path.
@@ -276,15 +289,25 @@ function reap(ctx, cwd) {
 function begin(ctx, cwd) {
   const branch = requireBranch(ctx, cwd);
   const existing = bool(ctx.flags.existing);
+  const adopt = bool(ctx.flags.adopt);
 
-  if (existing && str(ctx.flags.base) !== undefined) {
+  if ((existing || adopt) && str(ctx.flags.base) !== undefined) {
     throw new UsageError('--existing checks out a branch that already has a base; --base cannot apply', { usage });
+  }
+
+  // A host that made the checkout itself — T3 Code puts a thread's worktree under
+  // ~/.t3/worktrees/ — leaves this run nothing to create, only the shots directory and the
+  // bootstrap a fresh worktree would get. Adopting never fetches and never touches git.
+  if (adopt) {
+    const tree = listWorktrees(cwd).find((w) => w.branch === branch);
+    if (!tree) throw new ToolkitError(`no worktree has ${branch} checked out to adopt`, { branch });
+    return report(ctx, { path: tree.path, branch, base: null, fetched: false, existing: true, adopted: true });
   }
 
   // Fetch first: the worktree's base is only as fresh as the remote-tracking ref,
   // and a stale origin/<default> silently plants the branch on old code.
   const fetched = exec('git', ['fetch', 'origin'], { cwd });
-  const path = join(cwd, '.claude', 'worktrees', dirFor(branch));
+  const path = join(cwd, worktreesDir(resolveHost(str(ctx.flags.host))), dirFor(branch));
 
   if (existsSync(path)) throw new ToolkitError(`worktree path already exists: ${path}`, { path, branch });
 
@@ -313,7 +336,7 @@ function begin(ctx, cwd) {
 
 /**
  * @param {import('../cli.mjs').Ctx} ctx
- * @param {{path: string, branch: string, base: {ref: string, sha: string} | null, fetched: boolean, existing: boolean}} made
+ * @param {{path: string, branch: string, base: {ref: string, sha: string} | null, fetched: boolean, existing: boolean, adopted?: boolean}} made
  */
 function report(ctx, made) {
   const { path, branch } = made;
@@ -326,7 +349,9 @@ function report(ctx, made) {
   // over there.
   const bootstrap = join(path, BOOTSTRAP);
   let bootstrapped = null;
-  if (bool(ctx.flags.bootstrap) && existsSync(bootstrap)) {
+  // On by default: a caller that forgets the flag gets a worktree with no env files linked,
+  // which fails later and far from the cause.
+  if (!bool(ctx.flags['no-bootstrap']) && existsSync(bootstrap)) {
     const r = exec('bash', [BOOTSTRAP], { cwd: path });
     bootstrapped = { ok: r.ok, code: r.code, output: r.ok ? undefined : [r.stdout, r.stderr].join('\n').slice(-4000) };
   }
@@ -375,8 +400,13 @@ function end(ctx, cwd) {
     });
   }
 
+  const noReap = bool(ctx.flags['no-reap']);
+  // Ahead of the reap: the repo's own teardown shuts its processes down in order and
+  // releases what argv matching cannot see — ports, registrations, build output.
+  const stopped = noReap || bool(ctx.flags['no-stop']) ? null : runStop(tree.path);
+
   // Before the removal, not after — a survivor outlives the directory silently.
-  const reaped = bool(ctx.flags['no-reap']) ? [] : reapProcesses(tree.path);
+  const reaped = noReap ? [] : reapProcesses(tree.path);
 
   // After the reap and before the removal: a survivor would race the sweep, and a removed
   // directory has nothing left to sweep. Past the refusals too, so a worktree that survives
@@ -389,7 +419,39 @@ function end(ctx, cwd) {
   if (!removed.ok) throw new ToolkitError('git worktree remove failed', { code: removed.code, stderr: removed.stderr });
   exec('git', ['worktree', 'prune'], { cwd });
 
-  return { removed: true, branch, path: tree.path, pushed, wasDirty: dirty, reaped, ...shots, shotsPruned: sweep() };
+  return {
+    removed: true,
+    branch,
+    path: tree.path,
+    pushed,
+    wasDirty: dirty,
+    stopped,
+    reaped,
+    ...shots,
+    shotsPruned: sweep(),
+  };
+}
+
+/** A hung teardown script must not hold the removal hostage. */
+const STOP_TIMEOUT_MS = 120_000;
+
+/**
+ * Run the `stop` command the worktree's own run contract declares, from inside it. Read
+ * from the worktree rather than the main checkout, since the branch may add or change it.
+ * A failure is reported, not thrown; the reap still runs after it.
+ * @param {string} path
+ * @returns {{command: string, ok: boolean, code: number, output?: string} | null}
+ */
+function runStop(path) {
+  const command = String(runContract(path)?.stop ?? '').trim();
+  if (!command) return null;
+  const r = exec('bash', ['-c', command], { cwd: path, timeout: STOP_TIMEOUT_MS });
+  return {
+    command,
+    ok: r.ok,
+    code: r.code,
+    output: r.ok ? undefined : [r.stdout, r.stderr].join('\n').slice(-4000),
+  };
 }
 
 /**

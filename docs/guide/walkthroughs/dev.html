@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a /dev run takes one large idea to a merged campaign</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+## Step 1 — Settle the run before anything is spawned
+…
+1. `my-command-tools state` — one call gives `branch`, `defaultBranch`, `root`, and `worktree`. **The default branch comes from that call**; this command never hardcodes `main`. `&lt;default branch&gt;` bel …
+…
+5. Confirm the idea is genuinely complex. An idea that charts into fewer than three tickets is not worth this pipeline — say so and name the single `/task` or `/god` invocation that does the job.
+…
+## Step 2 — Grill the idea
+…
+**Spawn exactly ONE griller, and keep it alive for the whole grill.**
+…
+- **Every round after that is a `SendMessage` to that same agent.** Never a fresh `Agent` call per round. A fresh griller re-derives the whole repo context every round, so the context is paid for once …
+…
+**It ends at the first of two things:** the griller declares it has no open questions, or **12 rounds** have run. `--rounds &lt;n&gt;` replaces the 12. Then the griller is done — do not send it another roun …
+…
+## Step 3 — Record every decision this run made as a real ADR
+…
+**An answer this run could not ground in an existing spec or ADR is a decision this run made itself.** That is the whole test. If Step 2 answered a question from `docs/specs/…` or `docs/adrs/…`, the r …
+…
+decided-by: /dev
+ratified: false
+wayfinder: &lt;slug&gt;
+grill-round: &lt;n&gt;
+…
+## Step 4 — Chart the campaign
+…
+**Invoke `/wayfinder start` DIRECTLY — not through `/manage`.** `/manage` plans a branch name per unit, and the wayfinder map already owns those names. Routing the charting through it would give one c …
+…
+/wayfinder --unattended start [--slug &lt;s&gt;] --integration &lt;integration branch&gt; &lt;the idea, as grilled&gt;
+…
+/god --into &lt;integration branch&gt; &lt;merge the planning PR&gt;
+…
+## Step 5 — Build the tickets
+…
+**Hand `/manage` the ticket set and nothing else.** Not the idea, not the grill, not the decomposition — `/wayfinder` already did the decomposing, and the map owns the branch names. `/manage`'s job he …
+…
+/wayfinder --unattended execute NN
+…
+/god --base wayfinder/&lt;slug&gt; --into wayfinder/&lt;slug&gt; &lt;the plan's criteria&gt;
+…
+/wayfinder complete NN
+…
+## Step 6 — Failure handling, bounded at one round
+…
+1. **Re-grill the ticket** — one `SendMessage` to the same griller from Step 2, carrying the ticket and the cause of the failure.
+…
+**If that round also fails, FALL BACK.** The campaign does not vanish and it does not merge:
+…
+## Step 7 — Land the campaign
+…
+/wayfinder --unattended close
+…
+/god --into &lt;integration branch&gt; &lt;merge the campaign PR&gt;
+…
+**The campaign PR body LEADS with the `needs-human` decisions.** Before the merge, read the body `/pr` wrote and confirm the list from Step 3 is at the top of it — every ADR carrying `needs-human: tru …
+…
+## Step 8 — Close the run in a text-only turn
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How a /dev run takes one large idea to a merged campaign";
+const SUB = "A walkthrough of src/commands/dev.md, built with /artifact --template command-run. The idea, the slug and the PR numbers are examples.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"dev.md"}};
+const NODES = [
+  {"id":"dev","label":"/dev","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"griller","label":"mycommand-griller","kind":"agent","x":829,"y":133},
+  {"id":"wayfinder","label":"/wayfinder","kind":"command","x":829,"y":307},
+  {"id":"god","label":"/god","kind":"command","x":500,"y":395},
+  {"id":"delegate","label":"mycommand-delegate · ticket","kind":"agent","x":171,"y":308},
+  {"id":"manage","label":"/manage","kind":"command","x":171,"y":133},
+];
+const EDGES = [
+  {"id":"e_state","from":"dev","to":"state","label":"state"},
+  {"id":"e_griller","from":"dev","to":"griller","label":"Agent, then SendMessage"},
+  {"id":"e_wf","from":"dev","to":"wayfinder","label":"start / complete / close"},
+  {"id":"e_god","from":"dev","to":"god","label":"--into <integration>"},
+  {"id":"e_manage","from":"dev","to":"manage","label":"the ticket set"},
+  {"id":"e_del","from":"manage","to":"delegate","label":"Agent per ticket"},
+  {"id":"e_ticket","from":"delegate","to":"god","label":"execute NN"},
+];
+const STEPS = [
+  {"t":"The run is settled before anything is spawned","b":"<code>my-command-tools state</code> gives the default branch, and the integration branch is resolved once: <code>--into</code>, or the default branch. Every command this run composes must be installed. An idea that charts into fewer than three tickets is handed to a single <code>/task</code> or <code>/god</code> instead.","nodes":["dev","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/dev add per-repo rate limits to the proxy","status":"STEP 1/8"},"code":{"f":"md","m":["1. `my-command-tools state`","5. Confirm the idea is genuinely complex."]},"claim":{"kind":"code","ref":"src/commands/dev.md:44"}},
+  {"t":"One griller is spawned and kept alive","b":"One <code>Agent</code> call with <code>subagent_type: \"mycommand-griller\"</code> gets the idea, the specs index and the ADR index. The griller is read-only and asks one question per round, so a weak answer cannot hide among strong ones.","nodes":["dev","griller"],"edges":["e_griller"],"packets":[{"p":["e_griller"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["**Spawn exactly ONE griller"]},"claim":{"kind":"code","ref":"src/commands/dev.md:65"}},
+  {"t":"Every answer cites the repo","b":"Each later round is a <code>SendMessage</code> to the same griller, so the repo context is read once. <code>/dev</code> answers from the specs and ADRs by path. The grill ends when the griller has no open questions, or after 12 rounds.","nodes":["dev","griller"],"edges":["e_griller"],"packets":[{"p":["-e_griller"],"c":"res"},{"p":["e_griller"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Every round after that is a `SendMessage`","**It ends at the first of two things:**"]},"claim":{"kind":"code","ref":"src/commands/dev.md:68"}},
+  {"t":"Each decision the run made becomes an ADR","b":"An answer no spec or ADR supports is a decision <code>/dev</code> made itself. It is written as a real ADR in <code>docs/adrs/</code> with <code>decided-by: /dev</code> and <code>ratified: false</code>, plus <code>needs-human: true</code> when a person should make the call. The ADR quotes the griller’s question word for word.","nodes":["dev"],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["**An answer this run could not ground","decided-by: /dev"]},"claim":{"kind":"code","ref":"src/commands/dev.md:83"}},
+  {"t":"/wayfinder charts the campaign","b":"<code>/dev</code> calls <code>/wayfinder --unattended start</code> directly, not through <code>/manage</code>, so the map is the only place branch names come from. It writes the map and one plan per ticket, and opens the planning PR through <code>/pr</code>.","nodes":["dev","wayfinder"],"edges":["e_wf"],"packets":[{"p":["e_wf"],"c":"req"}],"ui":{"status":"STEP 4/8"},"code":{"f":"md","m":["**Invoke `/wayfinder start` DIRECTLY","/wayfinder --unattended start"]},"claim":{"kind":"code","ref":"src/commands/dev.md:131"}},
+  {"t":"The planning PR merges first","b":"<code>/god --into &lt;integration branch&gt;</code> merges the planning PR before any ticket branch is cut. That way every ticket run reads its plan from the branch it is cut from.","nodes":["dev","god"],"edges":["e_god"],"packets":[{"p":["e_god"],"c":"req"}],"ui":{"status":"STEP 4/8"},"code":{"f":"md","m":["/god --into <integration branch> <merge the planning PR>"]},"claim":{"kind":"code","ref":"src/commands/dev.md:142"}},
+  {"t":"/manage schedules the tickets in waves","b":"<code>/manage</code> gets the ticket set and nothing else: one unit per ticket, each <code>/wayfinder --unattended execute NN</code>. It runs as many in parallel as the file-scope lanes allow, up to 8, and gives each a <code>mycommand-delegate</code> subagent.","nodes":["dev","manage","delegate"],"edges":["e_manage","e_del"],"packets":[{"p":["e_manage","e_del"],"c":"req"}],"ui":{"status":"STEP 5/8"},"code":{"f":"md","m":["**Hand `/manage` the ticket set","/wayfinder --unattended execute NN"]},"claim":{"kind":"code","ref":"src/commands/dev.md:151"}},
+  {"t":"Each ticket lands on the campaign branch","b":"Each ticket runs <code>/god --base wayfinder/&lt;slug&gt; --into wayfinder/&lt;slug&gt;</code>, which names the campaign branch as both the cut point and the merge target. Then <code>/wayfinder complete NN</code> removes the plan and logs what was built.","nodes":["delegate","god","dev","wayfinder"],"edges":["e_ticket","e_wf"],"packets":[{"p":["e_ticket"],"c":"req"},{"p":["e_wf"],"c":"req"}],"ui":{"status":"STEP 5/8"},"code":{"f":"md","m":["/god --base wayfinder/<slug> --into wayfinder/<slug>","/wayfinder complete NN"]},"claim":{"kind":"code","ref":"src/commands/dev.md:164"}},
+  {"t":"A failed ticket gets one more round","b":"When <code>/manage</code>’s retry also fails, <code>/dev</code> spends one round: it sends the ticket and the cause to the same griller, re-plans through <code>/wayfinder</code>, and runs the ticket again. If that fails too, the campaign PR still opens but is not merged, the map is kept, and <code>/dev --resume &lt;slug&gt;</code> is the way back in. The failure shown is an example.","nodes":["dev","griller","delegate","god"],"edges":["e_griller","e_ticket"],"packets":[{"p":["-e_ticket"],"c":"err"},{"p":["e_griller"],"c":"req"}],"ui":{"error":"ticket 03 failed twice: migration test red","status":"STEP 6/8"},"code":{"f":"md","m":["1. **Re-grill the ticket**","**If that round also fails, FALL BACK.**"]},"claim":{"kind":"code","ref":"src/commands/dev.md:185"}},
+  {"t":"The campaign lands as one PR","b":"<code>/wayfinder --unattended close</code> opens the campaign PR from <code>wayfinder/&lt;slug&gt;</code> to the integration branch. The body leads with every <code>needs-human</code> ADR. Then <code>/god --into &lt;integration branch&gt;</code> merges it, and <code>/wayfinder</code> removes the map and plans.","nodes":["dev","wayfinder","god"],"edges":["e_wf","e_god"],"packets":[{"p":["e_wf"],"c":"req"},{"p":["e_god"],"c":"req"}],"ui":{"status":"STEP 7/8"},"code":{"f":"md","m":["/wayfinder --unattended close","**The campaign PR body LEADS"]},"claim":{"kind":"code","ref":"src/commands/dev.md:203"}},
+  {"t":"The closing turn names what needs a human","b":"The last message has text and no tool call. It names the campaign PR, the tickets landed, and the ADRs marked <code>needs-human</code>. Then it ends with <code>RETURN /dev</code>. The reply is an example.","nodes":["dev"],"ui":{"status":"STEP 8/8","reply":"Campaign rate-limits merged into main as PR #230: 5 tickets, 2 ADRs need a human (docs/adrs/0041, 0042). RETURN /dev"},"code":{"f":"md","m":["## Step 8 — Close the run"]},"claim":{"kind":"code","ref":"src/commands/dev.md:253"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>

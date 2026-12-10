@@ -4,7 +4,7 @@ title: Adding a command
 description: The checklist an agent follows to add a MyCommand slash command so the suite, the install wizard, and the docs stay in sync.
 tags: [process, commands, wizard]
 timestamp: 2026-07-15
-updated: 2026-08-09
+updated: 2026-12-10
 dirty: true
 ---
 
@@ -118,7 +118,18 @@ the mechanism: they are translations, not copies.
    directory). See the [Install wizard](install-wizard.md) spec.
 6. **README + CHANGELOG** — add the command to both README tables (What's inside,
    Use cases) and add a CHANGELOG `### Added` entry.
-7. **Verify** — run `pnpm run check:commands` (or `./scripts/check-commands.sh`):
+7. **Register it in `src/manifest.json`** — add an entry under `commands` with the
+   flags its `argument-hint` and `## Flags` declare, the `my-command-tools` verbs it
+   names, its stores, and its `claudeProxy` dependency. `src/manifest.test.mjs`
+   fails `pnpm test` for a command the manifest does not list. To ship it on
+   GitHub Copilot CLI too, add it to `COPILOT_SKILLS` in `src/copilot/patch.mjs`
+   and to the Installed list in the [Copilot surface](copilot-surface.md) spec.
+8. **Add it to the guide** — add the command to `NAV` in `docs/guide/curated.js`,
+   then run `node scripts/build-guide.mjs` and commit the regenerated
+   `docs/guide/commands.generated.js`. Re-run the script after any change to a
+   command's `description`, `argument-hint`, `## Step` headings, `## Flags`, or
+   its feature doc's Summary, because the generated file reads all of them.
+9. **Verify** — run `pnpm run check:commands` (or `./scripts/check-commands.sh`):
    it fails unless the shared includes are unedited (`expand-includes --check`,
    run before the build), `commands/` is byte-identical to a fresh build, Claude
    commands / Codex skills / feature docs are one-to-one, the wizard still globs
@@ -126,7 +137,9 @@ the mechanism: they are translations, not copies.
    ([Command toolkit](command-toolkit.md)), every command carries both
    closing-turn directives plus the heading and every skill mirrors them, every
    command carries `shared/step-marker.md` and the closing turn still states the
-   return marker, and the two density paths keep `shared/rewrite-toward.md`. Also
+   return marker, the two density paths keep `shared/rewrite-toward.md`, and the
+   guide lists every command with up-to-date generated data
+   (`build-guide.mjs --check`). Also
    confirm `okq --bundle docs validate` passes. This check runs in PR CI, so a
    missed step blocks the merge rather than shipping silently.
 
@@ -155,6 +168,8 @@ hand-edit has to set the flag or it silently misses both workflows. Do not bump
       skill, and feature doc.
 - [ ] Wizard listing and overwrite prompt include the command.
 - [ ] README and CHANGELOG mention the command.
+- [ ] The guide's `NAV` lists the command and `docs/guide/commands.generated.js`
+      is regenerated.
 - [ ] Any flag/param change is reflected in the matching feature doc.
 - [ ] Every doc written or changed carries `dirty: true`.
 

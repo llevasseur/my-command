@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a /task run goes from request to open PR</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+## Step 1 — Set up the workspace
+…
+Decide where the work happens **before** touching any code. Base every workspace decision on **live** git state — `my-command-tools state` — never the session's startup snapshot, which can be stale. I …
+…
+  - `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap`. It fetches first, so the branch lands on the freshest `origin/&lt;default-branch&gt;` rather than a stale local ref, and it reports the `pa …
+…
+## Step 1.5 — Bootstrap the worktree
+…
+`--bootstrap` in Step 1 already ran the repo's own `scripts/bootstrap-worktree.sh` if it has one. Read the result off that same JSON:
+…
+## Step 2 — Implement the task
+…
+- **Verify before claiming done** — `my-command-tools verify`. It discovers the repo's own gates and runs them fastest-failing first, returning no log for a gate that passed and a bounded tail for one …
+…
+  - `my-command-tools commit --message &lt;text&gt; &lt;path&gt; [&lt;path&gt;...]`, one call per logical commit. **For a multi-line message, `Write` it to a file and pass `--message-file &lt;absolute path&gt;`**; a `PreTool …
+…
+## Step 2.5 — Anti-slop lint, while the code is still yours to change
+…
+Run the repo's own anti-slop lint over what Step 2 produced, before `/clean` and `/pr` ever see the branch. `/clean` only deletes and tightens comments, so a finding about a name, a dead branch, or a  …
+…
+4. **Fix what it reports on this run's own changes.** Code, structure, and naming are all in scope here, unlike in `/clean`. A finding on a line this run never touched is pre-existing: leave it and na …
+…
+## Step 2.6 — Verify against the running app, while the code is still yours to change
+…
+1. **Boot:** `my-command-tools app start`. Ephemeral port, health-waited, pid recorded. Never
+   background a dev server by hand.
+2. **Sweep, then spawn once.** When `my-command-tools doctor` reports `playwright.installed`,
+   run `my-command-tools browser sweep` **before any browser starts**: it closes the
+   `playwright-cli` daemons older than an hour whose session name matches this repo's own
+   scheme, and leaves every other session alone. Teardown cannot be left to the previous round,
+   because the leak happens precisely when a round dies before its own close. Then
+   `my-command-tools browser session --round 1` for the name this round opens under. `Agent`
+   with `subagent_type: "mycommand-verifier"`, handed the **task criteria**, the changed-file
+   list, the run contract (or the detected boot), the `playwright-cli` command, **that session
+…
+4. **Repair here.** This context holds the criteria; the verifier does not and never edits code.
+   Fix, commit on this branch, then `SendMessage` the same verifier to re-check, carrying that
+   round's own name from `my-command-tools browser session --round &lt;n&gt;`. One session per round,
+   each closed by the round that opened it.
+5. **Loop to at most 12 rounds.** `green`, `unverified`, and `skipped` all end it — only `red`
+…
+## Step 3 — Clean, then PR (inline by default; one fresh subagent with `--sub`)
+…
+- **`hasWork: false`** — nothing to ship. It already accounts for both halves: `commits` since the base, and `changes.tracked`. Untracked strays are reported separately under `changes.untracked` and d …
+…
+- **`--sub` / `-s`:** dispatch **one fresh subagent** via the `Agent` tool, with **`subagent_type: "mycommand-finisher"`**, to run both. That definition already carries the finisher's role — the order …
+…
+2. **Teardown.** After `/pr` returns — from the subagent under `--sub`, or inline — or straight away on the no-change path above, remove a dedicated worktree. Step 1 created it with `my-command-tools  …
+…
+## Step 4 — Close the run in a text-only turn
+…
+For this pipeline: the run is not over when the PR opens or the worktree is removed. Lead with what shipped, the branch, and the PR number/URL — or what stopped the run. `--sub` does not move this ste …
+</script>
+<script type="text/plain" id="src-wt">
+function begin(ctx, cwd) {
+…
+  // Fetch first: the worktree's base is only as fresh as the remote-tracking ref,
+  // and a stale origin/&lt;default&gt; silently plants the branch on old code.
+  const fetched = exec('git', ['fetch', 'origin'], { cwd });
+…
+  const base = resolveBase(cwd, str(ctx.flags.base));
+  if (hasLocal)
+    throw new ToolkitError(`branch already exists: ${branch} — pass --existing to check it out`, { branch });
+
+  const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });
+  if (!added.ok) throw new ToolkitError('git worktree add failed', { code: added.code, stderr: added.stderr });
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How a /task run goes from request to open PR";
+const SUB = "A walkthrough of src/commands/task.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"task.md"},"wt":{"tab":"worktree.mjs"}};
+const NODES = [
+  {"id":"task","label":"/task","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":723,"y":78},
+  {"id":"gitwt","label":"git worktree add","kind":"git","x":861,"y":166},
+  {"id":"commit","label":"my-command-tools commit","kind":"verb","x":861,"y":274},
+  {"id":"gitcommit","label":"git commit","kind":"git","x":723,"y":362},
+  {"id":"verify","label":"my-command-tools verify","kind":"verb","x":277,"y":78},
+  {"id":"verifier","label":"mycommand-verifier","kind":"agent","x":139,"y":166},
+  {"id":"finisher","label":"mycommand-finisher","kind":"agent","x":139,"y":274},
+  {"id":"prverb","label":"my-command-tools pr","kind":"verb","x":277,"y":362},
+  {"id":"gh","label":"git push + gh api","kind":"git","x":500,"y":395},
+];
+const EDGES = [
+  {"id":"e_state","from":"task","to":"state","label":"state"},
+  {"id":"e_wt","from":"task","to":"wt","label":"worktree begin / end"},
+  {"id":"e_gitwt","from":"wt","to":"gitwt","label":"fetch, add"},
+  {"id":"e_commit","from":"task","to":"commit","label":"commit <paths>"},
+  {"id":"e_gitc","from":"commit","to":"gitcommit","label":"stage, commit"},
+  {"id":"e_verify","from":"task","to":"verify","label":"verify --background"},
+  {"id":"e_verifier","from":"task","to":"verifier","label":"Agent / SendMessage"},
+  {"id":"e_fin","from":"task","to":"finisher","label":"Agent: /clean + /pr"},
+  {"id":"e_pr","from":"finisher","to":"prverb","label":"pr --body-file"},
+  {"id":"e_gh","from":"prverb","to":"gh","label":"push, publish"},
+];
+const STEPS = [
+  {"t":"The run reads live git state","b":"Before any tool call, <code>/task</code> lists its steps in the todo list, with the closing turn as its own last item. Then <code>my-command-tools state</code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. <code>STEP 0/8</code> comes first only when <code>--add</code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:117"}},
+  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:309"}},
+  {"t":"The repo bootstraps the worktree","b":"<code>--bootstrap</code> already ran the repo’s own <code>scripts/bootstrap-worktree.sh</code>. The run reads <code>bootstrapped.ok</code> from the same JSON and fixes a failed bootstrap before implementing, so tests and type checks run against installed dependencies.","nodes":["task","wt"],"edges":["e_wt"],"ui":{"status":"STEP 1.5/8"},"code":{"f":"md","m":["`--bootstrap` in Step 1 already ran"]},"claim":{"kind":"code","ref":"src/commands/task.md:139"}},
+  {"t":"Implement, then run the repo’s gates","b":"<code>/task</code> restates the criteria in one line and implements them. <code>my-command-tools verify --background</code> then runs the repo’s own gates, fastest first, and the run waits on them in one blocking call. <code>pass: false</code> means the work is not done.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Verify before claiming done**"]},"claim":{"kind":"code","ref":"src/commands/task.md:176"}},
+  {"t":"Each logical change is one commit","b":"Each commit is one <code>my-command-tools commit</code> call that names its paths. The verb refuses whole-tree staging, so only files this run changed are committed, and pre-existing untracked files stay where they are.","nodes":["task","commit","gitcommit"],"edges":["e_commit","e_gitc"],"packets":[{"p":["e_commit","e_gitc"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["`my-command-tools commit --message <text> <path> [<path>...]`"]},"claim":{"kind":"code","ref":"src/commands/task.md:178"}},
+  {"t":"Anti-slop lint, while the code can still change","b":"When <code>package.json</code> has a <code>lint:anti-slop</code> script, <code>/task</code> runs it and fixes what it reports on this run’s own lines. Then it runs the gates again as a fresh <code>verify</code>. Without the script the step is skipped and the report says so.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2.5/8"},"code":{"f":"md","m":["Run the repo's own anti-slop lint","4. **Fix what it reports"]},"claim":{"kind":"code","ref":"src/commands/task.md:216"}},
+  {"t":"The app boots and a verifier drives it","b":"<code>my-command-tools app start</code> boots the app on an ephemeral port. One <code>mycommand-verifier</code> subagent gets the criteria, the changed files and the run contract, drives the app, and replies with a verdict and screenshots. The step skips itself when the repo has no app, or when the diff touches nothing the app serves.","nodes":["task","verifier"],"edges":["e_verifier"],"packets":[{"p":["e_verifier"],"c":"req"}],"ui":{"status":"STEP 2.6/8"},"code":{"f":"md","m":["1. **Boot:** `my-command-tools app start`","with `subagent_type: \"mycommand-verifier\"`"]},"claim":{"kind":"code","ref":"src/commands/task.md:280"}},
+  {"t":"A red round is repaired here","b":"A <code>red</code> verdict comes back to <code>/task</code>, which holds the criteria. It fixes and commits, then sends <code>SendMessage</code> to the same verifier for another round, up to 12 rounds. The verdict is advisory, so the PR opens either way and the verdict goes in its description. The error line is an example.","nodes":["task","verifier"],"edges":["e_verifier"],"packets":[{"p":["-e_verifier"],"c":"err"}],"ui":{"error":"red: the theme resets after a reload","status":"STEP 2.6/8"},"code":{"f":"md","m":["4. **Repair here.**","5. **Loop to at most 12 rounds.**"]},"claim":{"kind":"code","ref":"src/commands/task.md:313"}},
+  {"t":"It checks there is something to ship","b":"<code>my-command-tools state</code> reports <code>hasWork</code>. With no commits and no tracked changes, <code>/task</code> runs neither <code>/clean</code> nor <code>/pr</code>, pushes nothing, and reports that the criteria were already met.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["- **`hasWork: false`**"]},"claim":{"kind":"code","ref":"src/commands/task.md:360"}},
+  {"t":"One subagent cleans and opens the PR","b":"Under <code>--sub</code>, one <code>mycommand-finisher</code> subagent runs <code>/clean</code> and then <code>/pr</code> in one shared context. <code>/pr</code> calls <code>my-command-tools pr</code>, which pushes the branch and publishes the PR through <code>gh api</code>. Without <code>--sub</code>, both run inline.","nodes":["task","finisher","prverb","gh"],"edges":["e_fin","e_pr","e_gh"],"packets":[{"p":["e_fin","e_pr","e_gh"],"c":"req"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["- **`--sub` / `-s`:** dispatch"]},"claim":{"kind":"code","ref":"src/commands/task.md:368"}},
+  {"t":"Tear down, then close in a text-only turn","b":"<code>my-command-tools worktree end</code> checks that the branch reached origin, then removes the worktree. The last message has text and no tool call. It leads with the branch and the PR and ends with <code>RETURN /task</code>. The PR number and verdict in the reply are examples.","nodes":["task","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 4/8","reply":"Opened PR #214 on feat/dark-mode-toggle. Verify: green on playwright after 2 rounds. RETURN /task"},"code":{"f":"md","m":["2. **Teardown.**","For this pipeline: the run is not over"]},"claim":{"kind":"code","ref":"src/commands/task.md:373"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>

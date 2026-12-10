@@ -3,10 +3,19 @@
 // than assumed.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { flagsFrom } from '../lib/flags.mjs';
@@ -237,6 +246,60 @@ test('worktree begin --existing checks out a branch instead of creating one', ()
   assert.equal(head, execFileSync('git', ['rev-parse', 'feat/existing'], { cwd: dir, encoding: 'utf8' }).trim());
 });
 
+test('worktree begin --adopt reuses a checkout another tool made, and creates nothing', () => {
+  const { dir, git } = repo();
+  // A checkout outside any host directory, the way T3 Code places a thread's worktree.
+  const elsewhere = mkdtempSync(join(tmpdir(), 'adopt-'));
+  const made = join(elsewhere, 'thread-tree');
+  git(['worktree', 'add', '-q', made, '-b', 'feat/adopted']);
+  const before = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+
+  const r = /** @type {{ adopted: boolean; existing: boolean; path: string; shotsDir: string }} */ (
+    worktree(ctx(dir, ['begin'], { branch: 'feat/adopted', adopt: true }))
+  );
+  assert.equal(r.adopted, true);
+  assert.equal(r.existing, true);
+  assert.equal(realpathSync(r.path), realpathSync(made));
+  assert.ok(r.shotsDir);
+  assert.equal(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: dir, encoding: 'utf8' }), before);
+
+  // Nothing to adopt is a failure naming the branch, never a silent create.
+  assert.throws(() => worktree(ctx(dir, ['begin'], { branch: 'feat/nowhere', adopt: true })), /feat\/nowhere/);
+  assert.throws(
+    () => worktree(ctx(dir, ['begin'], { branch: 'feat/adopted', adopt: true, base: 'main' })),
+    /--base cannot apply/,
+  );
+});
+
+test('worktree begin places the checkout under the named host’s directory', () => {
+  const { dir } = repo();
+  const begin = (/** @type {Record<string, string>} */ flags) =>
+    /** @type {{ path: string }} */ (worktree(ctx(dir, ['begin'], flags))).path;
+
+  // The verb resolves the repo root, which on macOS is the /private-prefixed spelling of `dir`.
+  assert.ok(begin({ branch: 'feat/claude' }).endsWith(join('.claude', 'worktrees', 'feat-claude')));
+  assert.ok(begin({ branch: 'feat/copilot', host: 'copilot' }).endsWith(join('.copilot', 'worktrees', 'feat-copilot')));
+  assert.throws(() => begin({ branch: 'feat/nope', host: 'vim' }), /unknown host: vim/);
+});
+
+test('worktree begin runs the repo bootstrap unless --no-bootstrap', () => {
+  const { dir, git } = repo();
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'scripts', 'bootstrap-worktree.sh'), 'touch bootstrapped\n');
+  git(['add', 'scripts']);
+  git(['commit', '-qm', 'bootstrap']);
+  const begin = (/** @type {Record<string, string | true>} */ flags) =>
+    /** @type {{ path: string; bootstrapped: { ok: boolean } | null }} */ (worktree(ctx(dir, ['begin'], flags)));
+
+  const ran = begin({ branch: 'feat/default' });
+  assert.equal(ran.bootstrapped?.ok, true);
+  assert.equal(existsSync(join(ran.path, 'bootstrapped')), true);
+
+  const skipped = begin({ branch: 'feat/skipped', 'no-bootstrap': true });
+  assert.equal(skipped.bootstrapped, null);
+  assert.equal(existsSync(join(skipped.path, 'bootstrapped')), false);
+});
+
 /**
  * A process carrying `marker` in its argv, orphaned rather than spawned as a child:
  * a reaped child of the test run would linger as a zombie and still read back alive.
@@ -331,6 +394,60 @@ test('worktree end reaps by default and --no-reap opts out', () => {
     [doomed],
   );
   assert.equal(alive(doomed), false);
+});
+
+/**
+ * A repo whose `branch` carries a bootstrap declaring `stop`. `stop` is given the path of a
+ * marker file outside the repo, so what it writes outlives the removed worktree.
+ * @param {string} branch @param {(marker: string) => string} stop
+ */
+function withStop(branch, stop) {
+  const { dir, git } = repo();
+  const marker = join(mkdtempSync(join(tmpdir(), 'mct-stop-')), 'stopped');
+  made.push(dirname(marker));
+  git(['checkout', '-qb', branch]);
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(
+    join(dir, 'scripts', 'bootstrap-worktree.sh'),
+    `#!/usr/bin/env bash\n[ "\${1:-}" = "--print-verify-contract" ] && cat <<'JSON'\n${JSON.stringify({ boot: 'true', stop: stop(marker) })}\nJSON\nexit 0\n`,
+  );
+  git(['add', 'scripts']);
+  git(['commit', '-qm', 'contract']);
+  git(['checkout', '-q', 'main']);
+  return { dir, marker };
+}
+
+/** @param {unknown} r @returns {{stopped: {command: string, ok: boolean, code: number, output?: string} | null, removed: boolean}} */
+const stopResult = (r) => /** @type {never} */ (r);
+
+test('worktree end runs the contract’s stop inside the worktree before removing it', () => {
+  const { dir, marker } = withStop('feat/stops', (m) => `pwd -P > ${m}`);
+  const tree = /** @type {{ path: string }} */ (
+    worktree(ctx(dir, ['begin'], { branch: 'feat/stops', existing: true }))
+  );
+  const ranIn = realpathSync(tree.path);
+  const r = stopResult(worktree(ctx(dir, ['end'], { branch: 'feat/stops', force: true })));
+  assert.equal(r.stopped?.ok, true);
+  assert.equal(r.stopped?.command, `pwd -P > ${marker}`);
+  assert.equal(r.removed, true);
+  assert.equal(readFileSync(marker, 'utf8').trim(), ranIn);
+});
+
+test('worktree end skips stop under --no-stop and --no-reap, and removes past a failing one', () => {
+  for (const flag of ['no-stop', 'no-reap']) {
+    const { dir, marker } = withStop('feat/skip', (m) => `touch ${m}`);
+    worktree(ctx(dir, ['begin'], { branch: 'feat/skip', existing: true }));
+    const r = stopResult(worktree(ctx(dir, ['end'], { branch: 'feat/skip', force: true, [flag]: true })));
+    assert.equal(r.stopped, null, flag);
+    assert.equal(existsSync(marker), false, flag);
+  }
+
+  const { dir } = withStop('feat/fails', () => 'echo nope >&2; exit 3');
+  worktree(ctx(dir, ['begin'], { branch: 'feat/fails', existing: true }));
+  const r = stopResult(worktree(ctx(dir, ['end'], { branch: 'feat/fails', force: true })));
+  assert.ok(r.stopped);
+  assert.deepEqual([r.stopped.ok, r.stopped.code, r.removed], [false, 3, true]);
+  assert.match(r.stopped.output ?? '', /nope/);
 });
 
 /**
@@ -835,7 +952,7 @@ function captured(dir, tier, names, extra = {}) {
   shotsVerb(ctx(dir, ['record'], flags));
 }
 
-test('pr attaches nothing when no browser tier took the screenshots', () => {
+test('pr attaches nothing when no browser tier took the screenshots and no http read-back vouches for them', () => {
   const { dir, git, calls, restore } = repoWithFakeGh(openPr({ body: '' }));
   try {
     mkdirSync(join(dir, 'pages'), { recursive: true });
@@ -844,7 +961,7 @@ test('pr attaches nothing when no browser tier took the screenshots', () => {
     git(['commit', '-qm', 'feat: page']);
     // A frontend diff nobody drove a browser at, which the old path gate would have
     // attached anyway.
-    captured(dir, 'http', ['home.png']);
+    captured(dir, 'http', ['home.png'], { notes: false });
 
     const r = pr(ctx(dir, [], { title: 'T', body: '- added the page' }));
     assert.equal(/** @type {{screenshots?: unknown}} */ (r).screenshots, undefined);
@@ -979,6 +1096,33 @@ test('pr publishes the screenshots a browser tier took, whatever the diff change
     for (const path of attached) assert.ok(!path.startsWith(dir), `${path} is a checkout path`);
     assert.doesNotMatch(body, new RegExp(dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(body, /<!-- my-command-shots [0-9a-f]{64} runs=run-1 -->/);
+  } finally {
+    restore();
+  }
+});
+
+test('pr publishes an http run that read its evidence back, captioned as no browser', () => {
+  const { dir, git, commentBody, restore } = repoWithFakeGh(openPr({ body: '' }));
+  try {
+    writeFileSync(join(dir, 'orders.sql'), 'alter table orders add column total int;\n');
+    git(['add', 'orders.sql']);
+    git(['commit', '-qm', 'feat: widen orders']);
+    captured(dir, 'http', ['exchanges.png'], {
+      notes: [
+        'exchanges.png | GET /orders exchange | The 200 response carries a total on every row; 3 of 3 assertions pass.',
+      ],
+      gaps: ['The suite never posts an order.'],
+    });
+
+    const r = pr(ctx(dir, [], { title: 'T', body: '- widened the table' }));
+    const published = asComment(r);
+    assert.equal(published.count, 1);
+    assert.equal(published.tier, 'http');
+    const body = commentBody();
+    assert.match(body, /rendered from recorded HTTP exchanges and were not loaded in a browser/);
+    assert.match(body, /`http` tier; verification ended `red` after 2 rounds\./);
+    assert.match(body, /\*\*GET \/orders exchange\*\*/);
+    assert.match(body, /^- The suite never posts an order\.$/m);
   } finally {
     restore();
   }

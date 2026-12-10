@@ -5,6 +5,75 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-10
+
+### Added
+
+- **`/artifact --template command-run` walks one run of a command.** The panels are fixed to flow, code and what the user sees, and the flow draws only the command, its `my-command-tools` verbs, `git`/`gh` calls and subagents, with a legend. The guide pages for `task`, `god`, `manage`, `dev` and `work` now link to a step-by-step walkthrough built with it. See [artifact](docs/features/artifact.md).
+- **The guide covers every command, generated from its sources.** `pnpm build:guide` writes each command's description, steps and flags from its source and feature doc, and the hand-written parts live in `docs/guide/curated.js`. `pnpm check:guide` reports a stale page or a command missing from the guide.
+- **CI fails when the guide is stale.** `check-commands.sh` runs the same check as `pnpm check:guide`, so a command change that skips `pnpm build:guide` fails the PR.
+- **`/artifact` pages no longer vanish without warning.** They go to a store at `~/.claude/my-command/artifacts/` and expire after 7 days by default (`--throwaway=<dur>` changes that). Each page shows a banner with its expiry date and the command that keeps it. `--keep <slug or words>` keeps a page, optionally moving it with `--out`, and `--extend` and `--list` manage the rest. `--out` still writes a durable file. See [artifact](docs/features/artifact.md).
+- **`/artifact` builds a step-by-step HTML explainer.** One self-contained file plays a flow through the panels the request asks for: dataflow, what the user sees, the code that runs, wire frames, measured evidence, before/after. Each step is tagged `code`, `measured` or `illustrative`, and a performance or blame claim must be sourced. See [artifact](docs/features/artifact.md).
+- **A browsable guide to the core workflows.** One self-contained HTML file with a left nav explains `task`, `fb`, `review`, `verify`, `clean`, `pr`, `mc`, `god`, `manage`, `cp` and `research`: what each does, its steps, its flags and what it refuses to do. The overview charts which stages of a change each command covers. Open [docs/guide/index.html](docs/guide/index.html) in a browser.
+
+## 2026-12-08
+
+### Added
+
+- **The commands work inside T3 Code.** When T3's tools are present, a run links the PRs it opens to its thread, waits on CI with T3's PR watch, and works in the thread's own T3 worktree, adopted with the new `worktree begin --adopt`. `--mc-worktree` keeps MyCommand's worktree. See [Running inside T3 Code](docs/specs/t3-host.md).
+- **`/cp` starts a T3 thread inside T3 Code**, with the composed invocation as its prompt, instead of copying it. `--clip` copies as before. See [cp](docs/features/cp.md).
+- **`/verify` drives T3's browser inside T3 Code.** The verifier reports the new `t3-preview` tier and records each round as an MP4. Its screenshots publish on the PR like `playwright` ones. See [verify](docs/features/verify.md).
+
+### Fixed
+
+- **`/mc -t` fast-forwards the branch before merging its base.** A local branch behind `origin/<branch>` no longer gets the base merged onto a stale tip; a diverged branch stops the run. See [mc](docs/features/mc.md).
+- **`/mc` falls back to the repo's own gates when verify finds none.** "No recognized verification gate" is no longer read as a pass, because a clean textual merge can still fail the repo's tests.
+
+## 2026-12-04
+
+### Changed
+
+- **`worktree begin` runs the repo's bootstrap by default.** A worktree made without `--bootstrap`, as the Copilot `/manage` and `/fb` skills did, no longer comes up with no env files linked. Pass `--no-bootstrap` to skip it; `--bootstrap` still works as a no-op. See [task-bootstrap](docs/features/task-bootstrap.md).
+
+## 2026-10-31
+
+### Added
+
+- **`/manage` runs a unit on the model its repo assigns.** When the goal or the target repo's `AGENTS.md` says a kind of work runs on a given model, such as frontend design on `fable`, that unit's subagent is dispatched with it, and the plan prints each unit's model. See [manage](docs/features/manage.md).
+- **Red verify verdicts that merged are named in the report.** `/god`'s closing report carries `/task`'s verify verdict and calls a red one that merged "merged red". `/manage` lists those units with their PRs, so you know which to review first. See [manage](docs/features/manage.md).
+
+### Fixed
+
+- **`app start` probes a contract's health URL on the port it asked for.** A server that binds `PORT` exactly, such as Vite with `strictPort`, no longer reports unhealthy because the probe stayed on the contract's default port. See [verify](docs/features/verify.md).
+
+## 2026-10-27
+
+### Added
+
+- **A repo can follow a spec-driven workflow without committing anything for it.** `my-command-tools workflow` reads a contract from `.git/my-command/workflow.json`, shared by every worktree and never tracked. `/task --spec <dir>` builds from a spec folder, stops on open clarifications, and under a `stacked` contract targets the spec branch. `/review` sorts spec mismatches into deviations, minor findings, and spec gaps. See [task](docs/features/task.md).
+
+## 2026-10-15
+
+### Added
+
+- **The workflows install on GitHub Copilot CLI.** Choice 5 in the `npx` wizard installs `/task`, `/pr`, `/clean`, `/fb`, `/mc`, `/cp`, `/manage`, `/god`, `/verify`, `/review` and the rest of the proxy-free set as Copilot skills, plus the custom agents they dispatch, under `~/.copilot`. Workflows that need the Claude proxy stay off this surface. See [copilot-surface](docs/specs/copilot-surface.md).
+
+## 2026-10-09
+
+### Added
+
+- **API-only changes get inspected screenshot evidence on their PRs.** The `http` tier records each exchange and its assertions in an HTML page, photographs it with `playwright-cli`, and reads the image back, and `/pr` publishes it captioned as not loaded in a browser. A run contract's optional `api` object (`suite`, `report`, `journal`) makes the verifier run the repo's own suite instead. See [verify](docs/features/verify.md).
+
+### Fixed
+
+- **A top-level session at a repository root can create a worktree again.** The `PreToolUse` gate on `EnterWorktree` blocked every creating call from a root, but the harness only refuses that call for a subagent, whose cwd is pinned there. The gate now fires only when the hook input carries `agent_id`, so `EnterWorktree({name})` from your own session goes through.
+
+## 2026-10-08
+
+### Added
+
+- **`worktree end` runs the repo's own teardown before removing the worktree.** When the run contract declares a `stop` command, `end` runs it inside the worktree before the reap and reports the result as `stopped`, so ports, service registrations and build output that argv matching can't find are released too. A failing `stop` does not block the removal. `--no-stop` skips it, and so does `--no-reap`.
+
 ## 2026-10-07
 
 ### Added
@@ -23,6 +92,8 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Fixed
 
+- **The Stop hook no longer refuses a closing message that is still being written.** It could run before the harness wrote the final message to the transcript, and then blocked with "carries no text at all" or "called nothing but Bash, TaskUpdate". It now waits up to 1.5s for that message, uses the `last_assistant_message` field when the harness sends it, and lets the stop through if the message never lands.
+- **The Stop hook counts only typed prompts.** Command bodies loaded by a typed `/command` or by `Skill`, and the hook's own feedback, were each counted as a prompt, so a nested `/fb` > `/task` > `/clean` > `/pr` run was reported as leaving 7 prompts without an outcome when it had answered all of them.
 - **The closing-turn anchor can be written with `TaskCreate` again.** On harnesses where the task list is `TaskCreate`, the gate refused the "close the run in a text-only turn" item every command writes before its first call, and told the run to drop it. The gate now lets that item through until the run has done real work, and still refuses it after.
 - **A prompt typed after earlier work no longer counts that work against the new run.** The hooks skipped a typed prompt because the transcript stores it as plain text, and they read a `/task` body that mentions `<task-notification>` as a background-task notice. So a `/task` started mid-conversation had its closing-turn anchor refused over edits made for an earlier prompt. Both now mark the start of a new run.
 

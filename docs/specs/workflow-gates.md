@@ -77,7 +77,7 @@ is allowed to be another sentence.
 | A file composed in the shell | 3 | `PreToolUse` refuses `cat`/`printf`/`echo` redirected into a file, not only the heredoc form, keyed **per target** so the second composition in a session is refused too |
 | `cd <dir>` where the cwd already *is* `<dir>` | 3 | `PreToolUse` hands back the command with the `cd` removed, rather than an absolute path to change into |
 | A shell program sent from inside a worktree | 3 | `PreToolUse` refuses it first, with the decomposition named — the harness's own refusal names none and repeats |
-| `EnterWorktree` from a repository root | 3 | `PreToolUse` refuses the creating form, naming `workingRoot` and the absolute-path mode |
+| `EnterWorktree` from a subagent at a repository root | 3 | `PreToolUse` refuses the creating form when the input carries `agent_id`, naming `workingRoot` and the absolute-path mode |
 | A whole-file `Read` that cannot fit the token cap | 3 | `PreToolUse` refuses it above 90KB and names the `offset`/`limit` slice |
 | A text sweep of an OKF bundle | 3 | `PreToolUse` refuses `grep`/`find` over a directory whose `index.md` declares `okf_version`, and names `okq` |
 
@@ -374,11 +374,15 @@ Two further changes follow from the same evidence:
   with it gets a `systemMessage` warning and the log line, which is where the durable value
   was all along. The log line keeps its existing shape, so the record stays comparable across
   the change.
-- **The transcript is re-read once when its last turn is fresh.** The records are appended
-  live, and a text-only closing message was observed being blocked anyway — written moments
-  before the hook read the file and not yet flushed. When the last turn's timestamp is within
-  2s of the stop *and* the gate is about to speak, it pauses 250ms and judges a second time.
-  Only then, so the pause is paid on the rare stop rather than on every one.
+- **The transcript is re-read when the closing message has not landed yet.** The hook can run
+  before the harness writes the closing thinking and text records, and the gate then judged the
+  tool-call turn before them. The turn's age says nothing here: in the recorded misses it was
+  several seconds old. Its shape does. A stop follows a message that called nothing, so a last
+  turn without text whose tool results have all come back, or one of thinking alone, means the
+  closing message is still being written. On that shape, and only when the gate is about to
+  speak, it re-reads every 100ms for up to 1.5s and lets the stop through if the message never
+  lands. When the Stop event carries `last_assistant_message`, which the harness reads from
+  memory rather than from the file, a non-empty value settles it without reading the transcript.
 
 One shared correction came with it. `timeline()` now drops a `user` record that is a **harness
 notice** — one carrying `<task-notification>` or the `[SYSTEM NOTIFICATION - NOT USER INPUT]`
@@ -387,6 +391,14 @@ identical reason given there: it is the harness handing back work the assistant 
 a person giving new instructions. Read as a prompt it restarted a discovery run nobody
 restarted and opened a task nothing could close, which is why `unclosed` climbed in every
 backgrounded session.
+
+The prompt count reads only what a person typed. The harness marks the records it writes with
+`isMeta`: the body of a typed `/command`, every body a nested `Skill` loads, Stop hook feedback,
+and a message from another session. Counted as prompts, a `/fb` > `/task` > `/clean` > `/pr`
+chain whose one text-only reply answered everything was reported as 7 earlier prompts left open.
+`unclosedPrompts()` reads a `timeline(records, {typedOnly: true})` that drops them, and counts
+prompts with no turn between them as one task. The default timeline still treats a command body
+as a boundary, because the PreToolUse gates ask where the current instructions began.
 
 ### The outcome gate was armed and exempting itself
 
@@ -455,11 +467,14 @@ form and none of them is once-per-subject:
   what is refused anyway — **is wired**, scoped to a cwd under `.claude/worktrees/`, which is the
   only place the harness refuses. The value is not the refusal; it is that this one hands back the
   decomposition and then stays quiet. The same loop outside a worktree runs, and is untouched.
-- **`EnterWorktree` from a repository root.** A dispatched run starts at a root by construction,
+- **`EnterWorktree` from a subagent at a repository root.** A dispatched run starts at a root by construction,
   so the call cannot succeed — and it was recorded as one of the run's *first* actions in nine
   sessions across three buckets, at node 9 or 10. The prose already said entry is not needed and
   `worktree begin` already reports `workingRoot` for the purpose; prose is the rung that failed.
-  Only the creating form is refused; `path` enters a worktree that already exists.
+  Only the creating form is refused; `path` enters a worktree that already exists. **Only a
+  subagent is refused**, told apart by the `agent_id` field the harness sends for a subagent's
+  calls alone: a top-level session at a root is the normal place to create a worktree, and
+  `agent_type` is no test because a `--agent` session sends it on the main thread too.
 - **A whole-file `Read` past the tool's token cap.** Six refusals of "File content (N tokens)
   exceeds maximum allowed tokens (25000)", on files of 25,923–37,456 tokens, **rediscovered one
   file at a time by four separate sessions**. This is the one gate here that fires on a *bound*
@@ -980,8 +995,9 @@ cannot contradict each other again.
       command, or a dispatch.
 - [x] An `Agent` dispatch and a `claude -p` shell out are open nested runs; a refused `Skill`
       call is not, so the gate cannot be wedged permanently silent.
-- [x] A transcript whose last turn landed within 2s of the stop is read a second time before
-      the gate speaks.
+- [x] A transcript whose closing message has not landed is re-read for up to 1.5s before the
+      gate speaks, and the stop is let through if it never lands.
+- [x] Command bodies, Stop hook feedback, and other `isMeta` records are not counted as prompts.
 - [x] A background task notification is not counted as a user prompt.
 - [x] The suite writes no line into the human's real `hooks.log`.
 - [x] No gate refuses the same subject twice, and a malformed event allows the call.
@@ -1089,8 +1105,9 @@ cannot contradict each other again.
       hands back, rather than with an absolute path to change into.
 - [x] A `for` loop sent from a cwd under `.claude/worktrees/` is refused with the decomposition
       named; the same loop elsewhere, and an `&&` chain or `if` anywhere, all pass.
-- [x] `EnterWorktree({name})` from a repository root is refused naming `workingRoot`;
-      `EnterWorktree({path})`, and either form from a non-root cwd, pass.
+- [x] A subagent's `EnterWorktree({name})` from a repository root is refused naming
+      `workingRoot`; `EnterWorktree({path})`, either form from a non-root cwd, and a top-level
+      session's `EnterWorktree({name})` from a root, pass.
 - [x] A whole-file `Read` of a file past the size bound is refused naming the slice; the same file
       read with `offset`/`limit`, and any file inside the bound, pass.
 - [x] A `grep`/`find` sweep of a directory whose `index.md` declares `okf_version` is refused with

@@ -1,0 +1,242 @@
+#!/usr/bin/env node
+// Generate the guide's per-command data, docs/guide/commands.generated.js, from the sources a
+// command already has: the frontmatter `description` and `argument-hint`, the `## Step`
+// headings and the `## Flags` section of src/commands/<name>.md, and the `## Summary` of
+// docs/features/<name>.md. The guide's curated content (NAV, STAGES, COVER, CHOOSE, IDEAS,
+// GLOSSARY and the per-command PAGES extras) stays hand-written in docs/guide/curated.js.
+//
+// `--check` writes nothing and exits 1 when a command is missing from the guide, a curated
+// entry names a command that does not exist, or the generated file is out of date.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+
+export const GENERATED_PATH = join('docs', 'guide', 'commands.generated.js');
+export const CURATED_PATH = join('docs', 'guide', 'curated.js');
+// Pages the guide renders itself rather than from a command.
+export const SPECIAL_PAGES = ['', 'choose', 'ideas'];
+
+const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
+
+const unquote = (value) => {
+  const v = value.trim();
+  if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0]) {
+    return v[0] === '"' ? v.slice(1, -1).replace(/\\"/g, '"') : v.slice(1, -1).replace(/''/g, "'");
+  }
+  return v;
+};
+
+/** The `key: value` pairs of a Markdown file's leading frontmatter block; `>` and `|` blocks are joined. */
+export const parseFrontmatter = (source) => {
+  const match = source.match(/^---\n([\s\S]*?)\n---\n/);
+  const fields = {};
+  if (!match) return fields;
+  const lines = match[1].split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const kv = lines[i].match(/^([\w-]+):\s*(.*)$/);
+    if (!kv) continue;
+    const block = kv[2].match(/^([>|])[-+\d]*$/);
+    if (!block) {
+      fields[kv[1]] = unquote(kv[2]);
+      continue;
+    }
+    const body = [];
+    while (i + 1 < lines.length && (lines[i + 1].trim() === '' || /^\s/.test(lines[i + 1]))) {
+      body.push(lines[++i].trim());
+    }
+    fields[kv[1]] = body.filter(Boolean).join(block[1] === '>' ? ' ' : '\n');
+  }
+  return fields;
+};
+
+/** The body under `## <title>`, up to the next `## ` heading, with HTML comments removed. */
+export const section = (source, title) => {
+  const lines = source.split('\n');
+  const start = lines.findIndex((line) => line.trim() === `## ${title}`);
+  if (start === -1) return '';
+  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  return stripComments(lines.slice(start + 1, end === -1 ? undefined : end).join('\n')).trim();
+};
+
+/** `## Step 1.5 — Bootstrap` → `{ n: "1.5", title: "Bootstrap" }`, in file order. */
+export const parseSteps = (source) =>
+  [...source.matchAll(/^## Step (\S+?)(?:\s+[—–:-]\s+|\s*[—–:]\s*|\s+)(.+)$/gm)].map(([, n, title]) => ({
+    n,
+    title: title.trim(),
+  }));
+
+// Index just past the first sentence end that is outside a `code` span, or -1.
+const sentenceEnd = (text) => {
+  let inCode = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '`') inCode = !inCode;
+    else if (!inCode && c === '.' && (i === text.length - 1 || text[i + 1] === ' ')) {
+      const before = text.slice(Math.max(0, i - 4), i + 1);
+      if (!/\b(e\.g|i\.e|etc|vs)\.$/.test(before)) return i + 1;
+    }
+  }
+  return -1;
+};
+
+// Plain-text cleanup for the guide's three marks: `code`, **bold**, [[name]]. Markdown links
+// keep their text, and an unbalanced mark left by truncation is dropped.
+const tidy = (text) => {
+  let out = text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if ((out.match(/\*\*/g) ?? []).length % 2) out = out.replace(/\*\*/g, '');
+  if ((out.match(/`/g) ?? []).length % 2) out = out.replace(/`/g, '');
+  return out;
+};
+
+const firstSentence = (text) => {
+  const end = sentenceEnd(text);
+  return tidy(end === -1 ? text : text.slice(0, end));
+};
+
+/**
+ * The flag bullets of a `## Flags` section as `[term, description]` pairs: top-level bullets
+ * before the first `### ` subsection that open with a `code` span or "Free text". The term is the
+ * text before the first ` — `; the description is the first sentence after it. Prose bullets
+ * are left out.
+ */
+export const parseFlags = (body) => {
+  const bullets = [];
+  for (const line of body.split('\n')) {
+    if (line.startsWith('###')) break;
+    if (/^[-*] /.test(line)) bullets.push(line.slice(2));
+    else if (/^\s+\S/.test(line) && bullets.length && !/^\s+[-*] /.test(line)) {
+      bullets[bullets.length - 1] += ` ${line.trim()}`;
+    } else if (!/^\s/.test(line)) bullets.push(null);
+  }
+  return bullets
+    .filter((bullet) => bullet && /^(`|Free text\b)/.test(bullet))
+    .map((bullet) => {
+      const text = bullet.replace(/\s+/g, ' ').trim();
+      const dash = text.search(/ [—–] /);
+      if (dash === -1) return [firstSentence(text), ''];
+      return [tidy(text.slice(0, dash)), firstSentence(text.slice(dash + 3))];
+    });
+};
+
+/** The `## Summary` of a feature doc as one paragraph of plain text. */
+export const parseSummary = (doc) =>
+  tidy(
+    section(doc, 'Summary')
+      .split(/\n\s*\n/)
+      .join(' '),
+  );
+
+/** Everything the guide reads about one command, from its two source files. */
+export const describeCommand = (commandSource, featureDoc) => {
+  const front = parseFrontmatter(commandSource);
+  return {
+    description: tidy(front.description ?? ''),
+    argumentHint: front['argument-hint'] ?? '',
+    summary: parseSummary(featureDoc),
+    steps: parseSteps(commandSource),
+    flags: parseFlags(section(commandSource, 'Flags')),
+  };
+};
+
+/** Command names in src/commands, sorted. */
+export const listCommands = (root) =>
+  readdirSync(join(root, 'src', 'commands'))
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => f.slice(0, -3))
+    .sort();
+
+/** The generated data for every command, keyed by name. Throws when a feature doc is missing. */
+export const collect = (root) => {
+  const data = {};
+  for (const name of listCommands(root)) {
+    const docPath = join(root, 'docs', 'features', `${name}.md`);
+    if (!existsSync(docPath)) throw new Error(`docs/features/${name}.md is missing; the guide reads its Summary`);
+    data[name] = describeCommand(
+      readFileSync(join(root, 'src', 'commands', `${name}.md`), 'utf8'),
+      readFileSync(docPath, 'utf8'),
+    );
+  }
+  return data;
+};
+
+/** The text of docs/guide/commands.generated.js for this data. */
+export const render = (data) =>
+  '// Generated by scripts/build-guide.mjs from src/commands/*.md and docs/features/*.md.\n' +
+  '// Do not edit: run `pnpm build:guide`. Hand-written guide content lives in curated.js.\n' +
+  '// biome-ignore-all format: generated output; build-guide --check compares it byte for byte\n' +
+  `window.MC_GUIDE_COMMANDS = ${JSON.stringify(data, null, 2)};\n`;
+
+/** Evaluate docs/guide/curated.js the way the browser does, and return its data. */
+export const loadCurated = (root) => {
+  const path = join(root, CURATED_PATH);
+  if (!existsSync(path)) throw new Error(`${CURATED_PATH} is missing`);
+  const window = {};
+  runInNewContext(readFileSync(path, 'utf8'), { window }, { filename: path });
+  if (!window.MC_GUIDE_CURATED) throw new Error(`${CURATED_PATH} does not set window.MC_GUIDE_CURATED`);
+  return window.MC_GUIDE_CURATED;
+};
+
+/**
+ * Problems with the curated data against the command list: a command missing from NAV, and any
+ * page, COVER row, CHOOSE row, PAGES entry, runs/runBy name or [[name]] mark that names a
+ * command which does not exist.
+ */
+export const curatedProblems = (curated, commands) => {
+  const known = new Set(commands);
+  const problems = [];
+  const navPages = (curated.NAV ?? []).flatMap((group) => group.pages);
+  for (const name of commands) {
+    if (!navPages.includes(name)) problems.push(`/${name} is missing from NAV in ${CURATED_PATH}`);
+  }
+  const ref = (name, where) => {
+    if (!known.has(name)) problems.push(`${where} names /${name}, which is not in src/commands/`);
+  };
+  for (const page of navPages) if (!SPECIAL_PAGES.includes(page)) ref(page, 'NAV');
+  for (const row of curated.COVER ?? []) ref(row.id, 'COVER');
+  for (const row of curated.CHOOSE ?? []) ref(row[1], 'CHOOSE');
+  for (const [name, page] of Object.entries(curated.PAGES ?? {})) {
+    ref(name, 'PAGES');
+    for (const r of page.runs ?? []) ref(r, `PAGES.${name}.runs`);
+    for (const r of page.runBy ?? []) ref(r, `PAGES.${name}.runBy`);
+  }
+  for (const [, name] of JSON.stringify(curated).matchAll(/\[\[([a-z-]+)\]\]/g)) ref(name, 'A [[name]] mark');
+  return [...new Set(problems)];
+};
+
+/** Build or check the guide under `root`. Returns `{ ok, problems, wrote }`. */
+export const buildGuide = (root, { check = false } = {}) => {
+  const commands = listCommands(root);
+  const problems = curatedProblems(loadCurated(root), commands);
+  const text = render(collect(root));
+  const target = join(root, GENERATED_PATH);
+  const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
+  let wrote = false;
+  if (check) {
+    if (current !== text) problems.push(`${GENERATED_PATH} is out of date; run \`pnpm build:guide\``);
+  } else if (current !== text) {
+    writeFileSync(target, text);
+    wrote = true;
+  }
+  return { ok: problems.length === 0, problems, wrote };
+};
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const check = process.argv.includes('--check');
+  try {
+    const { ok, problems, wrote } = buildGuide(REPO_ROOT, { check });
+    for (const p of problems) console.error(`build-guide: ${p}`);
+    if (!check)
+      console.log(wrote ? `build-guide: wrote ${GENERATED_PATH}` : `build-guide: ${GENERATED_PATH} up to date`);
+    else if (ok) console.log('build-guide: guide is in sync');
+    process.exit(ok ? 0 : 1);
+  } catch (error) {
+    console.error(`build-guide: ${error.message}`);
+    process.exit(1);
+  }
+}

@@ -4,7 +4,7 @@ title: Command toolkit
 description: The device-wide `my-command-tools` CLI that commands call for the deterministic git/gh plumbing of a workflow run, and how it ships with every install mode.
 tags: [process, toolkit, install, cli]
 timestamp: 2026-07-25
-updated: 2026-10-07
+updated: 2026-10-27
 dirty: true
 ---
 
@@ -42,6 +42,7 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `jev-record start\|stop\|serve\|read\|label` | a loopback proxy between a caller and the System One endpoint, the whole of each exchange written down outside the Jev client, and `/ab`'s labelled trials in the same keep |
 | `sandbox init\|reset\|status\|destroy` | the two private GitHub repos `/ab` arms run against, generated from the fixture template, cloned, and reset to a named scenario |
 | `ab-diff` | one `/ab` arm's full diff for the blind judge: three-dot ranges joined in order, `--no-prefix`, and every name that would reveal the arm redacted |
+| `workflow` | the repo's workflow contract, read from a never-committed file in the git common dir before the repo's own, and with `--spec` one spec folder's open clarifications, task progress and branch |
 | `doctor` | where the toolkit resolved from, what's on PATH, which clone it tracks, and which external tools this device has |
 
 `app` is the one verb that starts something and leaves it running. `verify` runs the
@@ -125,7 +126,13 @@ rather than a decision. See [judge-verb](../features/judge-verb.md) and
 `worktree begin` creates a branch by default (`/task`) or, with `--existing`,
 checks one out (`/fb --target`, `/review`, `/revive`, `/merge-deps`). It refuses
 an existing branch without that flag and refuses `--base` with it, preventing a
-fresh branch from abandoning existing commits.
+fresh branch from abandoning existing commits. `--adopt` creates nothing: it
+reports the checkout that already holds the branch, wherever another tool put
+it, with the same `shotsDir` and bootstrap a fresh one gets. That is how a run
+inside T3 Code works in its thread's worktree ([Running inside T3
+Code](t3-host.md)). Otherwise it places the checkout under
+`.claude/worktrees/` unless `--host codex|copilot` (or `MY_COMMAND_HOST`) names
+`.codex/` or `.copilot/` instead; the Copilot CLI skills pass `--host copilot`.
 
 `begin` and `end` also bracket the branch's **screenshots**. `begin` reports
 `shotsDir` — `~/.my-command/shots/<repo>/<branch>/run-N/`, this run's own directory
@@ -189,7 +196,9 @@ against: the newest entry that is neither still open nor empty of screenshots, o
 branch nobody has verified before. Resolving it here rather than in each command means no
 caller has to work out which of `runs` is its own.
 
-`pr` closes that loop at the other end. A branch whose recorded tier is a **browser** gets
+`pr` closes that loop at the other end. A branch whose recorded tier is a **browser**, or
+`http` with at least one `saw:` read-back
+([ADR 0035](../adrs/0035-the-http-tier-publishes-rendered-exchange-evidence.md)), gets
 its screenshots — read from every run directory in the keep, and from a workspace's
 `.my-command/shots/` as a fallback, the workspace winning a bare collision — published
 under a `## Screenshots` heading: before/after pairs as a
@@ -204,8 +213,9 @@ had no frontend file in its diff, so its screenshots were dropped, while a front
 nobody exercised would have attached whatever stale images the keep still held. The tier is
 the fact the glob was guessing at, and `/verify` is the one component that knows it. The
 verdict is reported and never gates: a `red` loop's screenshots are the ones a reviewer
-most needs. Both silent paths stay silent — no screenshots, and a non-browser tier, each
-attach nothing and report nothing. `--no-shots` switches it off, and `shotsWarning` is
+most needs. The silent paths stay silent — no screenshots, `static`, and an `http` run
+with no read-back each attach nothing and report nothing. An `http` caption says its images
+were rendered from recorded HTTP exchanges and were not loaded in a browser. `--no-shots` switches it off, and `shotsWarning` is
 reserved for what genuinely could not be published: images sitting beside no record at all,
 a comment `gh` refused, or the overflow past one comment's file limit.
 
@@ -238,6 +248,18 @@ still writing screenshots would otherwise race the move; before, because once th
 directory is gone there is nothing left to keep. It is also past `end`'s refusals,
 so a worktree that survives an unpushed-HEAD refusal keeps its screenshots with it
 rather than having them relocated out from under live work.
+
+Ahead of the reap, `end` runs the repo's own teardown: the optional `stop` field of the
+worktree's run contract (`scripts/bootstrap-worktree.sh --print-verify-contract`), as
+`bash -c <stop>` from inside the worktree, with a 120-second ceiling. The reap only finds
+processes by argv path. It cannot release a port reservation, a service registration
+outside the checkout, or anything else the repo's own script knows about. The contract
+is read from the worktree rather than the main checkout, because the branch may add or
+change it. The result is reported as `stopped: {command, ok, code, output?}`, or `null`
+when the contract declares no `stop`. A failing `stop` is reported and does not block
+the removal, since the reap still runs after it. `--no-stop` skips it. `--no-reap` skips
+it too, because a caller keeping a survivor on purpose does not want the repo's script
+to stop it.
 
 `worktree list` reports each worktree as `root`, `path`, `branch`, `head`, and
 `reclaimable` — the last being `true` when that branch is already an ancestor of
@@ -528,6 +550,42 @@ never reach a judge comparing arm A with arm B. Every `--redact` string, longest
 replaced with `<redacted>` in the diff and in the reported paths. The report carries `files`
 (`path`, `added`, `deleted`), `bytes`, `redactions`, and either `diff` or, under `--out`,
 `path`. A range that is not `<from>...<to>` is a usage error.
+
+### Workflow contract
+
+`workflow` lets one repository ask for a different shape of run without the commands
+hardcoding it. The contract is read from the first of:
+
+1. `<git common dir>/my-command/workflow.json`, reported as `localPath` whether or not
+   it exists. It sits inside `.git`, so every worktree of the clone shares it and git
+   never tracks it. A developer who follows a team's workflow alone writes this file,
+   and nothing lands in the team's repository.
+2. `scripts/bootstrap-worktree.sh --print-workflow-contract`, the repository's own.
+
+With neither, `contract` is null and every command keeps its default. A local file that
+is not a JSON object is an error rather than a silent fallback, since a typo there would
+otherwise switch the workflow off without a word.
+
+```json
+{
+  "spec": { "dir": "specs" },
+  "branches": { "model": "stacked" },
+  "review": { "format": "buckets" }
+}
+```
+
+- `spec.dir` — where `NNN-slug/` spec folders live, `specs` when unset.
+- `branches.model` — `stacked` makes `/task --spec` cut from the spec branch and point
+  the PR at it, so the implementation PR cannot merge before the spec PR. `single` or
+  unset keeps the default.
+- `review.format` — `buckets` adds `/review`'s spec pass: intentional deviations,
+  minor findings, and spec gaps.
+
+`--spec <dir>` adds `spec`: `exists`, `files`, `clarifications` (open
+`[NEEDS CLARIFICATION]` markers across `spec.md`, `plan.md` and `tasks.md`), `tasks`
+(`open` and `done` checkbox counts, or null without a `tasks.md`), and `branch` with
+`branchOnOrigin`. The branch is the one `spec.md` names on its `**Feature Branch**:`
+line, else the folder name.
 
 ## Guards
 
@@ -852,7 +910,12 @@ with `allowJs` + `checkJs` + `noEmit`, run as `pnpm run check:toolkit`.
 - [ ] `commit` refuses the default branch and refuses whole-tree staging.
 - [ ] `worktree begin --existing` checks a branch out at its own tip; without the flag an
       existing branch is refused.
+- [ ] `worktree begin --adopt` reports the checkout already holding the branch and creates
+      nothing; with no such checkout it fails naming the branch.
 - [ ] `worktree end` refuses a worktree with unpushed commits absent `--force`.
+- [ ] `worktree end` runs the run contract's `stop` inside the worktree before the reap,
+      reports it as `stopped`, removes the worktree even when `stop` fails, and skips it
+      under `--no-stop` and `--no-reap`.
 - [ ] `worktree begin` reports `shotsDir` as `~/.my-command/shots/<repo>/<branch>/run-N/`
       and creates it, on the created-branch path and the `--existing` path alike, outside
       the checkout, and a second worktree on one branch gets its own run number.
