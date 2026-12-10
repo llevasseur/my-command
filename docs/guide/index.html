@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Martian+Mono:wdth,wght@75..112.5,300..700&display=swap" rel="stylesheet">
 <script>
-  // Set the theme before first paint so the page never flashes the wrong one.
+  // Apply the saved theme before first paint.
   (() => {
     let saved = null;
     try {
@@ -82,7 +82,6 @@
   .defs dt code { white-space: normal; overflow-wrap: anywhere; }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* ---------- shell ---------- */
   .shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
   .side {
     position: sticky; top: 0; height: 100vh; overflow-y: auto;
@@ -113,7 +112,6 @@
   main:focus-visible { outline: none; }
   main { padding: 56px clamp(20px, 5vw, 72px) 96px; max-width: 1060px; container-type: inline-size; outline: none; }
 
-  /* ---------- page furniture ---------- */
   .title {
     margin: 0; font-family: var(--mono); font-stretch: 85%; font-weight: 600;
     font-size: clamp(2.25rem, 1.4rem + 3.2cqw, 3.5rem); line-height: 1.05; letter-spacing: -0.03em;
@@ -152,7 +150,6 @@
   }
   a.cmd:hover { background: var(--chip-hover); }
 
-  /* ---------- flow track ---------- */
   .flow { list-style: none; margin: 0; padding: 0; }
   .flow li { position: relative; padding: 0 0 24px 34px; }
   .flow li::before {
@@ -176,7 +173,6 @@
   }
   .handoff a:hover { border-color: var(--ink); background: var(--chip); }
 
-  /* ---------- definition lists ---------- */
   .defs { margin: 0; }
   .defs > div { padding: 10px 0; border-top: 1px solid var(--line); }
   .defs > div:last-child { border-bottom: 1px solid var(--line); }
@@ -203,7 +199,6 @@
   .pager b { font-weight: 600; }
   .pager b.is-cmd { font-family: var(--mono); font-stretch: 85%; font-size: 0.875rem; }
 
-  /* ---------- coverage chart ---------- */
   .scroll { overflow-x: auto; margin-top: 22px; padding-bottom: 6px; }
   .cover { display: grid; grid-template-columns: 96px repeat(9, minmax(62px, 1fr)); min-width: 700px; }
   .cover .stage { grid-row: 1; padding: 0 14px 12px 0; font-size: 0.8125rem; line-height: 1.25; color: var(--soft); align-self: end; }
@@ -223,7 +218,6 @@
   .barnote.left { text-align: right; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 14px 0 0; font-size: 0.8125rem; color: var(--soft); }
 
-  /* ---------- simple link list and table ---------- */
   .links { list-style: none; margin: 0; padding: 0; max-width: 66ch; }
   .links li { padding: 14px 0; border-top: 1px solid var(--line); }
   .links li:last-child { border-bottom: 1px solid var(--line); }
@@ -235,7 +229,6 @@
   .pick td:last-child { white-space: nowrap; padding-right: 0; }
   .pick td small { display: block; color: var(--soft); font-size: 0.875rem; }
 
-  /* ---------- small screens ---------- */
   @media (max-width: 880px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
     .topbar {
@@ -285,7 +278,6 @@
 <script>
   const REPO = "https://github.com/llevasseur/my-command/blob/main/";
 
-  // ---------------------------------------------------------------- content
   // Text fields accept three marks: `code`, **bold**, and [[name]] for a link to a command page.
 
   const NAV = [
@@ -653,8 +645,6 @@
 
   const PAGE_TITLES = { "": "Overview", choose: "Pick a command", ideas: "Shared ideas" };
 
-  // ---------------------------------------------------------------- rendering
-
   const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const cmdLink = (id) => `<a class="cmd" href="#/${id}">/${id}</a>`;
   const fmt = (text) =>
@@ -772,8 +762,6 @@
       <div class="rel">${rel}</div>`;
   };
 
-  // ---------------------------------------------------------------- routing
-
   const ORDER = NAV.flatMap((group) => group.pages);
   const label = (id) => PAGE_TITLES[id] ?? `/${id}`;
   const isCmd = (id) => id in COMMANDS;
@@ -822,8 +810,6 @@
 
   window.addEventListener("hashchange", () => render(true));
   render(false);
-
-  // ---------------------------------------------------------------- chrome
 
   document.getElementById("menu").addEventListener("click", (event) => {
     const open = document.body.classList.toggle("nav-open");
