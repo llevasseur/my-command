@@ -23,7 +23,9 @@ crosses the wire. It writes one file and commits nothing.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set.
 - `--out <path>` — a `.html` file, or a directory that receives `index.html`. Default: the
-  scratch directory, `${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`, never the repository.
+  repo's bundle when `my-command-tools bundle where` finds exactly one, where the verified page
+  is filed as an `artifacts` entry with `bundle new --attach`; otherwise the scratch directory,
+  `${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`, never the repository.
 - Free text — the subject, and often the panels ("the dataflow, the UI and the code").
 
 ## Behavior

@@ -49,7 +49,7 @@
     },
     "artifact": {
       "flags": ["--add", "--drop", "--from", "--out", "--panels"],
-      "verbs": [],
+      "verbs": ["bundle"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -286,6 +286,12 @@
     "truncate": {
       "flags": ["--all", "--base", "--bundle", "--dry-run", "--here", "--yes"],
       "verbs": [],
+      "stores": [],
+      "claudeProxy": "none"
+    },
+    "use-bundle": {
+      "flags": ["--budget", "--vault"],
+      "verbs": ["bundle"],
       "stores": [],
       "claudeProxy": "none"
     },

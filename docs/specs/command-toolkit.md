@@ -34,7 +34,7 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `prs view\|list\|checks` | read-only pull-request lookups; never writes |
 | `worktree begin\|end\|reap\|list` | the isolated-workspace lifecycle, and which worktrees have outlived their branch |
 | `shots record\|read\|prune` | what a verification loop did — driver tier, verdict, rounds — written beside the screenshots it took, read back across every run that recorded one, and aged out of the keep after 7 days |
-| `bundle init\|sync-ignore\|new\|ls\|gap\|gc\|serve` | a gitignored scratch folder as a vault: scaffold it, list and create entries, log gaps, report what its one ignore file hides, and serve a read-only browser UI over every registered vault. See [bundle](../features/bundle.md) |
+| `bundle init\|sync-ignore\|where\|new\|save\|ls\|search\|gap\|gc\|serve` | a gitignored scratch folder as a vault: scaffold it, find this repo's vaults, list, search, create and save entries, log gaps, report what its one ignore file hides, and serve a read-only browser UI over every registered vault. See [bundle](../features/bundle.md) |
 | `cleanup` | retire a merged branch's local and remote refs, judged against its PR |
 | `identity` | which GitHub account this checkout's remote wants, and `--select` to switch to it |
 | `stash write\|restore\|list` | `/cp`'s five-deep clipboard ring under `~/.claude`, and the clipboard sink |

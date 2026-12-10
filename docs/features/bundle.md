@@ -26,7 +26,8 @@ The command changes where agents write, never when they read.
 - `<path>` — the folder to bundle. Default `./tmp`. The repo around it has to gitignore it.
 - `--apply` — write the vault. Without it the run prints the plan and changes nothing.
 - `--layout <preset|file>` — the kinds the vault files entries under. `default` is the only
-  preset: `research`, `plans`, `artifacts`, `demos`, `prompts`, `setup`, `archive`. A file is
+  preset: `context`, `research`, `plans`, `artifacts`, `demos`, `prompts`, `setup`, `archive`.
+  A vault made before `context` existed gets it from `init --layout default`. A file is
   a YAML holding `kinds: [a, b, c]`. A vault with its own `layout.yaml` keeps it unless this
   flag is given.
 - `--no-git` — skip the nested git repo. Agent writes then have no history and no undo.
@@ -47,8 +48,10 @@ The command changes where agents write, never when they read.
 3. **Apply, with `--apply`.** For folders that fit no kind it proposes a folder → kind
    mapping and asks once. Each approved move is passed as `--map <folder>=<kind>` and lands
    at `<kind>/<folder>/`. Nothing moves without that answer.
-4. **Hand over.** It reports the vault path, how to open it in Obsidian, and the agent
-   contract line for the repo's agent instructions. It edits that file only on a yes.
+4. **Hand over.** It reports the vault path, how to open it, and that
+   [use-bundle](use-bundle.md) is how agents load it as context. It never writes or offers to
+   write the repo's `AGENTS.md` or `CLAUDE.md`, and never creates one in the vault: a repo can
+   hold several bundles, all gitignored.
 
 ### The verb
 
@@ -56,8 +59,11 @@ The command changes where agents write, never when they read.
 |---|---|
 | `init <path> [--layout] [--map <folder>=<kind>]... [--no-git] [--dry-run]` | Scaffold the vault. Idempotent: a second run reports nothing to create or update and makes no commit. |
 | `sync-ignore <path>` | Regenerate the nested `.gitignore` and Obsidian's excluded files from `.bundleignore`. |
-| `new <path> <kind> <title> [--tag]... [--source]` | Create `<kind>/<slug>/index.md` from the kind's template and commit it. |
-| `ls <path> [--kind] [--status] [--tag] [--stale <days>]` | List entries as JSON, Markdown ones with their frontmatter. |
+| `where [<name\|path>]` | The registered vaults for the current repo, or holding the current directory. A linked worktree finds the main checkout's. `vault` is set when exactly one matches and `ambiguous` when several do; a name or path picks one. |
+| `new <path> <kind> <title> [--tag]... [--source] [--pinned] [--body-file <file>] [--attach <file>]...` | Create `<kind>/<slug>/index.md` from the kind's template and commit it. `--body-file` replaces the template's body and keeps its frontmatter; `--attach` copies a file into the entry's folder and commits it with the entry. Every input is checked before anything is written, and an attachment `.bundleignore` would hide is refused. |
+| `save <path> <entry> [--body-file <file>]` | Commit an edit to one Markdown entry and set its `updated` to today. Refuses a path `ls` does not list. Only that file is staged. |
+| `ls <path> [--kind] [--status] [--tag] [--stale <days>] [--pinned]` | List entries as JSON, Markdown ones with their frontmatter. `--pinned` keeps entries with `pinned: true`. |
+| `search <path> <query> [--limit <n>]` | Case-insensitive full-text search over the entries `ls` lists, one snippet per file, with each hit's kind, `updated` and size. The browser UI's search calls the same function. |
 | `gap <path> "<text>"` | Append a dated row to `_gaps.md` and commit it. |
 | `gc <path> [--top <n>] [--stale <days>]` | Report the heaviest ignored paths, files over the size ceiling, and stale entries. Deletes nothing. |
 | `serve [<path>] [--port <n>] [--open]` | Run the browser UI for `<path>` and every registered vault until stopped. See [The browser UI](#the-browser-ui). |
@@ -81,7 +87,7 @@ refuses a folder with no `.bundleignore`.
 | `_templates/<kind>.md` | Frontmatter skeleton per kind, using the `{{title}}` and `{{date}}` placeholders Obsidian's Templates plugin fills. |
 | `_index.base` | Bases view: entries grouped by `kind`, with Active, Stale and All views sorted by `updated`. |
 | `_gaps.md` | Gap log, with frontmatter and an empty table. |
-| `README.md` | What the folder is and the agent contract. |
+| `README.md` | What the folder is and how agents read and write it. |
 | `.git/` | Nested repo, unless `--no-git`. Not a submodule. No remote. |
 
 Seeded files (`.bundleignore`, the templates, `_index.base`, `_gaps.md`, `README.md`,
@@ -135,6 +141,7 @@ source: <session id, PR URL, or URL>   # optional
 created: 2026-12-10
 updated: 2026-12-10
 canonical: false        # true only when a person cites it as a source of truth
+pinned: true            # optional; /use-bundle loads it on every run
 ---
 ```
 
@@ -147,7 +154,7 @@ sidecar, and `ls` lists them by path.
 ### The nested repo
 
 The repo gives agent writes history and undo. It has no remote. The verb commits only what it
-wrote: `init`, `sync-ignore`, `new` and `gap`. Each commit stages an explicit path list, so a
+wrote: `init`, `sync-ignore`, `new`, `save` and `gap`. Each commit stages an explicit path list, so a
 person's uncommitted edits in the vault are left alone. Edits made in Obsidian are not
 committed.
 
@@ -158,12 +165,12 @@ These commits are made with signing off and hooks skipped, and with a fallback i
 device that has none. The repo is local scratch history, and a signing prompt on every agent
 write would make it unusable.
 
-### Agent contract
+### How agents use a vault
 
-One line for each repo's agent instructions:
-
-> `./tmp` is a local scratch vault, not a source of truth unless a person cites a path in it.
-> Write session artifacts with `my-command-tools bundle new ./tmp <kind> "<title>"`.
+The vault's own `README.md` states its agent conventions. [use-bundle](use-bundle.md) reads
+it, loads the `context/` entries and every entry with `pinned: true`, searches for what a
+request needs, and writes back through `new`, `save` and `gap`. Nothing is added to the repo's
+`AGENTS.md` or `CLAUDE.md`: a repo can hold several bundles, and every one is gitignored.
 
 ### The browser UI
 
@@ -217,5 +224,6 @@ first gaps the spec predicted: a view across vaults, rendering, cleanup and prov
   tests in `src/toolkit/lib/bundle-server.test.mjs`
 - Spec: [Bundle a gitignored scratch folder as an Obsidian vault](../specs/bundle.md) — the
   design record
+- Feature: [use-bundle](use-bundle.md)
 - Spec: [Command toolkit](../specs/command-toolkit.md)
 - Spec: [Adding a command](../specs/adding-a-command.md)
