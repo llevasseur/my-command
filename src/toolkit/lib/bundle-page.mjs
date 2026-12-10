@@ -308,14 +308,15 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
       meta.push(size(f.bytes));
       var source = fm.source ? h('div', { class: 'path' }, ['source: ', /^https?:\/\//.test(fm.source) ? h('a', { href: fm.source, target: '_blank', rel: 'noopener', text: fm.source }) : fm.source]) : null;
       var doc = body(f, path);
-      main.replaceChildren(
+      // Wrapped in h(), which drops a null child: replaceChildren would print it as "null".
+      main.replaceChildren(h('div', {}, [
         h('a', { class: 'back', href: '#/' + S.id + '/entries' + (entry.kind ? '?kind=' + q(entry.kind) : ''), text: '← Entries' }),
         h('h1', { text: entry.title || path.split('/').pop() }),
         h('p', { class: 'sub' }, [h('span', { class: 'path', text: path }), ' · ', meta.join(' · '), ' · ', h('a', { href: rawUrl(path), target: '_blank', rel: 'noopener', text: 'open raw' })]),
         h('div', {}, chips),
         source,
         h('div', { class: 'file', style: 'margin-top:14px' }, [doc, provenance(f.history)])
-      );
+      ]));
     }).catch(fail);
   }
 
@@ -546,7 +547,7 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
       var re = new RegExp(query.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'), 'ig');
       main.replaceChildren(
         h('h1', { text: 'Search' }),
-        h('p', { class: 'sub', text: res.hits.length + ' file' + (res.hits.length === 1 ? '' : 's') + ' contain “' + query + '”. Files .bundleignore excludes are never searched.' }),
+        h('p', { class: 'sub', text: res.hits.length + (res.hits.length === 1 ? ' file contains' : ' files contain') + ' “' + query + '”. Files .bundleignore excludes are never searched.' }),
         res.hits.length ? h('table', {}, [h('tbody', {}, res.hits.map(function (hit) {
           return h('tr', { class: 'row', 'data-path': hit.path, onclick: function () { location.hash = fileHash(hit.path); } }, [
             h('td', {}, [h('a', { href: fileHash(hit.path), text: hit.title || hit.path }), h('div', { class: 'path', text: hit.path + ':' + hit.line })]),

@@ -97,6 +97,9 @@ test('the page is one self-contained file that loads nothing from anywhere else'
   assert.match(String(res.headers['content-security-policy']), /default-src 'self'/);
   assert.doesNotMatch(PAGE, /<(script|link)[^>]+(src|href)=["']?https?:/i);
   assert.match(res.body, /<title>bundle<\/title>/);
+  // A page whose script does not parse renders nothing at all, and no other test would notice.
+  const script = PAGE.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? '';
+  assert.doesNotThrow(() => new Function(script));
 });
 
 test('the vault list names every vault, and says which ones are bundles', async () => {
