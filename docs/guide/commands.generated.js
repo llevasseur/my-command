@@ -782,14 +782,14 @@ window.MC_GUIDE_COMMANDS = {
     ]
   },
   "mc": {
-    "description": ">",
+    "description": "Merge each branch's own PR base branch into it (or a single target/current branch), resolve every merge conflict one by one, and push to origin. Invoke on /mc. Default: every open PR in this repo, each merged with its own base — stacked PRs included. --here / -h: only the current branch. --target / -t <branch>: only the named branch, in an isolated worktree.",
     "argumentHint": "[--here | -h] [--target | -t <branch>]",
     "summary": "Merges each branch's **own PR base branch** into it, resolves every conflict, and pushes. Handles machine-generated index/listing conflicts (e.g. okq-generated `index.md`) by regenerating rather than hand-merging.",
     "steps": [],
     "flags": []
   },
   "merge-deps": {
-    "description": ">",
+    "description": "Batch-merge open non-draft Dependabot PRs into main, one by one. For each, first run /mc -t <branch> to merge main in and resolve conflicts, verify in an isolated worktree, then merge into main and clean the worktree. Invoke on /merge-deps.",
     "argumentHint": "[--label <name>] [--squash | --merge | --rebase] [--auto] [--dry-run | -n]",
     "summary": "Merges every open, non-draft dependency PR (Dependabot) into `main`, one at a time. Each PR is first brought up to date with `main` and conflict-resolved via `mc` (`/mc -t <branch>`), checked out in a throwaway worktree to verify it is green, then merged into `main` through GitHub so branch protection is honored. Worktrees are removed as each PR finishes, and local `main` is refreshed between PRs so every merge lands on the latest tree.",
     "steps": [],

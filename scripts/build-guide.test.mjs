@@ -88,6 +88,15 @@ test('frontmatter values are read, with quotes removed', () => {
   assert.equal(front['argument-hint'], '[--fast|-f] [--out <path>] <what to do>');
 });
 
+test('folded and literal block scalars are read as their joined text', () => {
+  const front = parseFrontmatter(
+    '---\ndescription: >\n  Merge each branch,\n  then push it.\nnotes: |\n  one\n  two\nargument-hint: "[--here]"\n---\n',
+  );
+  assert.equal(front.description, 'Merge each branch, then push it.');
+  assert.equal(front.notes, 'one\ntwo');
+  assert.equal(front['argument-hint'], '[--here]');
+});
+
 test('steps keep their written number, fractions included', () => {
   assert.deepEqual(parseSteps(COMMAND), [
     { n: '1', title: 'Resolve the target' },

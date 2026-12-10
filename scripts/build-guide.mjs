@@ -29,14 +29,25 @@ const unquote = (value) => {
   return v;
 };
 
-/** The `key: value` pairs of a Markdown file's leading frontmatter block. */
+/** The `key: value` pairs of a Markdown file's leading frontmatter block; `>` and `|` blocks are joined. */
 export const parseFrontmatter = (source) => {
   const match = source.match(/^---\n([\s\S]*?)\n---\n/);
   const fields = {};
   if (!match) return fields;
-  for (const line of match[1].split('\n')) {
-    const kv = line.match(/^([\w-]+):\s*(.*)$/);
-    if (kv) fields[kv[1]] = unquote(kv[2]);
+  const lines = match[1].split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const kv = lines[i].match(/^([\w-]+):\s*(.*)$/);
+    if (!kv) continue;
+    const block = kv[2].match(/^([>|])[-+\d]*$/);
+    if (!block) {
+      fields[kv[1]] = unquote(kv[2]);
+      continue;
+    }
+    const body = [];
+    while (i + 1 < lines.length && (lines[i + 1].trim() === '' || /^\s/.test(lines[i + 1]))) {
+      body.push(lines[++i].trim());
+    }
+    fields[kv[1]] = body.filter(Boolean).join(block[1] === '>' ? ' ' : '\n');
   }
   return fields;
 };
