@@ -1,17 +1,11 @@
 // The browser UI behind `my-command-tools bundle serve`: a read-only HTTP server over the
-// vaults the device registry records, plus the one page in `bundle-page.mjs`.
+// registered vaults, plus the page in `bundle-page.mjs`. It reads through the verb's own
+// functions, so it applies `.bundleignore` exactly as `ls` does.
 //
-// It reads through the verb's own functions (`snapshot`, `readable`, `history`), so the UI
-// applies `.bundleignore` exactly as `ls` does and can never show a file the CLI would hide.
-// Zero dependencies, like the rest of the toolkit: a plugin install has no build step, so a
-// framework that needs one would not exist there.
-//
-// Three properties keep it from becoming a way out of the vault:
-// - It binds 127.0.0.1 and answers only a Host of 127.0.0.1 or localhost, which shuts out a
-//   page on another origin reaching it through DNS rebinding.
-// - Every file it serves is looked up in the ignore-filtered walk by exact path. `..`, an
-//   absolute path, and an ignored file are all simply not in that list.
-// - It has no write route. Writing stays with the CLI, which commits what it writes.
+// - Binds 127.0.0.1 and answers only a Host of 127.0.0.1 or localhost (DNS rebinding).
+// - Serves a file only by exact match in the ignore-filtered walk, so `..`, absolute paths
+//   and ignored files are never in reach.
+// - Has no write route; writing stays with the CLI.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -73,8 +67,7 @@ function viewOf(path) {
 }
 
 /**
- * The vaults this server answers for, keyed by a short id derived from the path, so a URL
- * never carries a filesystem path the server would then have to trust.
+ * The vaults this server answers for, keyed by a hash of the path so no URL carries a path.
  * @param {string[]} paths
  */
 function catalog(paths) {
@@ -157,7 +150,6 @@ function handle(req, res, vaults) {
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      // The page is one file: nothing it needs lives anywhere but this server.
       'content-security-policy':
         "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self'",
     });
@@ -196,8 +188,7 @@ function handle(req, res, vaults) {
     const path = url.searchParams.get('path') ?? '';
     const file = readable(vault.path, path);
     if (!file) {
-      // One answer for missing, ignored and out-of-vault alike: which one it was is itself
-      // something an ignored path should not reveal.
+      // One answer for missing, ignored and out-of-vault alike, so an ignored path stays unseen.
       json(res, 404, { error: 'no such file in this vault' });
       return;
     }
@@ -212,8 +203,7 @@ function handle(req, res, vaults) {
         'content-type': type,
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
-        // An HTML artifact runs its own scripts, but in an opaque origin: it cannot read this
-        // server's responses, reach the parent page, or submit anything.
+        // HTML artifacts run their scripts in an opaque origin, cut off from this server and the page.
         'content-security-policy': 'sandbox allow-scripts',
       });
       res.end(req.method === 'HEAD' ? undefined : readFileSync(join(vault.path, path)));

@@ -8,10 +8,8 @@ set -euo pipefail
 
 TARGET="${1:-all}"
 
-# The run contract /verify and /task Step 2.6 read. Answered before the main-checkout guard,
-# because a caller asking what the contract is may not be in a worktree yet. The one app this
-# repo serves is the bundle vault UI; it reads every vault in the device registry, so it needs
-# no path and no state from this checkout.
+# The run contract /verify reads: the bundle vault UI over every registered vault. Answered
+# before the main-checkout guard, since a caller may not be in a worktree yet.
 if [ "$TARGET" = "--print-verify-contract" ]; then
   cat <<'JSON'
 {

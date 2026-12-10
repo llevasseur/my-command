@@ -1387,9 +1387,8 @@ export function snapshot(vault) {
 }
 
 /**
- * The file at one vault-relative path, when it may be read: it has to be a file the ignore
- * rules let through, which also rules out `..` and anything outside the vault. The answer comes
- * from the walk every other reader uses, so the UI can never show what `ls` would hide.
+ * The file at one vault-relative path, or null unless the ignore-filtered walk lists it
+ * exactly, which also rules out `..` and anything outside the vault.
  * @param {string} vault @param {string} path
  * @returns {VaultFile | null}
  */
@@ -1414,8 +1413,7 @@ async function serveVaults(ctx, given) {
   const requested = count(str(ctx.flags.port) ?? process.env.PORT, 'port');
   const { startServer } = await import('../lib/bundle-server.mjs');
   const server = await startServer(vaults, requested ?? DEFAULT_PORT);
-  // Printed before the wait, not after: the URL is the point, and `app start` reads the port
-  // out of this line while the server is still running.
+  // Printed before the wait: `app start` reads the port from this line.
   process.stdout.write(`bundle ui listening on ${server.url}\n`);
   if (bool(ctx.flags.open)) exec('open', [server.url]);
   await new Promise((done) => {
