@@ -28,8 +28,8 @@ Parse leading flags and the optional path out of the user's arguments.
 - `--apply` — write the vault. Without it the run prints the plan and changes
   nothing.
 - `--layout <preset|file>` — the kinds the vault files entries under. `default`
-  is the only preset: `research`, `plans`, `artifacts`, `demos`, `prompts`,
-  `setup`, `archive`. A file is a YAML holding `kinds: [a, b, c]`. A vault with
+  is the only preset: `context`, `research`, `plans`, `artifacts`, `demos`,
+  `prompts`, `setup`, `archive`. A file is a YAML holding `kinds: [a, b, c]`. A vault with
   its own `layout.yaml` keeps it unless this flag is given.
 - `--no-git` — skip the nested git repository. Agent writes then have no history
   and no undo; say so in the report.
@@ -119,13 +119,12 @@ Report, in this order:
    long-running background shell command, read the URL from its first output
    line (`http://127.0.0.1:4317` unless that port was taken), and give it. It
    serves this vault and every registered one, read-only, until stopped.
-3. The agent contract line for the repository's agent instructions (`AGENTS.md`
-   or its equivalent). Print it for the person to add, offer to add it, and edit
-   that file only on a yes:
-
-   > `<path>` is a local scratch vault, not a source of truth unless a person cites a path in it.
-   > Write session artifacts with `my-command-tools bundle new <path> <kind> "<title>"`.
-
+3. How agents use it: the `use-bundle` skill loads the vault's README, its
+   `context/` entries and its pinned ones, plus what a request needs, then does
+   the request. The vault's own `README.md` carries its agent conventions. Do not
+   write or offer to write a line into the repository's `AGENTS.md` or
+   `CLAUDE.md`, and do not create one inside the vault: a repository can hold
+   several bundles, and every one of them is gitignored.
 4. What the vault does not cover, in one or two lines: Obsidian's excluded files
    hide a path from search, the graph and link suggestions rather than from
    every view, and edits made in Obsidian are not committed to the nested
@@ -142,11 +141,17 @@ Report, in this order:
   `.bundleignore` matches. Sizes and paths of ignored directories are fine;
   contents are not.
 - Working in a vault afterwards uses the same verb: `bundle new <path> <kind>
-  "<title>"` creates `<kind>/<slug>/index.md` from the kind's template and
-  commits it; `bundle ls <path>` lists entries with their frontmatter, filtered
-  by `--kind`, `--status`, `--tag` or `--stale <days>`; `bundle gap <path>
-  "<text>"` appends a dated row to `_gaps.md`; `bundle gc <path>` reports the
-  heaviest ignored paths and stale entries and deletes nothing.
+  "<title>" [--body-file <file>]` creates `<kind>/<slug>/index.md` from the
+  kind's template and commits it; `bundle save <path> <entry>` commits an edit to
+  one entry and stamps its `updated`; `bundle ls <path>` lists entries with their
+  frontmatter, filtered by `--kind`, `--status`, `--tag`, `--pinned` or
+  `--stale <days>`; `bundle search <path> "<words>"` searches their text;
+  `bundle where` finds this repository's vaults; `bundle gap <path> "<text>"`
+  appends a dated row to `_gaps.md`; `bundle gc <path>` reports the heaviest
+  ignored paths and stale entries and deletes nothing.
+- A vault made before the `context` kind existed gets it with
+  `my-command-tools bundle init <path> --layout default`, which adds the folder
+  and its template and keeps everything else.
 - Log a gap when the vault falls short: a file type that does not render, a
   search that needed two vaults, a question the git log could answer and nothing
   showed.

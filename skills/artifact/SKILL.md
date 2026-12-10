@@ -20,8 +20,9 @@ the panels the reader wants.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set; repeat either.
 - `--out <path>` — a path ending in `.html` is the file; anything else is a directory that
-  receives `index.html`. Without it, write to `${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`,
-  never into the repository.
+  receives `index.html`. Without it, file the page in the repository's bundle when it has one
+  (step 1), else write to `${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`, never into the
+  repository.
 
 ## The model
 
@@ -49,7 +50,11 @@ refs add `compare`.
 
 1. **Resolve.** Parse the flags, infer the panel set, and pick the output path. State the panel
    set and the path in the first message, before gathering anything, so a wrong guess costs one
-   correction instead of a rebuild. With no subject, ask what to explain.
+   correction instead of a rebuild. With no subject, ask what to explain. Without `--out`, run
+   `my-command-tools bundle where` once: when it reports one `vault`, the page will be filed
+   there as an `artifacts` entry (step 5); when it reports `ambiguous`, keep the scratch path
+   and name the matching vaults in the report; otherwise keep the scratch path. Never create or
+   edit an `AGENTS.md` to point at the vault.
 2. **Gather, as one batched pass.** Enumerate every path first, issue those reads together
    instead of one per turn, and read each file once. Read every `--from` source, then the code
    the subject runs through. Read the repository's own docs for the subject first — contracts,
@@ -74,7 +79,10 @@ refs add `compare`.
    ephemeral local port, open the page, step from first to last, read the console, then close
    the session and stop the server; any console error but a missing favicon, or a
    `marker not found:` warning, fails. Without the tool, say the page was checked rather than
-   rendered, and do not install a browser for it.
+   rendered, and do not install a browser for it. When step 1 chose a vault, file the verified
+   page there: write a short Markdown body naming the subject, the panel set and the step count,
+   then run `my-command-tools bundle new <vault> artifacts "<title>" --body-file <body> --attach
+   <page>`, which commits both in the vault's own repository. Report the entry's `path`.
 
 ## Rules
 

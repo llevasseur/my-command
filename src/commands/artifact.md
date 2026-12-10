@@ -32,7 +32,8 @@ the subject and, often, the panels the reader wants ("the dataflow and the UI an
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set; repeat either.
 - `--out <path>` — where to write. A path ending in `.html` is the file; anything else is a
-  directory that receives `index.html`. Without it, write to the session's scratch directory
+  directory that receives `index.html`. Without it, file the page in the repo's bundle when it
+  has one (Step 1), else write to the session's scratch directory
   (`${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`), never into the repository.
 
 ## The model
@@ -67,6 +68,21 @@ one object; a panel reads only its own fields, and a step omits the fields of pa
 Parse the flags, infer the panel set, and pick the output path. **State the panel set and the
 path in the first message**, before gathering anything, so a wrong guess costs one correction
 instead of a rebuild. A request with no subject stops here: ask what to explain.
+
+<!-- include-block: shared/scratch-vault.md -->
+### Write into the repo's bundle when it has one
+
+**A repo with a bundle keeps its scratch output there.** Before choosing where the output goes, run `my-command-tools bundle where` once and read it:
+
+- **`vault` is a path** — the repo has one bundle. Write the output to a scratch file first, then file it as one entry with `my-command-tools bundle new <vault> <kind> "<title>" --body-file <file>`, which creates `<kind>/<slug>/index.md` and commits it in the vault's own repo. A file that is not Markdown, such as an HTML page, goes in with `--attach <file>` beside a short Markdown body that says what it is. Report the entry's `path` from the result as where the output landed.
+- **`ambiguous` is true** — several bundles match. Keep the default path below and name the matching vaults in the report, so the person can file it with `bundle new` themselves.
+- **`vault` is null and nothing is ambiguous** — there is no bundle. Keep the default path below.
+
+An explicit output path the person gave wins over the bundle. Never create or edit an `AGENTS.md`, in the vault or in the repo, to point at it.
+<!-- /include-block -->
+
+For this command the kind is `artifacts`, the page goes in with `--attach`, and it is built and
+verified at the scratch path first: Step 5 files it into the vault once every check passes.
 
 ## Step 2 — Gather
 
@@ -126,6 +142,9 @@ Repeat until every check passes:
    console, then close the session and stop the server. A console error other than a missing
    favicon, or a `marker not found:` warning, is a failure. When the tool is absent, say the
    page was checked rather than rendered. **Do not install a browser to satisfy this step.**
+
+When Step 1 chose a vault, file the verified page there now, with a body that names the subject,
+the panel set and the step count.
 
 ## Notes
 
