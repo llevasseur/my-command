@@ -94,7 +94,7 @@ build/
 `;
 
 /** `context` holds the standing business context `/use-bundle` loads on every run. */
-export const DEFAULT_KINDS = ['context', 'research','plans', 'artifacts', 'demos', 'prompts', 'setup', 'archive'];
+export const DEFAULT_KINDS = ['context', 'research', 'plans', 'artifacts', 'demos', 'prompts', 'setup', 'archive'];
 
 /** Layout presets, by name. `--layout <file>` takes a YAML of the same shape. */
 const PRESETS = { default: DEFAULT_KINDS };

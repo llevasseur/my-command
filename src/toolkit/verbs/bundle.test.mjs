@@ -725,7 +725,9 @@ test('save commits an edit to one entry, stamps updated, and refuses what is not
   const made = call(['new', vault, 'plans', 'Rollout']);
   writeFileSync(
     made.file,
-    readFileSync(made.file, 'utf8').replace(/updated: .*/, 'updated: 2020-01-01').concat('\nStep one.\n'),
+    readFileSync(made.file, 'utf8')
+      .replace(/updated: .*/, 'updated: 2020-01-01')
+      .concat('\nStep one.\n'),
   );
   put(join(vault, 'plans', 'draft.md'), 'mine\n');
 
