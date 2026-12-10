@@ -19,6 +19,10 @@ the copy landed in, and at most one line of context.
 
 - `--verbatim` / `-v` — copy the prompt exactly as typed, skipping the shaping
   step.
+- `--clip` / `-c` — inside T3 Code, copy to the clipboard instead of starting a
+  thread. Otherwise, inside T3 Code `/cp` hands the composed invocation to
+  `create_threads` and replies with the new thread's link. See
+  [Running inside T3 Code](../specs/t3-host.md).
 - `--again` / `-a` `[slot]` — restore the last copy from the stash instead of
   composing anything. Takes no command and no prompt; an optional slot number
   reaches an older ring entry.

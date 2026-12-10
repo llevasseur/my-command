@@ -30,7 +30,7 @@ import {
 } from '../lib/shots.mjs';
 import { runContract } from './app.mjs';
 
-export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--no-bootstrap] [--host <host>]
+export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--no-bootstrap] [--host <host>]
 worktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]
 worktree reap [--branch <name> | --path <dir>]
 worktree list
@@ -40,6 +40,10 @@ worktree list
                          Default: $MY_COMMAND_HOST, else claude.
           --base <ref>   Branch off <ref> instead of origin/<default-branch>.
           --existing     Check out an existing branch instead of creating one.
+                         Mutually exclusive with --base.
+          --adopt        Reuse the worktree that already has <name> checked out,
+                         wherever it lives (a T3 Code thread's, for one), instead
+                         of creating one. Creates nothing; reports \`adopted\`.
                          Mutually exclusive with --base.
           --no-bootstrap Skip the repo's scripts/bootstrap-worktree.sh, which runs by
                          default when the repo has one. --bootstrap is accepted as a no-op.
@@ -285,9 +289,19 @@ function reap(ctx, cwd) {
 function begin(ctx, cwd) {
   const branch = requireBranch(ctx, cwd);
   const existing = bool(ctx.flags.existing);
+  const adopt = bool(ctx.flags.adopt);
 
-  if (existing && str(ctx.flags.base) !== undefined) {
+  if ((existing || adopt) && str(ctx.flags.base) !== undefined) {
     throw new UsageError('--existing checks out a branch that already has a base; --base cannot apply', { usage });
+  }
+
+  // A host that made the checkout itself — T3 Code puts a thread's worktree under
+  // ~/.t3/worktrees/ — leaves this run nothing to create, only the shots directory and the
+  // bootstrap a fresh worktree would get. Adopting never fetches and never touches git.
+  if (adopt) {
+    const tree = listWorktrees(cwd).find((w) => w.branch === branch);
+    if (!tree) throw new ToolkitError(`no worktree has ${branch} checked out to adopt`, { branch });
+    return report(ctx, { path: tree.path, branch, base: null, fetched: false, existing: true, adopted: true });
   }
 
   // Fetch first: the worktree's base is only as fresh as the remote-tracking ref,
@@ -322,7 +336,7 @@ function begin(ctx, cwd) {
 
 /**
  * @param {import('../cli.mjs').Ctx} ctx
- * @param {{path: string, branch: string, base: {ref: string, sha: string} | null, fetched: boolean, existing: boolean}} made
+ * @param {{path: string, branch: string, base: {ref: string, sha: string} | null, fetched: boolean, existing: boolean, adopted?: boolean}} made
  */
 function report(ctx, made) {
   const { path, branch } = made;

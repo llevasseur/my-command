@@ -23,6 +23,7 @@ invoking it is standing permission to merge this run's own PR.
 Forwarded to `/task` untouched:
 
 - `--here` / `-h` — no worktree; work on the current branch.
+- `--mc-worktree` — forwarded to `/task`: inside T3 Code, use MyCommand's own worktree.
 - `--base <branch>` — the **cut point**: branch off `<branch>` instead of `main`.
   It says nothing about where the PR lands; use `--into` for that.
 - `--add` / `-a <list>` — extra commands to weave into the `/task` run. `god`

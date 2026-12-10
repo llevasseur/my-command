@@ -126,7 +126,11 @@ rather than a decision. See [judge-verb](../features/judge-verb.md) and
 `worktree begin` creates a branch by default (`/task`) or, with `--existing`,
 checks one out (`/fb --target`, `/review`, `/revive`, `/merge-deps`). It refuses
 an existing branch without that flag and refuses `--base` with it, preventing a
-fresh branch from abandoning existing commits. It places the checkout under
+fresh branch from abandoning existing commits. `--adopt` creates nothing: it
+reports the checkout that already holds the branch, wherever another tool put
+it, with the same `shotsDir` and bootstrap a fresh one gets. That is how a run
+inside T3 Code works in its thread's worktree ([Running inside T3
+Code](t3-host.md)). Otherwise it places the checkout under
 `.claude/worktrees/` unless `--host codex|copilot` (or `MY_COMMAND_HOST`) names
 `.codex/` or `.copilot/` instead; the Copilot CLI skills pass `--host copilot`.
 
@@ -906,6 +910,8 @@ with `allowJs` + `checkJs` + `noEmit`, run as `pnpm run check:toolkit`.
 - [ ] `commit` refuses the default branch and refuses whole-tree staging.
 - [ ] `worktree begin --existing` checks a branch out at its own tip; without the flag an
       existing branch is refused.
+- [ ] `worktree begin --adopt` reports the checkout already holding the branch and creates
+      nothing; with no such checkout it fails naming the branch.
 - [ ] `worktree end` refuses a worktree with unpushed commits absent `--force`.
 - [ ] `worktree end` runs the run contract's `stop` inside the worktree before the reap,
       reports it as `stopped`, removes the worktree even when `stop` fails, and skips it

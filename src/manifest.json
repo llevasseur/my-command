@@ -60,7 +60,7 @@
       "claudeProxy": "none"
     },
     "cp": {
-      "flags": ["--again", "--verbatim"],
+      "flags": ["--again", "--clip", "--verbatim"],
       "verbs": ["stash"],
       "stores": [],
       "claudeProxy": "none"
@@ -87,7 +87,7 @@
     },
     "fb": {
       "flags": ["--no-implement", "--target", "--worktree"],
-      "verbs": ["scope", "worktree"],
+      "verbs": ["pr", "scope", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -105,7 +105,7 @@
         "--rebase",
         "--squash"
       ],
-      "verbs": ["cleanup", "doctor", "prs", "state", "verify", "worktree"],
+      "verbs": ["cleanup", "doctor", "pr", "prs", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none",
       "baseBranch": "defaultBranch"
@@ -125,7 +125,7 @@
     },
     "improve": {
       "flags": ["--add", "--base", "--draft", "--dry-run", "--here", "--range", "--regressed"],
-      "verbs": [],
+      "verbs": ["pr", "worktree"],
       "stores": ["suggestions"],
       "claudeProxy": "required"
     },
@@ -163,7 +163,7 @@
         "--sequential",
         "--sub"
       ],
-      "verbs": ["state", "worktree"],
+      "verbs": ["pr", "state", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -193,13 +193,13 @@
     },
     "review": {
       "flags": ["--here", "--target"],
-      "verbs": ["prs", "scope", "state", "verify", "workflow", "worktree"],
+      "verbs": ["pr", "prs", "scope", "state", "verify", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
     "revive": {
       "flags": ["--dry-run", "--source"],
-      "verbs": ["state", "verify", "worktree"],
+      "verbs": ["pr", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -228,6 +228,7 @@
         "--draft",
         "--here",
         "--jev",
+        "--mc-worktree",
         "--no-implement",
         "--no-verify",
         "--spec",
@@ -308,7 +309,7 @@
         "--max",
         "--repo"
       ],
-      "verbs": ["concepts", "doctor", "worktree"],
+      "verbs": ["concepts", "doctor", "pr", "worktree"],
       "stores": ["ideas"],
       "claudeProxy": "optional",
       "claudeProxyFallback": "the ideas_list, ideas_claim and ideas_mark MCP tools"

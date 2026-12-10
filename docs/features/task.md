@@ -28,6 +28,8 @@ The end goal is always an open PR.
   so the path is reported as still standing. Set by `/manage` and `/work` when they
   dispatch a unit, so the subagent never has to make a worktree from a repo root.
 - `--base <branch>` — branch off `<branch>` instead of `main`. Ignored with `--here`.
+- `--mc-worktree` — inside T3 Code, make the worktree with `my-command-tools worktree begin`
+  instead of moving the thread into a T3 worktree. See [Running inside T3 Code](../specs/t3-host.md).
 - `--spec <dir>` — build from a spec folder the team's spec tooling wrote. Its
   acceptance scenarios are the criteria and its `tasks.md` is the plan. The run
   stops while `[NEEDS CLARIFICATION]` markers remain. Under a `stacked` workflow

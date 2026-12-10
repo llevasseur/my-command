@@ -5,6 +5,14 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-08
+
+### Added
+
+- **The commands work inside T3 Code.** When T3's tools are present, a run links the PRs it opens to its thread, waits on CI with T3's PR watch, and works in the thread's own T3 worktree, adopted with the new `worktree begin --adopt`. `--mc-worktree` keeps MyCommand's worktree. See [Running inside T3 Code](docs/specs/t3-host.md).
+- **`/cp` starts a T3 thread inside T3 Code**, with the composed invocation as its prompt, instead of copying it. `--clip` copies as before. See [cp](docs/features/cp.md).
+- **`/verify` drives T3's browser inside T3 Code.** The verifier reports the new `t3-preview` tier and records each round as an MP4. Its screenshots publish on the PR like `playwright` ones. See [verify](docs/features/verify.md).
+
 ## 2026-12-04
 
 ### Changed
