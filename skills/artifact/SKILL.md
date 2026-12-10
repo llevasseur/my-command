@@ -87,13 +87,18 @@ refs add `compare`.
    `expires` and `keep`; a durable page sets `EXPIRES = null`. Drop the cards for panels not
    chosen. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
    server — and escape source text for HTML. Write it with the file-writing tool, never through
-   a shell heredoc.
+   a shell heredoc. **Fit the page to a 375px-wide phone:** keep the skeleton's
+   `min-width:375px` on `body`, and wrap every code excerpt, wire frame and evidence value inside
+   its card with `white-space:pre-wrap` and `overflow-wrap:anywhere`, so no long line, URL or
+   token scrolls a card sideways or pushes it past the screen edge.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
    and edge id a step names exists. When `playwright-cli` is on PATH, serve the directory on an
-   ephemeral local port, open the page, step from first to last, read the console, then close
-   the session and stop the server; any console error but a missing favicon, or a
-   `marker not found:` warning, fails. Without the tool, say the page was checked rather than
+   ephemeral local port, open the page, step from first to last, read the console, resize the
+   viewport to 375px wide and step through again, then close the session and stop the server;
+   any console error but a missing favicon, a `marker not found:` warning, or any step at 375px
+   where `document.documentElement.scrollWidth` exceeds the viewport width or a card's code
+   scrolls sideways, fails. Without the tool, say the page was checked rather than
    rendered, and do not install a browser for it.
 
 ## Rules

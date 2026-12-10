@@ -145,6 +145,11 @@ Keep it one file: inline CSS, JS and source excerpts, with no CDN, web font, fet
 it opens from disk and survives being attached to a pull request or a chat. Escape source text
 for HTML. Write it with `Write`, never through a shell heredoc.
 
+**Fit the page to a 375px-wide phone.** Keep the skeleton's `min-width:375px` on `body`, and
+wrap every code excerpt, wire frame and evidence value inside its card with
+`white-space:pre-wrap` and `overflow-wrap:anywhere`. Never let a long line, URL or token scroll a
+card sideways or push it past the screen edge.
+
 ## Step 5 — Verify
 
 Repeat until every check passes:
@@ -154,9 +159,11 @@ Repeat until every check passes:
 3. Check that every node and edge id a step names exists in `NODES` or `EDGES`.
 4. When `playwright-cli` is on PATH, serve the file's directory on an ephemeral local port
    (browsers block `file:` there), open it, step from the first step to the last, read the
-   console, then close the session and stop the server. A console error other than a missing
-   favicon, or a `marker not found:` warning, is a failure. When the tool is absent, say the
-   page was checked rather than rendered. **Do not install a browser to satisfy this step.**
+   console, then resize the viewport to 375px wide and step through again, then close the
+   session and stop the server. A console error other than a missing favicon, a
+   `marker not found:` warning, or any step at 375px where `document.documentElement.scrollWidth`
+   exceeds the viewport width or a card's code scrolls sideways, is a failure. When the tool is
+   absent, say the page was checked rather than rendered. **Do not install a browser to satisfy this step.**
 
 ## Notes
 
