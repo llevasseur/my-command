@@ -23,6 +23,10 @@ everything under `Data` and keeps everything under `Player`.
 - **`evidence`** is a list of `{ label, value, source }`. `source` shows on hover; it names the
   trace, run or log field the value came from.
 - **`claim.kind`** is `code`, `measured` or `illustrative`; `claim.ref` is shown beside it.
+- **`EXPIRES` and `KEEP`** drive the throwaway banner. Set them from `my-command-tools
+  artifact new`: `EXPIRES` to its `expires` and `KEEP` to its `keep` command. A page with
+  `EXPIRES` set opens with a banner naming the expiry date and the command that keeps it; a
+  durable page (`--out`) sets `EXPIRES = null` and shows none.
 
 ## The skeleton
 
@@ -37,6 +41,7 @@ everything under `Data` and keeps everything under `Player`.
 :root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
 header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
@@ -68,6 +73,7 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:va
 </style>
 </head>
 <body>
+<p class="ttl" id="ttl" hidden></p>
 <header><h1 id="title"></h1><p id="sub"></p></header>
 <main class="grid">
   <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 760 220" role="img" aria-label="Dataflow"></svg></section>
@@ -105,6 +111,8 @@ public Receipt save(Order order) {
 // ── Data: the only part a build replaces ──────────────────────────────
 const TITLE = 'How a checkout request reaches the database';
 const SUB = 'Illustrative skeleton. Replace every value below with what the repository shows.';
+const EXPIRES = null; // `expires` from `artifact new`, or null for a durable page
+const KEEP = ''; // `keep` from `artifact new`
 const PANELS = ['narration', 'flow', 'ui', 'code', 'wire', 'evidence']; // drop the ones not chosen
 const FILES = { api: { tab: 'CheckoutController.java' }, repo: { tab: 'OrderRepository.java' } };
 const NODES = [
@@ -140,6 +148,11 @@ const src = (f) => ($('src-' + f)?.textContent ?? '').replace(/^\n/, '').replace
 let i = 0, timer = null, tab = Object.keys(FILES)[0];
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
 document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
 STEPS.forEach((_, k) => { const b = document.createElement('button'); b.setAttribute('aria-label', 'Step ' + (k + 1)); b.onclick = () => go(k); $('bar').append(b); });
 

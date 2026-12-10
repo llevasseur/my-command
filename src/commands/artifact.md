@@ -1,7 +1,7 @@
 ---
 description: Build one self-contained HTML explainer that plays a flow step by step through dataflow, UI, code, wire, evidence and before/after panels
-argument-hint: "[--from <path|url|PR|branch|trace>]... [--panels <a,b>] [--add <panel>] [--drop <panel>] [--out <path>] <what to explain>"
-allowed-tools: Bash(git:*), Bash(gh:*), Bash(node:*), Bash(curl:*), Bash(playwright-cli:*), Read, Write, Edit, Grep, Glob, Skill
+argument-hint: "[--from <path|url|PR|branch|trace>]... [--panels <a,b>] [--add <panel>] [--drop <panel>] [--throwaway[=<dur>] | --out <path>] <what to explain> | --keep <slug|words> [--out <path>] | --extend <slug|words> [--by <dur>] | --list"
+allowed-tools: Bash(my-command-tools:*), Bash(git:*), Bash(gh:*), Bash(node:*), Bash(curl:*), Bash(playwright-cli:*), Read, Write, Edit, Grep, Glob, Skill
 ---
 
 Build one HTML file that walks a reader through how something works, one step at a time: a
@@ -31,9 +31,29 @@ the subject and, often, the panels the reader wants ("the dataflow and the UI an
   an ADR, a pull request, a branch, a trace or eval URL, a log, or an earlier artifact.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set; repeat either.
-- `--out <path>` — where to write. A path ending in `.html` is the file; anything else is a
-  directory that receives `index.html`. Without it, write to the session's scratch directory
-  (`${TMPDIR:-/tmp}/my-command/artifacts/<slug>.html`), never into the repository.
+- `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
+  `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
+  `7d`, `2w`; default `7d`). **This is the default when neither `--throwaway` nor `--out` is
+  given.** The page opens with a banner naming its expiry date and the command that keeps it.
+- `--out <path>` — a durable file with no expiry. A path ending in `.html` is the file; anything
+  else is a directory that receives `index.html`. Exclusive with `--throwaway`.
+- `--keep <slug | words from its subject>` — keep a throwaway artifact instead of building one:
+  clear its expiry, and with `--out <path>` also move the file to that durable path. Without
+  `--out` the kept file stays in the store.
+- `--extend <slug | words> [--by <dur>]` — push a throwaway artifact's expiry out by `<dur>`
+  (default `7d`) instead of building one.
+- `--list` — show what the store holds and when each entry expires, instead of building one.
+
+Never write into the repository unless `--out` names a path there.
+
+### The store
+
+Every artifact is recorded in `~/.claude/my-command/artifacts/index.json` with its slug,
+subject, created and expiry times (`null` once kept or written with `--out`), file path and
+`--from` sources. `my-command-tools artifact` owns that file, so never edit it or the store by
+hand. `--keep`, `--extend` and `--list` are one call each, `my-command-tools artifact
+keep|extend|list` with the same arguments, and then the run goes straight to its closing turn
+with what the verb reported.
 
 ## The model
 
@@ -64,9 +84,18 @@ one object; a panel reads only its own fields, and a step omits the fields of pa
 
 ## Step 1 — Resolve
 
-Parse the flags, infer the panel set, and pick the output path. **State the panel set and the
-path in the first message**, before gathering anything, so a wrong guess costs one correction
-instead of a rebuild. A request with no subject stops here: ask what to explain.
+Parse the flags and infer the panel set. A request with no subject stops here: ask what to
+explain.
+
+1. **Expire old pages first:** `my-command-tools artifact gc`. It deletes only expired throwaway
+   files in the store. A failure here is reported, and the build carries on.
+2. **Register this artifact:** `my-command-tools artifact new --json --subject "<one-line
+   subject>"`, with one `--from <source>` per source, plus `--ttl <dur>` for
+   `--throwaway=<dur>` or `--out <path>` for `--out`. Its `path` is where Step 4 writes, and its
+   `expires` and `keep` fill the banner. Never compose the path yourself.
+
+**State the panel set, the path and the expiry in the first message**, before gathering
+anything, so a wrong guess costs one correction instead of a rebuild.
 
 ## Step 2 — Gather
 
@@ -107,8 +136,9 @@ config or code that bounds it.
 ## Step 4 — Render
 
 Start from the skeleton in the reference. Replace everything under its `Data` marker — title,
-`PANELS`, `FILES`, `NODES`, `EDGES`, `STEPS` — and the `src-*` source blocks; keep the
-`Player` code. Drop the cards for panels not chosen and let the remaining ones take the space.
+`EXPIRES`, `KEEP`, `PANELS`, `FILES`, `NODES`, `EDGES`, `STEPS` — and the `src-*` source
+blocks; keep the `Player` code. `EXPIRES` and `KEEP` are Step 1's `expires` and `keep`, and a
+durable page sets `EXPIRES = null`. Drop the cards for panels not chosen and let the remaining ones take the space.
 
 Keep it one file: inline CSS, JS and source excerpts, with no CDN, web font, fetch or server, so
 it opens from disk and survives being attached to a pull request or a chat. Escape source text
@@ -139,7 +169,7 @@ Repeat until every check passes:
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.
 - Do not edit the repository's source to make the artifact easier to draw. This command writes
-  one file and commits nothing.
+  one file, records it in the store's index, and commits nothing.
 - <!-- include: shared/classifier-refusal.md -->A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head <file>; ls -l <dir>`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! <command>`.<!-- /include -->
 - <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
@@ -169,6 +199,7 @@ Repeat until every check passes:
 - **Do not tack the report onto the tool call before it — in the two closing cases.** `ExitWorktree`, `worktree end`, `verify`, and a closing `gh` call are exactly the calls that sit at the end of an outermost or subagent run and swallow the outcome. The nested handback is the deliberate exception and the only one: there the report rides the parent's **next** call, which is what keeps the parent's turn alive.
 <!-- /include-block -->
 
-Lead with the file path and the panel set. Then give the step count, every `illustrative` claim
+Lead with the file path and the panel set. For a throwaway page, add its expiry and the keep
+command. Then give the step count, every `illustrative` claim
 by step title, what verification ran and its result, and any gap — a step that could not be
 sourced, a panel that was dropped for lack of material.
