@@ -47,6 +47,12 @@
       "stores": [],
       "claudeProxy": "none"
     },
+    "artifact": {
+      "flags": ["--add", "--drop", "--from", "--out", "--panels"],
+      "verbs": [],
+      "stores": [],
+      "claudeProxy": "none"
+    },
     "changelog": {
       "flags": [],
       "verbs": ["state"],

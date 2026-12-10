@@ -4,7 +4,7 @@ title: Adding a command
 description: The checklist an agent follows to add a MyCommand slash command so the suite, the install wizard, and the docs stay in sync.
 tags: [process, commands, wizard]
 timestamp: 2026-07-15
-updated: 2026-08-09
+updated: 2026-12-10
 dirty: true
 ---
 
@@ -115,7 +115,13 @@ the mechanism: they are translations, not copies.
    directory). See the [Install wizard](install-wizard.md) spec.
 6. **README + CHANGELOG** — add the command to both README tables (What's inside,
    Use cases) and add a CHANGELOG `### Added` entry.
-7. **Verify** — run `pnpm run check:commands` (or `./scripts/check-commands.sh`):
+7. **Register it in `src/manifest.json`** — add an entry under `commands` with the
+   flags its `argument-hint` and `## Flags` declare, the `my-command-tools` verbs it
+   names, its stores, and its `claudeProxy` dependency. `src/manifest.test.mjs`
+   fails `pnpm test` for a command the manifest does not list. To ship it on
+   GitHub Copilot CLI too, add it to `COPILOT_SKILLS` in `src/copilot/patch.mjs`
+   and to the Installed list in the [Copilot surface](copilot-surface.md) spec.
+8. **Verify** — run `pnpm run check:commands` (or `./scripts/check-commands.sh`):
    it fails unless the shared includes are unedited (`expand-includes --check`,
    run before the build), `commands/` is byte-identical to a fresh build, Claude
    commands / Codex skills / feature docs are one-to-one, the wizard still globs
