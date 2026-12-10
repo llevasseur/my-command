@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyCommand guide</title>
+<meta name="description" content="How the MyCommand workflow commands carry a change from a typed request to a merged pull request.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Martian+Mono:wdth,wght@75..112.5,300..700&display=swap" rel="stylesheet">
+<script>
+  // Apply the saved theme before first paint.
+  (() => {
+    let saved = null;
+    try {
+      saved = localStorage.getItem("mc-guide-theme");
+    } catch {}
+    const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
+<style>
+  :root {
+    --page: #ffffff;
+    --side: #f4f5f7;
+    --ink: #15181e;
+    --soft: #5b6270;
+    --line: #e2e5ea;
+    --track: #b4bac5;
+    --chip: #eceef2;
+    --chip-hover: #dde0e7;
+    --open: #1a7f37;
+    --merged: #8250df;
+    --failed: #cf222e;
+    --unsure: #9a6700;
+    --idle: #6e7781;
+    --on-bar-open: #4ac26b;
+    --on-bar-merged: #b69cf6;
+    --focus: #0969da;
+    --sans: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --page: #1b1d22;
+    --side: #16181c;
+    --ink: #e8eaee;
+    --soft: #9ca3af;
+    --line: #2f333a;
+    --track: #4b515c;
+    --chip: #282b32;
+    --chip-hover: #343842;
+    --open: #3fb950;
+    --merged: #a371f7;
+    --failed: #f85149;
+    --unsure: #d29922;
+    --idle: #8b949e;
+    --on-bar-open: #1a7f37;
+    --on-bar-merged: #8250df;
+    --focus: #58a6ff;
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 400 1rem/1.6 var(--sans);
+    font-optical-sizing: auto;
+  }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  a { color: inherit; text-decoration-color: var(--track); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  code, .mono {
+    font-family: var(--mono);
+    font-stretch: 82%;
+    font-size: 0.8em;
+  }
+  code { background: var(--chip); padding: 0.15em 0.4em; border-radius: 5px; white-space: nowrap; }
+  .defs dt code { white-space: normal; overflow-wrap: anywhere; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+  .side {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    background: var(--side); border-right: 1px solid var(--line);
+    padding: 28px 14px 18px; display: flex; flex-direction: column;
+  }
+  .brand { display: block; padding: 0 10px; text-decoration: none; font-weight: 650; font-size: 1.15rem; letter-spacing: -0.01em; }
+  .brand span { display: block; font-weight: 400; font-size: 0.875rem; color: var(--soft); letter-spacing: 0; }
+  .nav { flex: 1; }
+  .nav h2 { margin: 24px 10px 6px; font-size: 0.8125rem; font-weight: 500; color: var(--soft); }
+  .nav ul { list-style: none; margin: 0; padding: 0; }
+  .nav a {
+    display: block; padding: 6px 10px; border-radius: 7px;
+    text-decoration: none; font-size: 0.9375rem; line-height: 1.35;
+  }
+  .nav a.is-cmd { font-family: var(--mono); font-stretch: 85%; font-size: 0.8125rem; padding-block: 7px; }
+  .nav a:hover { background: var(--chip); }
+  .nav a[aria-current="page"] { background: var(--ink); color: var(--page); }
+  .side-foot { margin-top: 24px; padding: 14px 10px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; color: var(--soft); }
+  .side-foot button {
+    font: inherit; color: var(--ink); background: none; border: 1px solid var(--line);
+    border-radius: 7px; padding: 5px 10px; cursor: pointer; margin-bottom: 12px;
+  }
+  .side-foot button:hover { background: var(--chip); }
+  .side-foot p { margin: 0; }
+
+  .topbar, .scrim { display: none; }
+  main:focus-visible { outline: none; }
+  main { padding: 56px clamp(20px, 5vw, 72px) 96px; max-width: 1060px; container-type: inline-size; outline: none; }
+
+  .title {
+    margin: 0; font-family: var(--mono); font-stretch: 85%; font-weight: 600;
+    font-size: clamp(2.25rem, 1.4rem + 3.2cqw, 3.5rem); line-height: 1.05; letter-spacing: -0.03em;
+  }
+  .title.words { font-family: var(--sans); font-stretch: normal; font-weight: 650; letter-spacing: -0.025em; max-width: 16ch; }
+  .lede { margin: 18px 0 0; font-size: 1.3125rem; line-height: 1.4; max-width: 44ch; }
+  .when { margin: 12px 0 0; color: var(--soft); max-width: 66ch; }
+  .prose { max-width: 66ch; }
+  .prose p { margin: 0 0 14px; }
+
+  .prompt {
+    margin: 26px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--side); font-family: var(--mono); font-stretch: 85%; font-size: 0.8125rem; line-height: 1.6;
+    overflow-wrap: anywhere; max-width: 66ch;
+  }
+  .prompt .sigil { color: var(--soft); margin-right: 0.6em; user-select: none; }
+  .prompt .caret { display: inline-block; width: 0.55em; height: 1.05em; margin-left: 2px; background: var(--ink); vertical-align: -0.18em; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .ends { margin: 16px 0 0; font-size: 0.9375rem; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--idle); }
+  .dot.open { background: var(--open); }
+  .dot.merged { background: var(--merged); }
+  .dot.failed { background: var(--failed); }
+  .dot.unsure { background: var(--unsure); }
+
+  .page h2 { margin: 0 0 14px; font-size: 1.125rem; font-weight: 650; letter-spacing: -0.01em; }
+  .block { margin-top: 52px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 56px; margin-top: 52px; }
+  .cols aside > section + section { margin-top: 36px; }
+  @container (max-width: 780px) { .cols { grid-template-columns: 1fr; gap: 44px; } }
+
+  a.cmd {
+    font-family: var(--mono); font-stretch: 82%; font-size: 0.8em; text-decoration: none; white-space: nowrap;
+    background: var(--chip); padding: 0.15em 0.45em; border-radius: 5px;
+  }
+  a.cmd:hover { background: var(--chip-hover); }
+
+  .flow { list-style: none; margin: 0; padding: 0; }
+  .flow li { position: relative; padding: 0 0 24px 34px; }
+  .flow li::before {
+    content: ""; position: absolute; left: 3px; top: 6px; width: 14px; height: 14px;
+    border-radius: 50%; border: 2px solid var(--ink); background: var(--page);
+  }
+  .flow li::after { content: ""; position: absolute; left: 9px; top: 22px; bottom: -4px; width: 2px; background: var(--track); }
+  .flow li:last-child { padding-bottom: 0; }
+  .flow li:last-child::before { background: var(--ink); }
+  .flow li:last-child::after { display: none; }
+  .flow h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+  .flow p { margin: 2px 0 0; color: var(--soft); font-size: 0.9375rem; }
+  .handoff { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .handoff::before {
+    content: ""; position: absolute; left: -25px; top: -10px; width: 19px; height: calc(50% + 10px);
+    border-left: 2px solid var(--track); border-bottom: 2px solid var(--track); border-bottom-left-radius: 10px;
+  }
+  .handoff a {
+    display: inline-flex; align-items: baseline; gap: 0.5em; padding: 5px 12px; border: 1px solid var(--track);
+    border-radius: 999px; text-decoration: none; font-size: 0.875rem; background: var(--page);
+  }
+  .handoff a:hover { border-color: var(--ink); background: var(--chip); }
+
+  .defs { margin: 0; }
+  .defs > div { padding: 10px 0; border-top: 1px solid var(--line); }
+  .defs > div:last-child { border-bottom: 1px solid var(--line); }
+  .defs dt { font-weight: 600; font-size: 0.9375rem; }
+  .defs dt code { font-weight: 400; }
+  .defs dd { margin: 3px 0 0; color: var(--soft); font-size: 0.9375rem; }
+  .intro { margin: -6px 0 12px; color: var(--soft); font-size: 0.9375rem; }
+  .plain { margin: 0; padding-left: 1.1em; color: var(--soft); font-size: 0.9375rem; }
+  .plain li { margin-bottom: 6px; }
+  .plain li::marker { color: var(--track); }
+
+  .note { margin-top: 52px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); max-width: 74ch; }
+  .note h2 { margin-bottom: 6px; font-size: 1rem; }
+  .note p { margin: 0; color: var(--soft); }
+
+  .rel { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 0.9375rem; color: var(--soft); }
+  .rel p { margin: 0; }
+
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 72px; }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+  .pager a:hover { border-color: var(--ink); }
+  .pager a.next { grid-column: 2; text-align: right; }
+  .pager small { display: block; color: var(--soft); font-size: 0.8125rem; }
+  .pager b { font-weight: 600; }
+  .pager b.is-cmd { font-family: var(--mono); font-stretch: 85%; font-size: 0.875rem; }
+
+  .scroll { overflow-x: auto; margin-top: 22px; padding-bottom: 6px; }
+  .cover { display: grid; grid-template-columns: 96px repeat(9, minmax(62px, 1fr)); min-width: 700px; }
+  .cover .stage { grid-row: 1; padding: 0 14px 12px 0; font-size: 0.8125rem; line-height: 1.25; color: var(--soft); align-self: end; }
+  .crow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+  .crow > * { grid-row: 1; }
+  .crow > a.cmd { grid-column: 1; justify-self: start; font-size: 0.75rem; position: sticky; left: 0; z-index: 1; box-shadow: 0 0 0 6px var(--page); }
+  .bar {
+    height: 30px; border-radius: 15px; background: var(--ink); color: var(--page); margin-right: 6px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; min-width: 0;
+    font-size: 0.8125rem; white-space: nowrap;
+  }
+  .bar span { overflow: hidden; text-overflow: ellipsis; }
+  .bar::after { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; margin-left: auto; }
+  .bar.ends-open::after { background: var(--on-bar-open); }
+  .bar.ends-merged::after { background: var(--on-bar-merged); }
+  .barnote { font-size: 0.8125rem; color: var(--soft); padding: 0 8px; line-height: 1.3; }
+  .barnote.left { text-align: right; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 14px 0 0; font-size: 0.8125rem; color: var(--soft); }
+
+  .links { list-style: none; margin: 0; padding: 0; max-width: 66ch; }
+  .links li { padding: 14px 0; border-top: 1px solid var(--line); }
+  .links li:last-child { border-bottom: 1px solid var(--line); }
+  .links a { font-weight: 600; }
+  .links span { display: block; color: var(--soft); font-size: 0.9375rem; }
+  .pick { width: 100%; max-width: 760px; border-collapse: collapse; margin-top: 8px; }
+  .pick th { text-align: left; font-weight: 500; font-size: 0.8125rem; color: var(--soft); padding: 0 12px 8px 0; }
+  .pick td { padding: 12px 12px 12px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  .pick td:last-child { white-space: nowrap; padding-right: 0; }
+  .pick td small { display: block; color: var(--soft); font-size: 0.875rem; }
+
+  @media (max-width: 880px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10;
+      padding: 10px 20px; background: var(--page); border-bottom: 1px solid var(--line);
+    }
+    .topbar a { font-weight: 650; text-decoration: none; }
+    .topbar button { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; cursor: pointer; }
+    .side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.2s ease; visibility: hidden; }
+    .nav-open .side { transform: none; visibility: visible; }
+    .scrim { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.4); }
+    .nav-open .scrim { display: block; }
+    main { padding-top: 36px; }
+    .pager { grid-template-columns: 1fr; }
+    .pager a.next { grid-column: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .prompt .caret { animation: none; }
+    .side { transition: none; }
+  }
+  @media print {
+    .side, .topbar, .pager, .scrim { display: none; }
+    .shell { display: block; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <a href="#/">MyCommand guide</a>
+    <button type="button" id="menu" aria-expanded="false" aria-controls="side">Menu</button>
+  </div>
+  <div class="side" id="side">
+    <a class="brand" href="#/">MyCommand<span>How the commands work</span></a>
+    <nav class="nav" id="nav" aria-label="Guide pages"></nav>
+    <div class="side-foot">
+      <button type="button" id="theme"></button>
+      <p>Written from the feature docs in <a href="https://github.com/llevasseur/my-command">llevasseur/my-command</a>.</p>
+    </div>
+  </div>
+  <div class="scrim" id="scrim"></div>
+  <main id="main" class="page" tabindex="-1">
+    <noscript><p>This guide needs JavaScript to switch between pages.</p></noscript>
+  </main>
+</div>
+
+<script>
+  const REPO = "https://github.com/llevasseur/my-command/blob/main/";
+
+  // Text fields accept three marks: `code`, **bold**, and [[name]] for a link to a command page.
+
+  const NAV = [
+    { title: "Start here", pages: ["", "choose", "ideas"] },
+    { title: "Request to pull request", pages: ["task", "fb", "review"] },
+    { title: "Single steps", pages: ["verify", "clean", "pr", "mc"] },
+    { title: "Unattended", pages: ["god", "manage"] },
+    { title: "Helpers", pages: ["cp", "research"] },
+  ];
+
+  const STAGES = ["Workspace", "Build and test", "Try in the app", "Tidy comments", "Open PR", "Review", "Fix conflicts", "Wait for CI", "Merge"];
+
+  const COVER = [
+    { id: "task", from: 1, to: 5, end: "open", text: "request to open PR" },
+    { id: "fb", from: 2, to: 5, end: "open", text: "feedback to updated PR" },
+    { id: "god", from: 1, to: 9, end: "merged", text: "request to merged, with nobody watching" },
+    { id: "manage", from: 1, to: 5, end: "open", text: "several /task runs side by side" },
+    { id: "verify", from: 3, to: 3, note: "boots the app and fixes until the change works" },
+    { id: "clean", from: 4, to: 4, note: "comments only, never code" },
+    { id: "pr", from: 5, to: 5, end: "open", note: "pushes and writes the description" },
+    { id: "review", from: 6, to: 6, note: "a fresh reviewer, then [[fb]] applies the findings" },
+    { id: "mc", from: 7, to: 7, note: "brings a branch up to date with its PR's base" },
+  ];
+
+  const CHOOSE = [
+    ["Build a change and open a PR for me to merge", "task", ""],
+    ["Build it and merge it without me", "god", ""],
+    ["Change a PR that already exists", "fb", "Add `-t <branch>` when you are not on that branch."],
+    ["Get a second opinion on a PR, and have the findings fixed", "review", ""],
+    ["Make several related changes at once", "manage", "Run it with `--dry-run` first to read the plan."],
+    ["Prove a branch works in the real app", "verify", ""],
+    ["Clear the conflicts on my open PRs", "mc", ""],
+    ["Only trim the comments on my branch", "clean", ""],
+    ["Only push and open the PR", "pr", ""],
+    ["Hand a request to another agent or session", "cp", ""],
+    ["Look into a topic properly before deciding", "research", ""],
+  ];
+
+  const IDEAS = [
+    [
+      "Work happens in a worktree, not in your checkout",
+      "A worktree is a second working folder for another branch of the same repository. Most commands make one, do everything inside it, and leave your current branch and uncommitted edits exactly as they were. Pass `--here` to a command when you would rather it used the branch you are on.",
+    ],
+    [
+      "Whoever makes a workspace removes it",
+      "The command that created a worktree is the one that deletes it, and it first confirms the branch reached GitHub. A command run inside someone else's workspace, such as [[pr]] inside [[task]], leaves it alone. If removal is refused, the run reports the path and never forces it.",
+    ],
+    [
+      "A small CLI does the git work",
+      "Branching, committing, pushing and opening PRs go through `my-command-tools`, a helper with guardrails built in. Its `commit` refuses the default branch outright and only stages the paths it is given. The agent is not left to type raw `git` and get it mostly right.",
+    ],
+    [
+      "The check in the running app advises and never blocks",
+      "[[verify]] reports whether the change works in the real app. A red verdict still opens the PR, and under [[god]] it still merges once CI is green, labelled “merged red” so a person knows to look. A check that can block shipping tends to get switched off; one that is always on and always visible catches more.",
+    ],
+    [
+      "Every run ends by saying what happened",
+      "The last message of any command is plain text with no tool call: shipped, already done, blocked or failed, and why. That holds for every exit, so the outcome is on record even when the session dies a moment later.",
+    ],
+  ];
+
+  const GLOSSARY = [
+    ["Default branch", "The branch new work is cut from and merged into. Usually `main`."],
+    ["Base branch", "The branch a PR asks to be merged into."],
+    ["Stacked PR", "A PR whose base is another feature branch, so the two land in order."],
+    ["Draft PR", "A PR marked as unfinished. GitHub will not merge it until it is marked ready."],
+    ["CI", "The automated checks GitHub runs on every PR."],
+    ["Subagent", "A second agent started by the first to do one piece of work with a clean memory."],
+  ];
+
+  const COMMANDS = {
+    task: {
+      line: "You describe a change in plain language and get an open pull request back.",
+      when: "Use it when you have a change to make and want it built, checked, tidied and opened as a PR without driving each step yourself. Most other commands wrap it or are a step inside it.",
+      example: "/task add a dark-mode toggle to the settings page",
+      ends: ["open", "an open PR"],
+      steps: [
+        ["Set up a workspace", "Fetches the latest `main`, cuts a new branch in a fresh worktree and moves into it. Nothing is built on `main`."],
+        ["Bootstrap", "Installs dependencies and builds, using the repo's own `scripts/bootstrap-worktree.sh` when it has one."],
+        ["Build the change", "Reads the files it needs in one batch, makes the change, runs the repo's own build, lint and tests, then commits in logical pieces. Files are staged by explicit path, so unrelated files stay out."],
+        ["Lint for filler", "Only when the repo has a `lint:anti-slop` script. Fixes findings on lines this run touched, then runs the checks again."],
+        ["Try it in the running app", "Boots the app and has an agent confirm the change works. The result is advisory: a failed check is written into the PR and does not stop it.", ["verify"]],
+        ["Tidy up and open the PR", "When the branch has real changes, comments are trimmed and the PR is opened. When nothing changed, the run says the request was already met and opens no PR.", ["clean", "pr"]],
+        ["Remove the workspace and report", "Deletes the worktree once the branch is on GitHub, then ends with a plain-text summary of what shipped or why it stopped."],
+      ],
+      flags: [
+        ["--here", "Skip the worktree and work on the current branch. On `main` it cuts a branch first."],
+        ["--base <branch>", "Cut the new branch from `<branch>` and not from `main`."],
+        ["--draft", "Open the PR as a draft."],
+        ["--sub", "Run the tidy-and-PR step in one fresh subagent."],
+        ["--no-verify", "Skip the check in the running app."],
+        ["--no-implement", "Build nothing. Verify, tidy and open a PR for what the branch already holds."],
+        ["--add \"<command> <prompt>\"", "Run extra commands as part of this one. [[god]] uses it to add a review."],
+        ["--spec <dir>", "Build from a spec folder. Stops while the spec still has open questions."],
+      ],
+      rules: ["It never", ["Builds or commits on `main`.", "Opens an empty PR.", "Starts a subagent unless you pass `--sub`."]],
+      runs: ["verify", "clean", "pr"],
+      runBy: ["fb", "god", "manage"],
+    },
+
+    fb: {
+      line: "Apply this feedback. A thin layer over /task for a branch that already exists.",
+      when: "Use it when a PR is open and you want changes made to it, not a new branch. [[review]] writes its findings as an `/fb` line for exactly this reason.",
+      example: "/fb -t feat/dark-mode the toggle should keep its state after a reload",
+      ends: ["open", "the same PR, updated"],
+      steps: [
+        ["Pick the branch", "By default the branch you are on. With `--target` it checks that existing branch out in a fresh worktree. A branch that does not exist is a stop; it is never created."],
+        ["Hand over to /task", "Build the change, check it, try it in the app, tidy the comments and update the PR that is already open.", ["task"]],
+        ["Remove its workspace", "Only when `/fb` made one, and only after confirming the branch is on GitHub."],
+      ],
+      flags: [
+        ["--target <branch>", "Apply the feedback to that existing branch. Short form `-t`."],
+        ["--no-implement", "Change nothing. Verify, tidy and update the PR for the work already there."],
+        ["--worktree <path>", "Use a workspace the calling command already made. Set by [[manage]]."],
+      ],
+      rules: ["It never", ["Creates a branch when the target is missing.", "Force-removes a worktree another session is using."]],
+      runs: ["task"],
+      runBy: ["review", "god", "manage"],
+    },
+
+    review: {
+      line: "A reviewer with no stake in the PR reads it, lists the problems, then fixes them.",
+      when: "Use it when a PR is open and you want an independent second look. The agent that wrote the code tends to approve its own work, so the review is done by a fresh one.",
+      example: "/review --target 214 look hard at the migration",
+      ends: ["open", "the same PR, reviewed and updated"],
+      steps: [
+        ["Find the PR", "The current branch's PR, or the one named by `--target`. With no PR it stops; it never guesses and never opens one."],
+        ["Check out the branch", "In a fresh worktree, so your checkout is untouched."],
+        ["Start a fresh reviewer", "A read-only agent with no edit tools. It checks that the PR does what its description claims, runs the repo's checks and compares the diff with the conventions around it."],
+        ["Fold the findings into one line", "Every finding goes into a single ready-to-run `/fb …` line, shown to you so it can be pasted into any agent."],
+        ["Apply it", "When there are findings, that line runs on the same branch and updates the same PR. A clean PR skips this step.", ["fb"]],
+        ["Remove the workspace and report", "Ends with the verdict, what was applied, and the PR."],
+      ],
+      flags: [
+        ["--target <PR or branch>", "Review a different PR. Takes a number, a branch name or a URL."],
+        ["--here", "Review in this checkout without starting another agent. For when the current agent is already a fresh one."],
+        ["any other text", "Extra focus for the reviewer."],
+      ],
+      rules: ["It never", ["Approves or merges the PR.", "Posts review comments on GitHub. Its only output is the feedback line."]],
+      runs: ["fb"],
+      runBy: ["god"],
+    },
+
+    verify: {
+      line: "Boots your app, has an agent use the change, and repairs it until it works.",
+      when: "Use it when passing tests is not enough. A toggle can compile, lint and pass every test and still do nothing when clicked. This checks the behaviour in the running app, and it runs on its own as a step of [[task]].",
+      example: "/verify the toggle switches the theme and survives a reload",
+      ends: ["idle", "a verdict, with screenshots saved for the PR"],
+      steps: [
+        ["Work out what to prove", "Uses the intent you typed. With none, it infers one from the diff, the branch name and the PR body, and says in its report that it guessed."],
+        ["Learn how to run the app", "Reads the repo's run contract: how to boot, the health URL, the login and the routes. Without one it looks for a `dev`, `start` or `preview` script."],
+        ["Boot the app", "Starts it on a free port and waits until it is healthy."],
+        ["Start one verifier", "A single agent exercises the change and returns a verdict. It observes only and never edits code."],
+        ["Fix and check again", "The calling agent repairs the code, then asks the same verifier to look again, for up to 12 rounds."],
+        ["Stop the app and record", "The app is always stopped. Screenshots and the verdict are saved under `~/.my-command/shots/`, where [[pr]] finds them later."],
+      ],
+      sections: [
+        {
+          title: "Verdicts",
+          rows: [
+            ["green", "Proven in the app. It must name the route, the action and what was observed.", "open"],
+            ["red", "Exercised, and wrong or broken.", "failed"],
+            ["unverified", "Could not be exercised: the app would not boot, or the route was out of reach.", "unsure"],
+            ["skipped", "Nothing in the diff is served by the app.", "idle"],
+          ],
+        },
+        {
+          title: "How it checks",
+          intro: "It uses the best method the machine has and always reports which one.",
+          rows: [
+            ["playwright", "A real headless browser. Every screenshot is looked at and described before a green verdict."],
+            ["http", "HTTP requests, or the repo's API suite, saved as an evidence page."],
+            ["static", "Reads code and build output only. It can never return green."],
+          ],
+        },
+      ],
+      flags: [
+        ["--rounds <n>", "The most rounds to spend. Default 12, and it must be more than 10."],
+        ["--smoke", "Also run the repo's smoke scenarios, not only the change."],
+        ["--no-verify", "Do nothing and report `skipped`."],
+      ],
+      rules: ["It never", ["Installs a browser to reach a better method.", "Uses the seeded dev login anywhere but a localhost app it booted itself.", "Pastes logs or screenshots into its reply. The evidence stays at a path."]],
+      note: ["Advisory by design", "A red verdict still opens the PR and is written into it. A check that can block shipping tends to get switched off, and one that is always on and always visible catches more over time."],
+      runs: [],
+      runBy: ["task"],
+    },
+
+    clean: {
+      line: "Trims the comments your branch added. Comments only, never code.",
+      when: "Use it when a diff is full of comments that narrate the obvious. [[task]] runs it before every PR.",
+      example: "/clean",
+      ends: ["idle", "uncommitted comment edits, for you or the calling command to commit"],
+      steps: [
+        ["Get the diff once", "One call returns everything the branch changed since it split from its base, plus uncommitted edits, with line numbers."],
+        ["Open only the files with comments", "Of the changed files, it reads just those whose changed lines hold a comment, in one batch."],
+        ["Edit", "Deletes comments that restate the code or narrate the work, shortens wordy ones, and keeps those that explain why."],
+        ["Report", "How many comments were removed and how many shortened, per file."],
+      ],
+      flagsTitle: "Arguments",
+      flags: [
+        ["[branch]", "The branch to read the diff from. Defaults to the current one, and is never checked out."],
+        ["[path]", "Limit the pass to one path."],
+      ],
+      rules: ["It never", ["Changes code, logic, formatting or behaviour.", "Adds a comment.", "Commits. Whoever called it does that.", "Rewrites Markdown prose."]],
+      runs: [],
+      runBy: ["task"],
+    },
+
+    pr: {
+      line: "Pushes the branch and creates or updates its PR with a short bulleted description.",
+      when: "Use it when the commits are ready and you want a PR a reviewer can read quickly. [[task]] runs it as its last step.",
+      example: "/pr --draft",
+      ends: ["open", "an open or updated PR"],
+      steps: [
+        ["Refuse on the default branch", "It will not open a PR from `main`."],
+        ["Write the description", "From the commits and the diff. Bullets only, under 400 words, describing the change and not the agent's process."],
+        ["Check it", "Runs the `unslop` pass when installed, then counts words, em dashes, bold runs and lines that are not bullets."],
+        ["Push, then create or update", "One toolkit call pushes the branch and opens the PR, or updates the one that exists. Images and videos someone pasted into the old description are carried over."],
+        ["Post the screenshots", "When [[verify]] recorded a browser run, its screenshots go into one PR comment. Each has a label, the image and one sentence on what it proves, followed by a list of what the shots do not prove."],
+        ["Remove the workspace, sometimes", "Only when this session made the worktree and no calling command owns it."],
+      ],
+      flags: [
+        ["--draft", "Make the PR a draft. It only ever moves a PR toward draft."],
+        ["--base <branch>", "The branch the PR targets. Defaults to the repo's default branch."],
+        ["--spec <dir>", "Link the spec folder and its task progress."],
+        ["any other text", "A title, or extra context for the description."],
+      ],
+      rules: ["It never", ["Creates commits. It pushes the ones that exist.", "Marks a draft as ready. Only [[god]] does that, right before merging.", "Holds back screenshots because the verdict was red."]],
+      runs: [],
+      runBy: ["task"],
+    },
+
+    mc: {
+      line: "Brings branches up to date with the branch their PR targets, resolves the conflicts and pushes.",
+      when: "Use it when PRs have fallen behind and show conflicts. The name stands for merge conflicts.",
+      example: "/mc -t feat/dark-mode",
+      ends: ["idle", "each branch pushed and current with its base"],
+      steps: [
+        ["Find the real base", "Read from the branch's open PR. A PR stacked on another feature branch merges that branch, not `main`. A branch with no PR uses the default branch."],
+        ["Merge it in", "Merges the base as it stands on GitHub. In a stack, the lower branch goes first."],
+        ["Resolve the conflicts", "One at a time. Generated files such as doc indexes are regenerated, not merged by hand."],
+        ["Check and push", "Runs the repo's checks, then pushes."],
+      ],
+      flagsTitle: "Which branches",
+      flags: [
+        ["no flag", "Every open PR branch in the repository."],
+        ["--here", "Only the current branch."],
+        ["--target <branch>", "Only that branch, in a separate worktree. Your checkout is not touched, even with uncommitted edits. Short form `-t`."],
+      ],
+      rules: ["It never", ["Takes a base from you. The base is a fact about each PR.", "Removes a worktree whose merge has not been pushed."]],
+      runs: [],
+      runBy: ["god"],
+    },
+
+    god: {
+      line: "Everything /task does, then the last mile: review, conflicts, CI, merge and pull.",
+      when: "Use it when you trust the change to go in without you. Running it is standing permission to merge this run's own PR.",
+      example: "/god --fix 2 raise the request timeout to 30 seconds",
+      ends: ["merged", "the PR merged and the target branch pulled locally"],
+      steps: [
+        ["Preflight", "Confirms `git` and `gh` are present, notes where your main checkout is, and settles the merge target: `--into`, or the default branch."],
+        ["Build it, with a review inside", "Runs `/task` with a review added. The fresh subagent that tidies and opens the PR then reviews it and applies its own findings, so the PR arrives already reviewed. No changes means the run ends here.", ["task", "review"]],
+        ["Confirm it is the right PR", "Refuses any PR whose branch is not this run's, and points the PR at the merge target when it is aimed elsewhere."],
+        ["Clear conflicts", "Tests the merge locally. On a conflict it hands the branch over.", ["mc"]],
+        ["Wait for CI", "Watches the checks. A failure spends up to `--fix` rounds of repair on the failure log.", ["fb"]],
+        ["Merge", "Squash by default. Falls back to GitHub auto-merge while checks are pending, and returns to the conflict step once when the target moved."],
+        ["Pull and retire the branch", "Fast-forwards your local target branch and deletes the merged one."],
+      ],
+      flags: [
+        ["--into <branch>", "Where the PR lands. Defaults to `main`."],
+        ["--base <branch>", "Where the branch is cut from. It does not set where the PR lands."],
+        ["--squash, --merge, --rebase", "The merge method. Squash is the default."],
+        ["--auto", "Turn on auto-merge and finish without waiting for CI."],
+        ["--fix <n>", "Repair rounds for red CI. Default 1, and 0 turns repair off."],
+        ["--no-review", "Leave the review out."],
+        ["--draft", "Rejected. A draft cannot be merged."],
+      ],
+      rules: ["It stops when", ["[[mc]] cannot resolve a conflict.", "CI is still red after the repair rounds.", "Your local target branch has diverged.", "The PR is not this run's."]],
+      note: ["Merged red", "A red verdict from [[verify]] does not block the merge; green CI is enough. The closing report labels such a PR “merged red” so a person knows to look at it first. Nothing is merged with `--admin`, pushed straight to the target, or force-pushed."],
+      runs: ["task", "review", "mc", "fb"],
+      runBy: ["manage"],
+    },
+
+    manage: {
+      line: "Splits a larger goal into three to eight pieces and runs each as its own /task, side by side where that is safe.",
+      when: "Use it when one goal has several separable parts. It plans and coordinates; the commands it hands pieces to do the work.",
+      example: "/manage --dry-run add CSV export to the reports, usage and billing pages",
+      ends: ["open", "one PR per piece and a single combined report"],
+      steps: [
+        ["Plan every piece", "For each one it settles the exact command to run, its branch and where that is cut from, the files it will touch, what it waits on, and the model, when the goal or the repo's `AGENTS.md` names one."],
+        ["Group the pieces into waves", "Pieces that can run together share a wave. The plan is printed before anything starts."],
+        ["Send out a wave", "Makes each piece's worktree itself, then starts all of the wave's agents in one go. Each is told which paths it owns and which it must leave alone.", ["task"]],
+        ["Contain failures", "A failed piece gets one retry at most, and only when a retry could change the result. It never cancels the others."],
+        ["Write one report", "Per piece: the command, branch, PR, verdict and outcome. Then what is left for a person, every PR that merged red, and every flag that was dropped."],
+      ],
+      sections: [
+        {
+          title: "What makes a piece wait",
+          rows: [
+            ["Shared files", "Two pieces that touch the same file run one after the other, however independent they look."],
+            ["A stated dependency", "One piece needs something another builds, such as an interface or a migration."],
+          ],
+        },
+      ],
+      flags: [
+        ["--delegate <command>", "What each piece is handed to: `task` by default, or `god`, `fb`, `work`, `work:god`."],
+        ["--parallel <n>", "Pieces in flight at once. Default 3, and never more than 8."],
+        ["--sequential", "One piece at a time."],
+        ["--dry-run", "Print the plan and start nothing."],
+        ["--base, --into", "Where the first branches are cut from, and the one branch every PR merges into."],
+        ["--here", "No worktrees, so everything runs in turn on one branch and yields one PR."],
+      ],
+      rules: ["It never", ["Branches, commits, opens a PR or merges by itself.", "Lets the workers message each other, unless you pass `--mesh`.", "Merges the finished branches onto `main` in a batch."]],
+      note: ["Why /task is the default", "This command multiplies whatever it hands work to. Eight unattended merges from one line is a different risk from one, so `--delegate god` has to be typed."],
+      runs: ["task", "god", "fb"],
+      runBy: [],
+    },
+
+    cp: {
+      line: "Writes a request another agent can run cold, and puts it on your clipboard.",
+      when: "Use it when a different agent or session should do the work, and the request has to make sense without this conversation.",
+      example: "/cp task fix the flaky login test we just found",
+      ends: ["idle", "the finished command line on your clipboard"],
+      steps: [
+        ["Rewrite the request to stand alone", "Replaces “it” and “that” with what they refer to, names the files, branches and PRs, and keeps your flags exactly as typed."],
+        ["Stash it and copy it", "The line goes into a five-deep history under `~/.claude` and onto the clipboard, with identical bytes in both."],
+        ["Reply “Done!”", "With the history slot it landed in. The text itself is not echoed back."],
+      ],
+      flags: [
+        ["--verbatim", "Copy the request exactly as typed."],
+        ["--again [slot]", "Put an earlier copy back on the clipboard without composing it again."],
+        ["--clip", "Inside T3 Code, copy to the clipboard and do not start a thread."],
+      ],
+      rules: ["It never", ["Runs or loads the command it names.", "Reads files, runs git or does research.", "Copies anything when the request is too vague. It asks one question first."]],
+      note: ["Inside T3 Code", "The default changes: it starts a new thread with the composed line and replies with a link to it."],
+      runs: [],
+      runBy: [],
+    },
+
+    research: {
+      line: "Researches a topic on the web and writes a Markdown document with its sources.",
+      when: "Use it when you need an answer you can check before deciding something.",
+      example: "/research --simple how other CLIs migrate config files, we need to pick an approach",
+      ends: ["idle", "a dated Markdown document with numbered sources"],
+      steps: [
+        ["Decide where the document goes", "The path you gave, else `docs/research/`, else the current folder. The file is named for today's date and the topic."],
+        ["Split the question", "By default two to four agents each take one angle, such as background, current state, trade-offs and alternatives. Simple lookups go to a cheaper model."],
+        ["Gather with sources", "Every claim needs a URL, or a file and line for local code. A claim without one is left out, and disagreement between sources is stated."],
+        ["Write it up", "The answer first, then key findings with numbered citations, the detail, open questions and the source list."],
+      ],
+      flagsTitle: "Depth",
+      flags: [
+        ["no flag", "Two to four agents, a handful of solid sources each."],
+        ["--simple", "One quick pass and a short document."],
+        ["--no-subagents", "The default depth, done by the one agent."],
+        ["--exhaustive", "Five to eight agents that follow citations and cross-check claims."],
+      ],
+      rules: ["It never", ["Commits the document.", "Starts on a vague topic. It asks one question first."]],
+      note: ["Not part of the bundle", "This one is a personal command kept at `~/.claude/commands/research.md`. Installing MyCommand does not install it."],
+      runs: [],
+      runBy: [],
+      noDoc: true,
+    },
+  };
+
+  const PAGE_TITLES = { "": "Overview", choose: "Pick a command", ideas: "Shared ideas" };
+
+  const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cmdLink = (id) => `<a class="cmd" href="#/${id}">/${id}</a>`;
+  const fmt = (text) =>
+    esc(text)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\[\[([a-z-]+)\]\]/g, (_, id) => cmdLink(id));
+
+  const defs = (rows) =>
+    `<dl class="defs">${rows
+      .map(([term, desc, state]) => {
+        const dot = state ? `<span class="dot ${state}"></span>` : "";
+        const label = /^[-[]/.test(term) ? `<code>${esc(term)}</code>` : esc(term);
+        return `<div><dt>${dot}${label}</dt><dd>${fmt(desc)}</dd></div>`;
+      })
+      .join("")}</dl>`;
+
+  const chart = () => {
+    const head = STAGES.map((stage, i) => `<div class="stage" style="grid-column:${i + 2}">${stage}</div>`).join("");
+    const rows = COVER.map((row) => {
+      const span = row.from === row.to ? STAGES[row.from - 1] : `${STAGES[row.from - 1]} to ${STAGES[row.to - 1]}`;
+      const text = row.text ? `<span>${esc(row.text)}</span>` : "";
+      const bar = `<div class="bar${row.end ? ` ends-${row.end}` : ""}" style="grid-column:${row.from + 1}/${row.to + 2}">${text}<span class="vh">covers ${span}</span></div>`;
+      let note = "";
+      if (row.note) {
+        const place = row.to <= 5 ? `class="barnote" style="grid-column:${row.to + 2}/-1"` : `class="barnote left" style="grid-column:2/${row.from + 1}"`;
+        note = `<div ${place}>${fmt(row.note)}</div>`;
+      }
+      return `<div class="crow">${cmdLink(row.id)}${bar}${note}</div>`;
+    }).join("");
+    return `<div class="scroll"><div class="cover">${head}${rows}</div></div>
+      <p class="legend"><span><span class="dot open"></span>ends with an open PR</span><span><span class="dot merged"></span>ends merged</span></p>`;
+  };
+
+  const overview = () => `
+    <header>
+      <h1 class="title words">One sentence in, one pull request out</h1>
+      <p class="lede">MyCommand is a set of slash commands for coding agents. You type a request, and the command carries it through branching, building, checking and opening the pull request.</p>
+      <p class="when">Each command is a written procedure the agent follows, not a program. This guide explains what each one does, in the order you are likely to meet them.</p>
+      <div class="prompt"><span class="sigil" aria-hidden="true">&gt;</span>/task add a dark-mode toggle to the settings page<span class="caret" aria-hidden="true"></span></div>
+    </header>
+    <section class="block">
+      <h2>How far each command carries a change</h2>
+      <div class="prose"><p>A change moves left to right through these stages. Each bar covers the stages one command handles, so ${cmdLink("task")} stops at an open PR and ${cmdLink("god")} keeps going until it is merged.</p></div>
+      ${chart()}
+      <div class="prose" style="margin-top:22px"><p>${cmdLink("cp")} and ${cmdLink("research")} sit off this track. One hands a request to another agent, and the other writes a sourced document.</p></div>
+    </section>
+    <section class="block">
+      <h2>Where to go next</h2>
+      <ul class="links">
+        <li><a href="#/task">Read /task first</a><span>Every other command either wraps it or is a step inside it.</span></li>
+        <li><a href="#/choose">Pick a command</a><span>You know what you want done and need the name for it.</span></li>
+        <li><a href="#/ideas">Shared ideas</a><span>Worktrees, the helper CLI, and the other habits every command has.</span></li>
+      </ul>
+    </section>`;
+
+  const choose = () => `
+    <header>
+      <h1 class="title words">Pick a command</h1>
+      <p class="lede">Find what you want done on the left, and run the command on the right.</p>
+    </header>
+    <section class="block">
+      <table class="pick">
+        <thead><tr><th scope="col">You want to</th><th scope="col">Run</th></tr></thead>
+        <tbody>${CHOOSE.map(([want, id, hint]) => `<tr><td>${esc(want)}${hint ? `<small>${fmt(hint)}</small>` : ""}</td><td>${cmdLink(id)}</td></tr>`).join("")}</tbody>
+      </table>
+    </section>`;
+
+  const ideas = () => `
+    <header>
+      <h1 class="title words">Ideas every command shares</h1>
+      <p class="lede">Five habits show up on every page of this guide. Knowing them once saves reading them eleven times.</p>
+    </header>
+    ${IDEAS.map(([title, body]) => `<section class="block prose"><h2>${esc(title)}</h2><p>${fmt(body)}</p></section>`).join("")}
+    <section class="block" style="max-width:66ch">
+      <h2>Words used in this guide</h2>
+      ${defs(GLOSSARY)}
+    </section>`;
+
+  const command = (id) => {
+    const c = COMMANDS[id];
+    const steps = c.steps
+      .map(([title, body, runs]) => {
+        const hand = runs ? `<div class="handoff">${runs.map((r) => `<a href="#/${r}">runs <span class="mono">/${r}</span></a>`).join("")}</div>` : "";
+        return `<li><h3>${esc(title)}</h3><p>${fmt(body)}</p>${hand}</li>`;
+      })
+      .join("");
+    const sections = (c.sections ?? [])
+      .map((s) => `<section><h2>${esc(s.title)}</h2>${s.intro ? `<p class="intro">${fmt(s.intro)}</p>` : ""}${defs(s.rows)}</section>`)
+      .join("");
+    const [rulesTitle, rules] = c.rules;
+    const note = c.note ? `<section class="note"><h2>${esc(c.note[0])}</h2><p>${fmt(c.note[1])}</p></section>` : "";
+    const rel = [
+      c.runs.length ? `<p>Runs ${c.runs.map(cmdLink).join(" ")}</p>` : "",
+      c.runBy.length ? `<p>Run by ${c.runBy.map(cmdLink).join(" ")}</p>` : "",
+      c.noDoc ? "" : `<p><a href="${REPO}docs/features/${id}.md">Full reference for /${id}</a></p>`,
+    ].join("");
+    return `
+      <header>
+        <h1 class="title">/${id}</h1>
+        <p class="lede">${fmt(c.line)}</p>
+        <p class="when">${fmt(c.when)}</p>
+        <div class="prompt"><span class="sigil" aria-hidden="true">&gt;</span>${esc(c.example)}</div>
+        <p class="ends"><span class="dot ${c.ends[0]}"></span>Ends with ${fmt(c.ends[1])}</p>
+      </header>
+      <div class="cols">
+        <section><h2>What happens</h2><ol class="flow">${steps}</ol></section>
+        <aside>
+          ${sections}
+          <section><h2>${c.flagsTitle ?? "Flags"}</h2>${defs(c.flags)}</section>
+          <section><h2>${esc(rulesTitle)}</h2><ul class="plain">${rules.map((r) => `<li>${fmt(r)}</li>`).join("")}</ul></section>
+        </aside>
+      </div>
+      ${note}
+      <div class="rel">${rel}</div>`;
+  };
+
+  const ORDER = NAV.flatMap((group) => group.pages);
+  const label = (id) => PAGE_TITLES[id] ?? `/${id}`;
+  const isCmd = (id) => id in COMMANDS;
+  const main = document.getElementById("main");
+  const nav = document.getElementById("nav");
+
+  nav.innerHTML = NAV.map(
+    (group) =>
+      `<h2>${group.title}</h2><ul>${group.pages
+        .map((id) => `<li><a href="#/${id}" data-page="${id}"${isCmd(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
+        .join("")}</ul>`,
+  ).join("");
+
+  const pager = (id) => {
+    const at = ORDER.indexOf(id);
+    const link = (target, cls, word) =>
+      target === undefined ? "" : `<a class="${cls}" href="#/${target}"><small>${word}</small><b${isCmd(target) ? ' class="is-cmd"' : ""}>${label(target)}</b></a>`;
+    return `<nav class="pager" aria-label="Previous and next page">${link(ORDER[at - 1], "prev", "Previous")}${link(ORDER[at + 1], "next", "Next")}</nav>`;
+  };
+
+  const closeMenu = () => {
+    document.body.classList.remove("nav-open");
+    document.getElementById("menu").setAttribute("aria-expanded", "false");
+  };
+
+  const render = (moveFocus) => {
+    const id = location.hash.replace(/^#\/?/, "");
+    if (!ORDER.includes(id)) {
+      main.innerHTML = `<header><h1 class="title words">No page here</h1><p class="lede">This guide has no page called “${esc(id)}”. <a href="#/">Go to the overview</a> or pick a page from the menu.</p></header>`;
+      document.title = "MyCommand guide";
+    } else {
+      const body = id === "" ? overview() : id === "choose" ? choose() : id === "ideas" ? ideas() : command(id);
+      main.innerHTML = body + pager(id);
+      document.title = id === "" ? "MyCommand guide" : `${label(id)} · MyCommand guide`;
+    }
+    for (const a of nav.querySelectorAll("a")) {
+      if (a.dataset.page === id) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+    closeMenu();
+    if (moveFocus) {
+      window.scrollTo(0, 0);
+      main.focus({ preventScroll: true });
+    }
+  };
+
+  window.addEventListener("hashchange", () => render(true));
+  render(false);
+
+  document.getElementById("menu").addEventListener("click", (event) => {
+    const open = document.body.classList.toggle("nav-open");
+    event.currentTarget.setAttribute("aria-expanded", String(open));
+  });
+  document.getElementById("scrim").addEventListener("click", closeMenu);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeMenu();
+  });
+
+  const themeButton = document.getElementById("theme");
+  const paintTheme = () => {
+    themeButton.textContent = document.documentElement.dataset.theme === "dark" ? "Switch to light" : "Switch to dark";
+  };
+  themeButton.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("mc-guide-theme", next);
+    } catch {}
+    paintTheme();
+  });
+  paintTheme();
+</script>
+</body>
+</html>
