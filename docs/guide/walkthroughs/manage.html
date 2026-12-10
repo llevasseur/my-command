@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a /manage run splits one goal into parallel units</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+## Step 1 — Read the goal and settle the preconditions
+…
+1. `my-command-tools state` — one call gives `branch`, `defaultBranch`, `root`, and `worktree`. That `defaultBranch` is this run's **root base** unless `--base &lt;branch&gt;` was given, in which case the g …
+2. Resolve the delegate named by `--delegate` the way `/task` Step 0 resolves an added command: from what is actually installed on this device, never from the name looking plausible. An unresolvable d …
+3. **Settle the forwarded flags against that resolved delegate before planning anything.** Which of them it accepts, which are dropped for it, and whether any is refused outright — `--draft` / `-d` un …
+4. Confirm the goal is genuinely multi-part. **A goal that decomposes into fewer than three units is not worth an orchestrator** — say so and hand it to the delegate directly as a single run, rather t …
+…
+## Step 2 — Decompose the goal into units
+…
+Read the repo enough to know what each unit touches, then write the plan down. Every unit gets five facts, and all five are decided **here**, before anything is spawned:
+…
+**Three to eight units.** Below three there is nothing to orchestrate. Above eight the plan stops being holdable — the failure is not the spawning, it is that nothing left in the run can still say wha …
+…
+## Step 3 — Batch the units into waves
+…
+- **File-scope overlap.** Units whose file scopes intersect are **sequenced, however independent they look**. Two branches editing the same file buy a conflict per unit, and the conflict is paid later …
+…
+Give every unit in a wave an explicit **lane**: the paths it owns and the paths it must not touch. The lane goes into that unit's prompt, because the subagent cannot see its siblings' plans.
+…
+**Record the graph in the harness task list, not in a file.** One `TaskCreate` per unit, then `TaskUpdate` with `addBlockedBy` to link the dependencies — **after** every task exists, since the link ne …
+…
+Under `--dry-run` / `-n`, print the plan and **stop here** — before `TaskCreate`, before any spawn.
+…
+## Step 4 — Dispatch each wave
+…
+Send a wave as **multiple `Agent` calls in a single assistant turn**, each with **`subagent_type: "mycommand-delegate"`**. One subagent per unit. Star topology: every worker talks to this session and  …
+…
+- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist  …
+…
+Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
+Branch: &lt;type&gt;/&lt;kebab-summary&gt;, cut from &lt;base&gt;. Own &lt;paths&gt;; do not touch &lt;paths&gt;.
+Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
+…
+## Step 5 — Collect the wave, isolate the failures
+…
+Wait for the whole wave, then read every result. **One failed unit must not cancel its siblings or end the run.**
+…
+**The replanning loop is bounded at one round.** If a unit fails and its retry fails, it is reported as failed and the run moves on. Do not decompose it again, do not route it to a different delegate, …
+…
+Where that holds, call `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;` yourself, once per edge, here — **not** through the units' `--add` lists, where `/ticket` runs adopt-only and could not link a  …
+…
+## Step 6 — Synthesize the run
+…
+**Synthesis is mandatory, and raw subagent reports are not the deliverable.** A subagent's report is never visible to me and is never the run's outcome — the outcome belongs to this session. So end wi …
+…
+**Never batch-merge the resulting branches onto `main`.** If the run was meant to land as one thing, the way to do that is an integration branch: merge the unit branches there, verify there, and open  …
+…
+## Step 7 — Close the run in a text-only turn
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How a /manage run splits one goal into parallel units";
+const SUB = "A walkthrough of src/commands/manage.md, built with /artifact --template command-run. The goal, the units and the PR numbers are examples.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"manage.md"}};
+const NODES = [
+  {"id":"manage","label":"/manage","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":769,"y":96},
+  {"id":"gitwt","label":"git worktree add","kind":"git","x":880,"y":220},
+  {"id":"d1","label":"mycommand-delegate · unit 1","kind":"agent","x":231,"y":344},
+  {"id":"d2","label":"mycommand-delegate · unit 2","kind":"agent","x":500,"y":395},
+  {"id":"d3","label":"mycommand-delegate · unit 3","kind":"agent","x":769,"y":344},
+  {"id":"task","label":"/task","kind":"command","x":120,"y":220},
+  {"id":"ticket","label":"/ticket","kind":"command","x":231,"y":96},
+];
+const EDGES = [
+  {"id":"e_state","from":"manage","to":"state","label":"state"},
+  {"id":"e_wt","from":"manage","to":"wt","label":"worktree begin × 3"},
+  {"id":"e_gitwt","from":"wt","to":"gitwt","label":"fetch, add"},
+  {"id":"e_d1","from":"manage","to":"d1","label":"Agent"},
+  {"id":"e_d2","from":"manage","to":"d2","label":"Agent"},
+  {"id":"e_d3","from":"manage","to":"d3","label":"Agent"},
+  {"id":"e_task","from":"d1","to":"task","label":"/task --worktree"},
+  {"id":"e_ticket","from":"manage","to":"ticket","label":"link A blocks B"},
+];
+const STEPS = [
+  {"t":"The goal and the delegate are settled first","b":"<code>my-command-tools state</code> gives the default branch, which is the root base unless <code>--base</code> names another. The delegate named by <code>--delegate</code> (<code>/task</code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Confirm the goal is genuinely multi-part."]},"claim":{"kind":"code","ref":"src/commands/manage.md:100"}},
+  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","**Three to eight units.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:116"}},
+  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. <code>--dry-run</code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give every unit in a wave an explicit **lane**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:130"}},
+  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `worktree begin` **here**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:164"}},
+  {"t":"A whole wave goes out in one turn","b":"The wave is several <code>Agent</code> calls in one assistant turn, each with <code>subagent_type: \"mycommand-delegate\"</code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as **multiple `Agent` calls","Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:147"}},
+  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:175"}},
+  {"t":"A failed unit does not sink its siblings","b":"<code>/manage</code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave, then read every result.","**The replanning loop is bounded at one round.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:205"}},
+  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a <code>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;</code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["Where that holds, call `/ticket link"]},"claim":{"kind":"code","ref":"src/commands/manage.md:215"}},
+  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. <code>/manage</code> never batch-merges the branches onto <code>main</code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["**Synthesis is mandatory","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:221"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>

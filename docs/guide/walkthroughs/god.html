@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a /god run takes a request all the way to merged</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+## Step 1 — Preconditions
+…
+1. `my-command-tools doctor` — confirms `git` and `gh` are both available. Then `gh auth status` for authentication, which `doctor` doesn't check.
+…
+## Step 2 — Run `/task`, with `/review` woven in
+…
+Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. `--sub` …
+…
+Unless `--no-review` was given, append this entry to `/task`'s `--add` list (after any entries I passed, so mine keep their order):
+…
+## Step 3 — Resolve the PR
+…
+Re-resolve from git rather than trusting the hand-off text: `gh pr view &lt;branch&gt; --json number,url,headRefName,baseRefName,state,isDraft,mergeable`.
+…
+## Step 4 — Make it mergeable (`/mc` on conflict)
+…
+**Point the PR at the merge target first.** Step 3 already read `baseRefName`; when it is not the merge target, retarget the PR with `gh pr edit &lt;number&gt; --base &lt;merge target&gt;` in its own call before  …
+…
+The merge target may have moved while `/task` worked. Test **locally** — `git fetch origin`, then `git merge-tree --write-tree &lt;merge target&gt; &lt;branch&gt;`; GitHub's `mergeable` is lazy and reports `UNKNO …
+…
+- **Conflict** → run **`/mc -t &lt;branch&gt;`**. If it puts the branch in its 🔴 "needs human" list, **stop**: report the branch, the files, and why, and leave the PR open. That is the one failure this com …
+…
+## Step 5 — Get it green
+…
+- **Otherwise** → `gh pr checks &lt;number&gt; --watch --fail-fast`. A PR with no required checks returns immediately; that's a pass.
+…
+2. Spend a round: **`/fb -t &lt;branch&gt; &lt;the failing check, the error, and what needs to change&gt;`**.
+…
+## Step 6 — Merge into the merge target
+…
+- Otherwise → `gh pr merge &lt;number&gt; --&lt;method&gt;`; record as **merged**.
+…
+- Then delete the merged branch, in its own call: `my-command-tools cleanup --branch &lt;branch&gt;`, which settles the local and remote halves together. Skip it for a **queued** PR — nothing has landed yet …
+…
+## Step 7 — Pull the merge target
+…
+2. `git pull --ff-only origin &lt;merge target&gt;` — if the fast-forward fails, stop and report; the local merge target has diverged and needs a human.
+…
+## Step 8 — Report
+…
+One concise summary. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!--  …
+</script>
+<script type="text/plain" id="src-cleanup">
+export function run(ctx) {
+…
+  for (const branch of branches) {
+    const held = checkedOutAt(root, branch);
+    const pr = containedLocally(root, branch) ? null : mergedPr(root, branch);
+    cleaned.push({
+      branch,
+      pr: pr ? { number: pr.number, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit } : null,
+      local: removeLocal(root, branch, keepLocal, pr, held),
+      remote: removeRemote(root, remote, branch, keepRemote),
+    });
+  }
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How a /god run takes a request all the way to merged";
+const SUB = "A walkthrough of src/commands/god.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"god.md"},"cleanup":{"tab":"cleanup.mjs"}};
+const NODES = [
+  {"id":"god","label":"/god","kind":"command","x":500,"y":220},
+  {"id":"doctor","label":"my-command-tools doctor","kind":"verb","x":500,"y":45},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":705,"y":73},
+  {"id":"task","label":"/task","kind":"command","x":846,"y":147},
+  {"id":"prview","label":"gh pr view","kind":"git","x":876,"y":245},
+  {"id":"mergetree","label":"git merge-tree","kind":"git","x":787,"y":335},
+  {"id":"mc","label":"/mc","kind":"command","x":607,"y":388},
+  {"id":"checks","label":"gh pr checks --watch","kind":"git","x":393,"y":388},
+  {"id":"fb","label":"/fb","kind":"command","x":213,"y":335},
+  {"id":"merge","label":"gh pr merge","kind":"git","x":124,"y":245},
+  {"id":"cleanup","label":"my-command-tools cleanup","kind":"verb","x":154,"y":147},
+  {"id":"pull","label":"git pull --ff-only","kind":"git","x":295,"y":73},
+];
+const EDGES = [
+  {"id":"e_doctor","from":"god","to":"doctor","label":"doctor"},
+  {"id":"e_state","from":"god","to":"state","label":"state"},
+  {"id":"e_task","from":"god","to":"task","label":"--sub --add review"},
+  {"id":"e_prview","from":"god","to":"prview","label":"view <branch>"},
+  {"id":"e_mt","from":"god","to":"mergetree","label":"--write-tree"},
+  {"id":"e_mc","from":"god","to":"mc","label":"-t <branch>"},
+  {"id":"e_checks","from":"god","to":"checks","label":"--fail-fast"},
+  {"id":"e_fb","from":"god","to":"fb","label":"-t <branch>"},
+  {"id":"e_merge","from":"god","to":"merge","label":"--squash"},
+  {"id":"e_cleanup","from":"god","to":"cleanup","label":"--branch"},
+  {"id":"e_pull","from":"god","to":"pull","label":"checkout, pull"},
+];
+const STEPS = [
+  {"t":"Preconditions, with nobody to ask","b":"<code>/god</code> announces the criteria, the merge method and that it will merge without asking again. <code>my-command-tools doctor</code> confirms <code>git</code> and <code>gh</code>, <code>gh auth status</code> confirms the login, and <code>my-command-tools state</code> names the main checkout and the default branch. The merge target is settled once, here: <code>--into</code>, or the default branch.","nodes":["god","doctor","state"],"edges":["e_doctor","e_state"],"packets":[{"p":["e_doctor"],"c":"req"},{"p":["e_state"],"c":"req"}],"ui":{"user":"/god --fix 2 raise the request timeout to 30 seconds","status":"STEP 1/8"},"code":{"f":"md","m":["1. `my-command-tools doctor`"]},"claim":{"kind":"code","ref":"src/commands/god.md:64"}},
+  {"t":"/task runs, with /review woven in","b":"<code>/task</code> takes the criteria to an open PR. <code>/god</code> adds <code>--sub</code> and a <code>review</code> entry to its <code>--add</code> list, so the finisher subagent runs <code>/review</code> on the new PR and applies the findings before it hands back.","nodes":["god","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["Invoke `/task` with **`--sub`**","Unless `--no-review` was given"]},"claim":{"kind":"code","ref":"src/commands/god.md:81"}},
+  {"t":"The PR is read back from GitHub","b":"<code>/god</code> reads the PR with <code>gh pr view</code> instead of trusting <code>/task</code>’s report. It acts only on the PR whose head is this run’s branch. A draft is marked ready, and a PR that is already merged skips to the pull.","nodes":["god","prview"],"edges":["e_prview"],"packets":[{"p":["e_prview"],"c":"req"},{"p":["-e_prview"],"c":"res"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["Re-resolve from git rather than trusting the hand-off text"]},"claim":{"kind":"code","ref":"src/commands/god.md:98"}},
+  {"t":"The merge is tested locally","b":"A PR based on another branch is first retargeted with <code>gh pr edit --base</code>. Then <code>git merge-tree --write-tree</code> tests the merge locally, because GitHub reports <code>mergeable</code> as <code>UNKNOWN</code> for a fresh branch.","nodes":["god","mergetree"],"edges":["e_mt"],"packets":[{"p":["e_mt"],"c":"req"}],"ui":{"status":"STEP 4/8"},"code":{"f":"md","m":["**Point the PR at the merge target first.**","The merge target may have moved while `/task` worked."]},"claim":{"kind":"code","ref":"src/commands/god.md:106"}},
+  {"t":"A conflict goes to /mc","b":"On a conflict <code>/god</code> runs <code>/mc -t &lt;branch&gt;</code>, which merges the base in and resolves each conflict. If <code>/mc</code> lists the branch as needing a human, the run stops and leaves the PR open. That is the one failure <code>/god</code> cannot drive through.","nodes":["god","mergetree","mc"],"edges":["e_mt","e_mc"],"packets":[{"p":["-e_mt"],"c":"err"},{"p":["e_mc"],"c":"req"}],"ui":{"status":"STEP 4/8"},"code":{"f":"md","m":["- **Conflict** → run **`/mc -t <branch>`**"]},"claim":{"kind":"code","ref":"src/commands/god.md:111"}},
+  {"t":"CI is waited on in one call","b":"<code>gh pr checks --watch --fail-fast</code> is the whole wait: one blocking call, with no sleep and no polling loop. A PR with no required checks returns at once, and that counts as a pass.","nodes":["god","checks"],"edges":["e_checks"],"packets":[{"p":["e_checks"],"c":"req"}],"ui":{"status":"STEP 5/8"},"code":{"f":"md","m":["- **Otherwise** → `gh pr checks <number> --watch --fail-fast`"]},"claim":{"kind":"code","ref":"src/commands/god.md:117"}},
+  {"t":"Red CI costs one repair round","b":"A red check sends the failure to <code>/fb -t &lt;branch&gt;</code>: the failing check, the error, and what has to change. Then <code>/god</code> waits again. When the <code>--fix</code> rounds are spent and CI is still red, it stops and leaves the PR open. It never merges red CI and never uses <code>--admin</code>. The check name is an example.","nodes":["god","checks","fb"],"edges":["e_checks","e_fb"],"packets":[{"p":["-e_checks"],"c":"err"},{"p":["e_fb"],"c":"req"}],"ui":{"error":"CI red: test (ubuntu-latest) failed","status":"STEP 5/8"},"code":{"f":"md","m":["2. Spend a round: **`/fb -t <branch>"]},"claim":{"kind":"code","ref":"src/commands/god.md:124"}},
+  {"t":"GitHub merges the PR","b":"<code>gh pr merge --squash</code> merges through GitHub, so branch protection still applies. It runs once and never with <code>--delete-branch</code>. If required checks are still pending, the same call is sent again with <code>--auto</code> and the PR is reported as queued.","nodes":["god","merge"],"edges":["e_merge"],"packets":[{"p":["e_merge"],"c":"req"}],"ui":{"status":"STEP 6/8"},"code":{"f":"md","m":["- Otherwise → `gh pr merge <number> --<method>`; record as **merged**."]},"claim":{"kind":"code","ref":"src/commands/god.md:150"}},
+  {"t":"The merged branch is deleted from the PR’s evidence","b":"<code>my-command-tools cleanup --branch</code> deletes the local and the remote branch. It uses the merged PR as evidence, because after a squash merge git cannot see that the branch was merged. A remote branch GitHub already deleted is reported as <code>already-absent</code>, not as an error.","nodes":["god","cleanup"],"edges":["e_cleanup"],"packets":[{"p":["e_cleanup"],"c":"req"}],"ui":{"status":"STEP 6/8"},"code":{"f":"cleanup","m":["const pr = containedLocally(root, branch) ? null : mergedPr(root, branch);","remote: removeRemote(root, remote, branch, keepRemote),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/cleanup.mjs:169"}},
+  {"t":"The merge target is pulled","b":"In the main checkout, not a worktree, <code>/god</code> checks out the merge target and fast-forwards it. If the fast-forward fails, the local branch has diverged, and the run stops for a human.","nodes":["god","pull"],"edges":["e_pull"],"packets":[{"p":["e_pull"],"c":"req"}],"ui":{"status":"STEP 7/8"},"code":{"f":"md","m":["2. `git pull --ff-only origin <merge target>`"]},"claim":{"kind":"code","ref":"src/commands/god.md:162"}},
+  {"t":"One report closes the run","b":"The closing turn names the branch, the PR, the merge target, what <code>/review</code> found, whether <code>/mc</code> ran, the CI repair rounds, and <code>/task</code>’s verify verdict. A red verdict that merged is labelled “merged red”. The report text is an example.","nodes":["god"],"ui":{"status":"STEP 8/8","reply":"Merged PR #214 into main and pulled. Review applied 2 findings; CI green after 1 repair round; verify green. RETURN /god"},"code":{"f":"md","m":["One concise summary."]},"claim":{"kind":"code","ref":"src/commands/god.md:169"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>
