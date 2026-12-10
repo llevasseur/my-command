@@ -5,9 +5,10 @@ description: Turn a repository's gitignored scratch folder (such as ./tmp) into 
 
 # Bundle
 
-Turn a gitignored scratch folder into an Obsidian vault with an agent-facing CLI.
-Obsidian is the human UI and `my-command-tools bundle` is the agent API. Both
-read the same files, so the folder works with neither running.
+Turn a gitignored scratch folder into a vault with two human UIs and an
+agent-facing CLI. Obsidian, or the browser UI `my-command-tools bundle serve`
+runs, is for people; `my-command-tools bundle` is the agent API. All three read
+the same files, so the folder works with none of them running.
 
 The folder stays local scratch. It is not a source of truth unless a person
 cites a path in it. This workflow changes where agents write, never when they
@@ -32,8 +33,9 @@ Parse leading flags and the optional path out of the user's arguments.
   its own `layout.yaml` keeps it unless this flag is given.
 - `--no-git` — skip the nested git repository. Agent writes then have no history
   and no undo; say so in the report.
-- `--target obsidian` — the only target. `--target app` names a later phase and
-  the verb refuses it. Relay that message and stop.
+- `--target obsidian|app` — which UI the run hands over. Both write the same
+  files. `obsidian`, the default, ends with how to open the folder in Obsidian;
+  `app` ends by starting the browser UI.
 
 ## Plan, and check the folder is ignored
 
@@ -52,7 +54,7 @@ Read the JSON before anything else:
   `blocked: null`.
 - `parent.repo` is null: the folder is in no git repository, so there is nothing
   for it to leak into. Carry on and say so.
-- Exit code 2: a usage error, such as `--target app` or an unreadable layout.
+- Exit code 2: a usage error, such as an unknown `--target` or an unreadable layout.
   Relay its `error` and stop.
 
 ## Present the plan
@@ -110,9 +112,13 @@ and a null `commits.init`; run it only if something looks off.
 Report, in this order:
 
 1. The absolute vault path, and what was written or moved.
-2. How to open it: in Obsidian, "Open folder as vault" on that path. Bases and
-   Templates are switched on, `_index.base` lists entries by kind, and
-   `_templates/` holds one template per kind.
+2. How to open it. With `--target obsidian`: in Obsidian, "Open folder as
+   vault" on that path; Bases and Templates are switched on, `_index.base` lists
+   entries by kind, and `_templates/` holds one template per kind. With
+   `--target app`: start `my-command-tools bundle serve <path> --open` as a
+   long-running background shell command, read the URL from its first output
+   line (`http://127.0.0.1:4317` unless that port was taken), and give it. It
+   serves this vault and every registered one, read-only, until stopped.
 3. The agent contract line for the repository's agent instructions (`AGENTS.md`
    or its equivalent). Print it for the person to add, offer to add it, and edit
    that file only on a yes:

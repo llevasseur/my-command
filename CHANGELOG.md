@@ -11,6 +11,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 - **`/artifact` builds a step-by-step HTML explainer.** One self-contained file plays a flow through the panels the request asks for: dataflow, what the user sees, the code that runs, wire frames, measured evidence, before/after. Each step is tagged `code`, `measured` or `illustrative`, and a performance or blame claim must be sourced. See [artifact](docs/features/artifact.md).
 - **`/bundle` turns a gitignored scratch folder into an Obsidian vault.** `/bundle ./tmp` prints a plan and `--apply` writes it: one `.bundleignore` that hides secrets and dependency trees from Obsidian, the CLI and a nested git repo alike, plus templates and an index view. Agents then write with the new `my-command-tools bundle new`, list with `ls`, log friction with `gap`, and size up the noise with `gc`, which deletes nothing. See [bundle](docs/features/bundle.md).
+- **`bundle serve` is a browser UI for every vault.** `pnpm bundle:ui`, or `/bundle --target app`, opens a read-only page on `127.0.0.1` that lists entries by kind with filters, renders Markdown, HTML, CSV and JSON, searches full text, and shows the gap log, the cleanup report and each file's git history. A switcher covers every registered vault, and nothing `.bundleignore` excludes is ever served. See [bundle](docs/features/bundle.md#the-browser-ui).
 
 ## 2026-12-08
 

@@ -32,7 +32,8 @@
     "lint:commands": "node scripts/lint-commands.mjs",
     "check:toolkit": "tsc -p tsconfig.toolkit.json",
     "test": "node --test \"src/*.test.mjs\" \"src/toolkit/**/*.test.mjs\" \"src/hooks/**/*.test.mjs\" \"scripts/**/*.test.mjs\"",
-    "judge:eval": "node src/toolkit/eval/judge-eval.mjs"
+    "judge:eval": "node src/toolkit/eval/judge-eval.mjs",
+    "bundle:ui": "node src/toolkit/cli.mjs bundle serve --open"
   },
   "license": "MIT",
   "author": "Leevon Levasseur",

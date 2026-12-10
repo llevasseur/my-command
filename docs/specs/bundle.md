@@ -21,8 +21,8 @@ the same files, so the folder works with neither running. Friction that neither 
 logged as a **gap**. A custom TanStack Start UI and API (`--target app`) gets built later,
 and only for gaps that keep recurring.
 
-Phase 1 is built: the command, the verb and its tests. [bundle](../features/bundle.md) is the
-current contract. This file is the design record, and
+Phase 1 and the browser UI are both built. [bundle](../features/bundle.md) is the current
+contract. This file is the design record, and
 [Implementation notes](#implementation-notes) lists where the build differs from it.
 
 ## Evidence
@@ -188,7 +188,10 @@ Each one is a hypothesis to confirm through `_gaps.md`, not a phase-1 deliverabl
    nothing shows it.
 5. **Agent access with Obsidian closed.** The CLI covers this. Log a gap if it falls short.
 
-## Phase 2 (not this change): `--target app`
+## Phase 2: `--target app`
+
+Built in the same change as phase 1, without waiting on gap evidence; see
+[Implementation notes](#implementation-notes) for how it differs from this text.
 
 This phase is a single reusable viewer, not an app per folder. It is TanStack Start, and
 its server functions are the Node backend. It reads the registry, `.bundleignore`, frontmatter
@@ -256,6 +259,17 @@ Where the build differs from the text above:
   dotfiles and file types it does not open.
 - **Parent ignore.** `tmp/*` with a kept `tmp/.gitkeep` counts as ignoring the folder, since
   this repo itself is set up that way.
+
+- **Phase 2 is a zero-dependency server, not TanStack Start.** `bundle serve` is plain Node
+  `http` and one self-contained page, inside the toolkit. The toolkit ships as raw `.mjs` to
+  every install path with no build step, so a framework that needs a build and dependencies
+  would not exist in a plugin install. It covers what this section asked for: the registry,
+  `.bundleignore`, frontmatter, nested git history, a renderer per file type, and a vault
+  switcher. It is read-only.
+- **It was built without the two weeks of gap evidence.** The gaps it leaves are recorded in
+  the PR that built it, to be confirmed in `_gaps.md` as they recur.
+- **`--target app` scaffolds the same files as `obsidian`** and then starts the UI, so
+  criterion 9 is replaced: an unknown target is refused before any write.
 
 ## Open questions
 

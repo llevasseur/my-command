@@ -1,10 +1,10 @@
 ---
 description: Turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault that agents read and write through my-command-tools bundle — plan by default, write with --apply
-argument-hint: "[<path>] [--target obsidian] [--layout <preset|file>] [--no-git] [--apply]"
+argument-hint: "[<path>] [--target obsidian|app] [--layout <preset|file>] [--no-git] [--apply]"
 allowed-tools: Bash(my-command-tools:*), Read, Glob, Grep, TodoWrite, AskUserQuestion
 ---
 
-Turn a gitignored scratch folder into an **Obsidian vault with an agent-facing CLI**. Obsidian is the human UI. `my-command-tools bundle` is the agent API. Both read the same files, so the folder works with neither running.
+Turn a gitignored scratch folder into a **vault with two human UIs and an agent-facing CLI**. Obsidian, or the browser UI `my-command-tools bundle serve` runs, is for people. `my-command-tools bundle` is the agent API. All three read the same files, so the folder works with none of them running.
 
 The folder stays what it was: local scratch, not a source of truth unless a person cites a path in it. This command changes where agents **write**, never when they read.
 
@@ -31,7 +31,7 @@ Parse leading flags and the optional path out of the `<command-args>` block.
 - `--apply` — write the vault. Without it the run prints the plan and changes nothing.
 - `--layout <preset|file>` — the kinds this vault files entries under. `default` is the only preset: `research`, `plans`, `artifacts`, `demos`, `prompts`, `setup`, `archive`. A file is a YAML with one line, `kinds: [a, b, c]`. A vault that already has a `layout.yaml` keeps it unless this flag is given.
 - `--no-git` — skip the nested git repo. Agent writes then have no history and no undo, so say that in the report.
-- `--target obsidian` — the only target. `--target app` names a later phase, a custom viewer over the same vault, and the verb refuses it. Relay that message and stop.
+- `--target obsidian|app` — which UI the run hands over. Both write the same files, so a vault made for one opens in the other with nothing to migrate. `obsidian`, the default, ends by telling the person how to open the folder in Obsidian. `app` ends by starting the browser UI (Step 4).
 
 ## Step 1 — Plan, and check the folder is ignored
 
@@ -45,7 +45,7 @@ Read the result before anything else:
 
 - **`blocked` is not null** — the repo in `parent.repo` does not gitignore the folder. Stop here, before any write. Say which line would fix it (`<path>/` in that repo's `.gitignore`) and ask whether to add it. Do not edit the parent `.gitignore` without that answer, and do not continue until the plan comes back with `blocked: null`.
 - **`parent.repo` is null** — the folder is in no git repo, so there is nothing for it to leak into. Carry on and say so.
-- **The verb exits 2** — a usage error, such as `--target app` or a layout it cannot read. Relay its `error` and stop.
+- **The verb exits 2** — a usage error, such as an unknown `--target` or a layout it cannot read. Relay its `error` and stop.
 
 ## Step 2 — Present the plan
 
@@ -80,13 +80,15 @@ Runs only with `--apply`.
 Report, in this order:
 
 1. **The vault path**, absolute, and what was written or moved.
-2. **How to open it** — in Obsidian, "Open folder as vault" on that path. Bases and Templates are switched on, `_index.base` lists entries by kind, and `_templates/` holds one template per kind.
+2. **How to open it.**
+   - `--target obsidian`: in Obsidian, "Open folder as vault" on that path. Bases and Templates are switched on, `_index.base` lists entries by kind, and `_templates/` holds one template per kind.
+   - `--target app`: start the browser UI as a background Bash call that keeps running, `my-command-tools bundle serve <path> --open`, then read its first output line for the URL, which is `http://127.0.0.1:4317` unless that port was taken. Give that URL. It serves this vault and every other one the device registry records, read-only, and stops on Ctrl-C. Say how to start it again later: the same command, or `pnpm bundle:ui` inside the MyCommand repo.
 3. **The agent contract line**, for the repo's agent instructions (`AGENTS.md` or its equivalent). Print it for the person to add. Offer to add it, and edit that file only on a yes:
 
    > `<path>` is a local scratch vault, not a source of truth unless a person cites a path in it.
    > Write session artifacts with `my-command-tools bundle new <path> <kind> "<title>"`.
 
-4. **What the vault does not cover**, in one or two lines: Obsidian's excluded files hide a path from search, the graph and link suggestions rather than from every view, and edits made in Obsidian are not committed to the nested repo. Friction beyond that goes in the gap log.
+4. **What the vault does not cover**, in one or two lines: Obsidian's excluded files hide a path from search, the graph and link suggestions rather than from every view; the browser UI hides it everywhere but cannot edit; and edits made in Obsidian are not committed to the nested repo. Friction beyond that goes in the gap log.
 
 ## Notes
 
@@ -94,7 +96,7 @@ Report, in this order:
 - **`.bundleignore` is the one hard-exclude list.** The nested `.gitignore` and Obsidian's excluded files are generated from it. After editing it, run `my-command-tools bundle sync-ignore <path>`. Never hand-edit the two generated files.
 - **Never open, print or commit a `.env`**, a key file, or anything else `.bundleignore` matches, in the plan or anywhere else. Sizes and paths of ignored directories are fine. Contents are not.
 - **Working in a vault afterwards uses the same verb:** `my-command-tools bundle new <path> <kind> "<title>"` creates `<kind>/<slug>/index.md` from the kind's template and commits it; `bundle ls <path>` lists entries with their frontmatter, filtered by `--kind`, `--status`, `--tag` or `--stale <days>`; `bundle gap <path> "<text>"` appends a dated row to `_gaps.md`; `bundle gc <path>` reports the heaviest ignored paths and stale entries and deletes nothing.
-- **Log a gap when the vault falls short** — a file type that does not render, a search that needed two vaults, a question the git log could answer and nothing showed. A gap that keeps recurring is the evidence a custom viewer would be built on.
+- **Log a gap when the vault falls short** — a file type that does not render, an edit the browser UI cannot make, a question the git log could answer and nothing showed. A gap that keeps recurring is the evidence for the next change to the UI.
 - **The nested repo has no remote, and none is added here.** Do not push it, and do not register it as a submodule of the parent.
 
 ## Step 5 — Close the run in a text-only turn

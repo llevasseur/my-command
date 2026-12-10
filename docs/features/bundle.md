@@ -1,7 +1,7 @@
 ---
 type: feature
 title: bundle
-description: Turn a repo's gitignored scratch folder into an Obsidian vault that agents read and write through the `my-command-tools bundle` verb, with one ignore file for every reader.
+description: Turn a repo's gitignored scratch folder into a vault people browse in Obsidian or a built-in browser UI, and agents read and write through the `my-command-tools bundle` verb, with one ignore file for every reader.
 tags: [command, toolkit, obsidian, scratch]
 timestamp: 2026-12-10
 dirty: true
@@ -11,9 +11,10 @@ dirty: true
 
 ## Summary
 
-Turns a gitignored scratch folder, such as `./tmp`, into an Obsidian vault with an
-agent-facing CLI. Obsidian is the human UI. The `my-command-tools bundle` verb is the agent
-API. Both read the same files, so the folder works with neither running.
+Turns a gitignored scratch folder, such as `./tmp`, into a vault with two human UIs and an
+agent-facing CLI. People use Obsidian or the browser UI that `my-command-tools bundle serve`
+runs. Agents use the `my-command-tools bundle` verb. All three read the same files, so the
+folder works with none of them running.
 
 The folder stays local scratch: not a source of truth unless a person cites a path in it.
 The command changes where agents write, never when they read.
@@ -29,8 +30,9 @@ The command changes where agents write, never when they read.
   a YAML holding `kinds: [a, b, c]`. A vault with its own `layout.yaml` keeps it unless this
   flag is given.
 - `--no-git` — skip the nested git repo. Agent writes then have no history and no undo.
-- `--target obsidian` — the only target. `--target app` is refused with a message naming
-  phase 2.
+- `--target obsidian|app` — which UI the run hands over. Both write the same files.
+  `obsidian` (default) ends with how to open the folder in Obsidian; `app` starts the
+  browser UI and gives its URL.
 
 ## Behavior
 
@@ -58,6 +60,7 @@ The command changes where agents write, never when they read.
 | `ls <path> [--kind] [--status] [--tag] [--stale <days>]` | List entries as JSON, Markdown ones with their frontmatter. |
 | `gap <path> "<text>"` | Append a dated row to `_gaps.md` and commit it. |
 | `gc <path> [--top <n>] [--stale <days>]` | Report the heaviest ignored paths, files over the size ceiling, and stale entries. Deletes nothing. |
+| `serve [<path>] [--port <n>] [--open]` | Run the browser UI for `<path>` and every registered vault until stopped. See [The browser UI](#the-browser-ui). |
 
 Every subverb reads `.bundleignore` before it touches a file and prints JSON on stdout.
 `init` refuses to write when the folder sits in a git repo that does not ignore it. Both
@@ -162,18 +165,57 @@ One line for each repo's agent instructions:
 > `./tmp` is a local scratch vault, not a source of truth unless a person cites a path in it.
 > Write session artifacts with `my-command-tools bundle new ./tmp <kind> "<title>"`.
 
+### The browser UI
+
+`my-command-tools bundle serve [<path>]` starts a read-only web UI on `127.0.0.1`. Inside the
+MyCommand repo, `pnpm bundle:ui` runs it and opens the browser. It serves `<path>` and every
+vault in the device registry, so one server covers every repo that has a vault.
+
+| View | Shows |
+|---|---|
+| Entries | Every entry, grouped by kind, with its title, tags, status and age. The sidebar filters by kind, status, tag, age in days, and title or path. |
+| File | The entry rendered: Markdown (frontmatter stripped and shown as chips), HTML in a sandboxed frame, CSV as a table, JSON pretty-printed, images inline, other text as-is. Beside it, every nested-repo commit that touched the file. |
+| Search | Full-text search over the files the ignore rules let through, with the matching line. |
+| Gaps | The rows of `_gaps.md`, newest first. |
+| Cleanup | The `gc` report: ignored paths by size, files over 50 MB, stale entries. Nothing is deleted. |
+| History | The nested repo's commits. |
+
+A vault switcher in the header lists every registered vault; one with no `.bundleignore` is
+listed and marked as not a bundle yet.
+
+The server is zero-dependency Node, like the rest of the toolkit, so it runs from every
+install path with nothing built. It reads through the verb's own functions, so it applies
+`.bundleignore` exactly as `ls` does:
+
+- **Only files the ignore rules let through are served.** A path is looked up in the filtered
+  walk by exact match, so `..`, an absolute path, an ignored file and a missing one all get
+  the same 404.
+- **It binds `127.0.0.1` and answers only a `Host` of `127.0.0.1` or `localhost`**, which
+  shuts out DNS rebinding from another page.
+- **It has no write route.** Writing stays with the CLI, which commits what it writes.
+- **An HTML artifact runs in a `sandbox allow-scripts` frame**, so its scripts cannot read the
+  server's responses or the page around it.
+
+The port is `--port`, then `$PORT`, then 4317, then any free port when that one is taken.
+The first output line gives the URL. The server stops on Ctrl-C or SIGTERM.
+
+The repo's run contract boots this server, so `/verify` and `/task` exercise it when a change
+touches `src/toolkit/verbs/bundle.mjs` or `src/toolkit/lib/bundle-*.mjs`.
+
 ### Gaps
 
 `_gaps.md` records friction Obsidian and the CLI did not cover: no view across vaults, file
-types that do not render, cleanup with no UI, provenance nothing displays. A custom viewer
-(`--target app`) is a later phase, built only for gaps that keep recurring.
+types that do not render, an edit the browser UI cannot make. The browser UI covers the
+first gaps the spec predicted: a view across vaults, rendering, cleanup and provenance.
 
 ## Related
 
 - Command source: `src/commands/bundle.md`
 - Codex skill: `skills/bundle/SKILL.md`
 - Verb: `src/toolkit/verbs/bundle.mjs`, tests in `src/toolkit/verbs/bundle.test.mjs`
+- Browser UI: `src/toolkit/lib/bundle-server.mjs` and `src/toolkit/lib/bundle-page.mjs`,
+  tests in `src/toolkit/lib/bundle-server.test.mjs`
 - Spec: [Bundle a gitignored scratch folder as an Obsidian vault](../specs/bundle.md) — the
-  design record, including phase 2
+  design record
 - Spec: [Command toolkit](../specs/command-toolkit.md)
 - Spec: [Adding a command](../specs/adding-a-command.md)

@@ -3,9 +3,28 @@
 # node_modules/ and dist/ are gitignored; dist/ is what the `my-command` bin points at.
 #
 #   bootstrap-worktree.sh [all|deps|build]
+#   bootstrap-worktree.sh --print-verify-contract
 set -euo pipefail
 
 TARGET="${1:-all}"
+
+# The run contract /verify and /task Step 2.6 read. Answered before the main-checkout guard,
+# because a caller asking what the contract is may not be in a worktree yet. The one app this
+# repo serves is the bundle vault UI; it reads every vault in the device registry, so it needs
+# no path and no state from this checkout.
+if [ "$TARGET" = "--print-verify-contract" ]; then
+  cat <<'JSON'
+{
+  "boot": "node src/toolkit/cli.mjs bundle serve",
+  "health": "http://127.0.0.1:4317/api/health",
+  "routes": {
+    "src/toolkit/verbs/bundle.mjs": "/",
+    "src/toolkit/lib/bundle-*.mjs": "/"
+  }
+}
+JSON
+  exit 0
+fi
 
 WORKTREE_ROOT="$(git rev-parse --show-toplevel)"
 # --git-common-dir resolves to the MAIN checkout's .git even from a linked worktree.
