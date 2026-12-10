@@ -872,9 +872,8 @@ if ! grep -Fq "installToolkit(deviceRoot('copilot'))" src/my-command.ts; then
   fail=1
 fi
 
-# 29. The guide is generated from the command sources, so a new command, a renamed one, or a
-# changed description or step heading leaves it stale until build-guide.mjs runs again. The
-# script names the missing command or the stale file itself.
+# 29. The guide lists every command and its generated data matches the sources; the script
+# names the missing command or stale file itself.
 if ! node scripts/build-guide.mjs --check; then
   echo "::error::the command guide is out of date. Add any new command to NAV in docs/guide/curated.js, run 'node scripts/build-guide.mjs', and commit the result."
   fail=1
