@@ -83,7 +83,17 @@ export const SIZE_CEILING = 50 * 1024 * 1024;
 /** Root-level files the vault itself is made of; `ls` lists entries, not these. */
 const CONTROL = new Set(['.bundleignore', '.gitignore', 'layout.yaml', '_index.base', '_gaps.md', 'README.md']);
 
-/** What Obsidian ships switched on, plus the two this vault needs. */
+/**
+ * JSON the way Obsidian writes its own config: two-space indent, no trailing newline. Matching
+ * it byte for byte is what keeps the nested repo clean after the app saves a file unchanged.
+ * @param {unknown} value
+ */
+const obsidianJson = (value) => JSON.stringify(value, null, 2);
+
+/**
+ * Every core plugin switch as Obsidian 1.15 writes it on first launch, with Bases and Templates
+ * on. Seeding the whole set, in its order, is what keeps a first launch from rewriting the file.
+ */
 const CORE_PLUGINS = {
   'file-explorer': true,
   'global-search': true,
@@ -105,6 +115,16 @@ const CORE_PLUGINS = {
   'word-count': true,
   'file-recovery': true,
   bases: true,
+  footnotes: false,
+  'slash-command': false,
+  'zk-prefixer': false,
+  'random-note': false,
+  slides: false,
+  'audio-recorder': false,
+  workspaces: false,
+  publish: false,
+  sync: true,
+  webviewer: false,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -612,8 +632,7 @@ description: Friction this vault's tooling did not cover, one row per occurrence
 
 # Gaps
 
-Append with \`my-command-tools bundle gap <path> "<text>"\`. A gap that keeps recurring is the
-evidence for building something beyond Obsidian and the CLI.
+Append with \`my-command-tools bundle gap <path> "<text>"\`. A gap that keeps recurring is the evidence for building something beyond Obsidian and the CLI.
 
 | Date | Gap |
 |---|---|
@@ -629,23 +648,18 @@ Open this folder in Obsidian as a vault. \`_index.base\` lists every entry by ki
 ## Agent contract
 
 - Read from here only when a person cites a path.
-- Write session artifacts with \`my-command-tools bundle new <this folder> <kind> "<title>"\`.
-  It creates \`<kind>/<slug>/index.md\` from \`_templates/<kind>.md\` and commits it.
+- Write session artifacts with \`my-command-tools bundle new <this folder> <kind> "<title>"\`. It creates \`<kind>/<slug>/index.md\` from \`_templates/<kind>.md\` and commits it.
 - Kinds: ${kinds.map((kind) => `\`${kind}\``).join(', ')}.
 - List entries with \`my-command-tools bundle ls <this folder>\`.
 - Log friction with \`my-command-tools bundle gap <this folder> "<what was missing>"\`.
 
 ## What is excluded
 
-\`.bundleignore\` is the one hard-exclude list. After editing it, run
-\`my-command-tools bundle sync-ignore <this folder>\` to regenerate \`.gitignore\` and
-Obsidian's excluded files. Files over 50 MB are excluded unless a \`!\` rule names them.
+\`.bundleignore\` is the one hard-exclude list. After editing it, run \`my-command-tools bundle sync-ignore <this folder>\` to regenerate \`.gitignore\` and Obsidian's excluded files. Files over 50 MB are excluded unless a \`!\` rule names them.
 
 ## History
 
-This folder is its own git repository with no remote. The toolkit commits what it writes, so
-\`git log\` here shows agent writes and \`git revert\` undoes one. Edits made in Obsidian are
-not committed automatically.
+This folder is its own git repository with no remote. The toolkit commits what it writes, so \`git log\` here shows agent writes and \`git revert\` undoes one. Edits made in Obsidian are not committed automatically.
 `;
 
 /**
@@ -664,7 +678,7 @@ function mergedAppJson(file, filters) {
   const existing = readJsonObject(file);
   const merged = { ...existing, userIgnoreFilters: filters };
   return {
-    content: `${JSON.stringify(merged, null, 2)}\n`,
+    content: obsidianJson(merged),
     same: existing !== null && JSON.stringify(existing) === JSON.stringify(merged),
   };
 }
@@ -683,7 +697,7 @@ function mergedCorePlugins(file) {
   if (Array.isArray(existing)) merged = [...new Set([...existing, 'templates', 'bases'])];
   else if (record) merged = { ...record, templates: true, bases: true };
   return {
-    content: `${JSON.stringify(merged, null, 2)}\n`,
+    content: obsidianJson(merged),
     same: existing !== undefined && JSON.stringify(existing) === JSON.stringify(merged),
   };
 }
@@ -774,7 +788,7 @@ function scaffold(vault, layout, ignoreText, scanned) {
           ? 'unchanged'
           : 'update',
     },
-    seed('.obsidian/templates.json', `${JSON.stringify({ folder: '_templates' }, null, 2)}\n`),
+    seed('.obsidian/templates.json', obsidianJson({ folder: '_templates' })),
     { path: 'layout.yaml', content: layoutText, action: layoutAction },
     ...layout.kinds.map((kind) => seed(`_templates/${kind}.md`, templateFor(kind))),
     seed('_index.base', INDEX_BASE),

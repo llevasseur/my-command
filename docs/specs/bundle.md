@@ -244,12 +244,18 @@ Where the build differs from the text above:
 - **Nested repo commits** are made with signing off and hooks skipped.
 - **Parent check.** The verb refuses the write itself, and `init --target app` is refused in
   the verb too, so criteria 8 and 9 hold for a direct CLI call.
-- **Not checked against an installed Obsidian.** The build device had none. The
-  `core-plugins.json`, `userIgnoreFilters` and `_index.base` formats are written from the
-  documented shapes, and criterion 3 has not been confirmed in the app.
-- **Obsidian's excluded files do not hide a path from the file tree.** They cover search, the
-  graph and link suggestions. Criterion 3's file-tree half holds only for what Obsidian
-  already hides, such as dotfiles.
+- **Checked against Obsidian 1.15.1.** Run on this repo's own `./tmp`: Bases and Templates
+  load enabled, the seven templates list, `_index.base` returns the entries grouped by kind,
+  and a search for a marker word present in an entry, an ignored `node_modules` readme and
+  an ignored `.pem` returns only the entry. `init` seeds `core-plugins.json` and
+  `app.json` byte for byte as Obsidian writes them, so a first launch leaves the nested repo
+  clean.
+- **Obsidian's excluded files do not hide a path from the file list.** They cover search, the
+  graph and link suggestions; the excluded `node_modules` readme still appears in the vault's
+  files. Criterion 3's file-tree half holds only for what Obsidian already hides, such as
+  dotfiles and file types it does not open.
+- **Parent ignore.** `tmp/*` with a kept `tmp/.gitkeep` counts as ignoring the folder, since
+  this repo itself is set up that way.
 
 ## Open questions
 

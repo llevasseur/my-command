@@ -270,6 +270,10 @@ test('init writes every path of the contract, and a second run changes nothing',
 
   const plugins = JSON.parse(readFileSync(join(vault, '.obsidian', 'core-plugins.json'), 'utf8'));
   assert.equal(plugins.bases, true);
+  // Obsidian rewrites a config file that differs from its own writer's output, which would
+  // dirty the nested repo on first launch: the whole switch set, and no trailing newline.
+  assert.equal('webviewer' in plugins, true);
+  assert.equal(readFileSync(join(vault, '.obsidian', 'core-plugins.json'), 'utf8').endsWith('}'), true);
   assert.equal(plugins.templates, true);
   assert.deepEqual(JSON.parse(readFileSync(join(vault, '.obsidian', 'templates.json'), 'utf8')), {
     folder: '_templates',
