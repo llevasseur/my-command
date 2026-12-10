@@ -61,7 +61,7 @@ window.MC_GUIDE_COMMANDS = {
   },
   "artifact": {
     "description": "Build one self-contained HTML explainer that plays a flow step by step through dataflow, UI, code, wire, evidence and before/after panels",
-    "argumentHint": "[--from <path|url|PR|branch|trace>]... [--panels <a,b>] [--add <panel>] [--drop <panel>] [--throwaway[=<dur>] | --out <path>] <what to explain> | --keep <slug|words> [--out <path>] | --extend <slug|words> [--by <dur>] | --list",
+    "argumentHint": "[--from <path|url|PR|branch|trace>]... [--template command-run | --panels <a,b>] [--add <panel>] [--drop <panel>] [--throwaway[=<dur>] | --out <path>] <what to explain> | --keep <slug|words> [--out <path>] | --extend <slug|words> [--by <dur>] | --list",
     "summary": "Builds one HTML file that walks a reader through how something works, one step at a time. A step player (scrubber, play/pause, prev/next, arrow keys) drives every panel together, so the same moment shows as a dataflow, as what the end user sees, as the code that runs, and as what crosses the wire. It writes one file and commits nothing.",
     "steps": [
       {
@@ -101,6 +101,10 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--add <panel>` / `--drop <panel>`",
         "adjust the inferred set; repeat either."
+      ],
+      [
+        "`--template command-run`",
+        "walk one run of a MyCommand command."
       ],
       [
         "`--throwaway[=<dur>]`",

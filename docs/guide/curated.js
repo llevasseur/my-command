@@ -106,6 +106,13 @@ window.MC_GUIDE_CURATED = {
       ends: ['open', 'an open PR'],
       runs: ['verify', 'clean', 'pr'],
       runBy: ['fb', 'god', 'manage'],
+      links: [
+        {
+          href: 'walkthroughs/task.html',
+          label: 'Walkthrough: one /task run, step by step',
+          text: 'flow, code and what you see, built with `/artifact --template command-run`',
+        },
+      ],
     },
     fb: {
       example: '/fb -t feat/dark-mode the toggle should keep its state after a reload',
@@ -148,6 +155,13 @@ window.MC_GUIDE_CURATED = {
       ends: ['merged', 'the PR merged and the target branch pulled locally'],
       runs: ['task', 'review', 'mc', 'fb'],
       runBy: ['manage', 'work'],
+      links: [
+        {
+          href: 'walkthroughs/god.html',
+          label: 'Walkthrough: one /god run, step by step',
+          text: 'flow, code and what you see, built with `/artifact --template command-run`',
+        },
+      ],
       note: [
         'Merged red',
         'A red verdict from [[verify]] does not block the merge; green CI is enough. The closing report labels such a PR “merged red” so a person knows to look at it first. Nothing is merged with `--admin`, pushed straight to the target, or force-pushed.',
@@ -158,6 +172,13 @@ window.MC_GUIDE_CURATED = {
       ends: ['open', 'one PR per piece and a single combined report'],
       runs: ['task', 'god', 'fb', 'work'],
       runBy: ['dev'],
+      links: [
+        {
+          href: 'walkthroughs/manage.html',
+          label: 'Walkthrough: one /manage run, step by step',
+          text: 'flow, code and what you see, built with `/artifact --template command-run`',
+        },
+      ],
       note: [
         'Why /task is the default',
         'This command multiplies whatever it hands work to. Eight unattended merges from one line is a different risk from one, so `--delegate god` has to be typed.',
@@ -171,9 +192,38 @@ window.MC_GUIDE_CURATED = {
         'The default changes: it starts a new thread with the composed line and replies with a link to it.',
       ],
     },
+    dev: {
+      example: '/dev add per-repo rate limits to the proxy',
+      ends: ['merged', 'one campaign PR merged, with each decision recorded as an ADR'],
+      runs: ['wayfinder', 'manage', 'god'],
+      links: [
+        {
+          href: 'walkthroughs/dev.html',
+          label: 'Walkthrough: one /dev run, step by step',
+          text: 'flow, code and what you see, built with `/artifact --template command-run`',
+        },
+      ],
+    },
+    work: {
+      example: '/work --area export',
+      ends: ['open', 'one PR per accepted idea, each marked shipped in the ledger'],
+      runs: ['task', 'god'],
+      runBy: ['manage'],
+      links: [
+        {
+          href: 'walkthroughs/work.html',
+          label: 'Walkthrough: one /work run, step by step',
+          text: 'flow, code and what you see, built with `/artifact --template command-run`',
+        },
+      ],
+    },
     artifact: {
       example: '/artifact --from src/server/stream.ts how a chat reply streams to the browser',
       ends: ['idle', 'one self-contained HTML file, nothing committed'],
+      note: [
+        'Walking a command run',
+        '`--template command-run` fixes the panels to flow, code and what you see, and draws only the command, its `my-command-tools` verbs, `git`/`gh` calls and subagents. The walkthroughs linked from [[task]], [[god]], [[manage]], [[dev]] and [[work]] were built with it.',
+      ],
     },
   },
 };

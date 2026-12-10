@@ -19,6 +19,10 @@ the panels the reader wants.
   an ADR, a pull request, a branch, a trace or eval URL, a log, or an earlier artifact.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set; repeat either.
+- `--template command-run` — walk one run of a MyCommand command. It fixes the panels to
+  `flow`, `code` and `ui` (plus `narration`), and limits the flow's nodes to the command, its
+  toolkit verbs, `git`/`gh` calls and subagents. It is exclusive with `--panels`, `--add` and
+  `--drop`. `references/player.md` holds its rules.
 - `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
   `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
   `7d`, `2w`; default `7d`). **The default when neither `--throwaway` nor `--out` is given.** The
@@ -62,6 +66,7 @@ refs add `compare`.
 ## Steps
 
 1. **Resolve.** Parse the flags and infer the panel set; with no subject, ask what to explain.
+   Under `--template command-run` the panel set is fixed and the subject is the command to walk.
    Run `my-command-tools artifact gc` to expire old pages (report a failure and carry on), then
    `my-command-tools artifact new --json --subject "<one-line subject>"` with one
    `--from <source>` per source, plus `--ttl <dur>` for `--throwaway=<dur>` or `--out <path>`.
@@ -74,7 +79,8 @@ refs add `compare`.
    capability docs, ADRs. For measured data, use the repository's own route to it: an admin API,
    a forensics or trace skill, test output. An earlier artifact in `--from` is a style source:
    reuse its node names, labels and colours. **Read `references/player.md` in this skill's
-   directory before step 4**; it holds the player skeleton and the shape of each step field.
+   directory before step 4**; it holds the player skeleton, the shape of each step field, and the rules
+   of the `command-run` template.
 3. **Script and tag.** Write 8 to 15 steps, one moment each, in the order the system runs them.
    When the subject has a notable failure or edge — a timeout, a 403, a 429, a retry — add one
    step for it and show it in every chosen panel. Every step's body carries a claim: `code` (the
@@ -85,12 +91,14 @@ refs add `compare`.
 4. **Render.** Start from the skeleton. Replace everything under its `Data` marker and the
    `src-*` source blocks; keep the `Player` code. Set `EXPIRES` and `KEEP` from step 1's
    `expires` and `keep`; a durable page sets `EXPIRES = null`. Drop the cards for panels not
-   chosen. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
+   chosen. Under `--template command-run`, give every node its `kind` and follow the template's
+   rules for steps, code tabs and `ui` strings. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
    server — and escape source text for HTML. Write it with the file-writing tool, never through
    a shell heredoc.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
-   and edge id a step names exists. When `playwright-cli` is on PATH, serve the directory on an
+   and edge id a step names exists; under `--template command-run`, also that every node has one
+   of the four kinds. When `playwright-cli` is on PATH, serve the directory on an
    ephemeral local port, open the page, step from first to last, read the console, then close
    the session and stop the server; any console error but a missing favicon, or a
    `marker not found:` warning, fails. Without the tool, say the page was checked rather than
