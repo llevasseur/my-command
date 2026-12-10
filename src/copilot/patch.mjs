@@ -13,6 +13,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** The workflows that run on Copilot CLI: none needs the proxy, a hosted store, or a Claude transcript. */
 export const COPILOT_SKILLS = [
+  'artifact',
   'changelog',
   'clean',
   'cp',
