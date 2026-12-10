@@ -99,8 +99,7 @@ window.MC_GUIDE_CURATED = {
   //   ends     [state, text] for the "Ends with" line; state is open, merged, failed, unsure or idle
   //   runs     commands this one runs;  runBy  commands that run this one
   //   note     [title, body] for a callout under the steps
-  //   links    [{ href, label, text? }] extra links on the page, such as a walkthrough artifact.
-  //            A relative href resolves against this folder, so "walkthroughs/task.html" works.
+  //   links    [{ href, label, text? }] extra links on the page; a relative href resolves against this folder.
   PAGES: {
     task: {
       example: '/task add a dark-mode toggle to the settings page',

@@ -92,7 +92,7 @@ const firstSentence = (text) => {
  * The flag bullets of a `## Flags` section as `[term, description]` pairs: top-level bullets
  * before the first `### ` subsection that open with a `code` span or "Free text". The term is the
  * text before the first ` — `; the description is the first sentence after it. Prose bullets
- * such as "Anything not a recognized flag is task criteria." are left out.
+ * are left out.
  */
 export const parseFlags = (body) => {
   const bullets = [];
