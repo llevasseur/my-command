@@ -46,7 +46,7 @@ export const section = (source, title) => {
   const lines = source.split('\n');
   const start = lines.findIndex((line) => line.trim() === `## ${title}`);
   if (start === -1) return '';
-  const end = lines.findIndex((line, i) => i > start && /^## /.test(line));
+  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   return stripComments(lines.slice(start + 1, end === -1 ? undefined : end).join('\n')).trim();
 };
 
@@ -97,7 +97,7 @@ const firstSentence = (text) => {
 export const parseFlags = (body) => {
   const bullets = [];
   for (const line of body.split('\n')) {
-    if (/^###/.test(line)) break;
+    if (line.startsWith('###')) break;
     if (/^[-*] /.test(line)) bullets.push(line.slice(2));
     else if (/^\s+\S/.test(line) && bullets.length && !/^\s+[-*] /.test(line)) {
       bullets[bullets.length - 1] += ` ${line.trim()}`;
