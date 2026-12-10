@@ -813,10 +813,15 @@ function parentOf(vault) {
   }
   const top = exec('git', ['rev-parse', '--show-toplevel'], { cwd: real });
   if (!top.ok) return { repo: null, ignored: null };
-  // The trailing slash is what lets git match a `tmp/` rule against a folder not created yet.
-  const target = `${relative(dir, vault) || '.'}/`;
-  const check = exec('git', ['check-ignore', '-q', '--', target], { cwd: real });
-  return { repo: top.stdout, ignored: check.code === 0 };
+  const target = relative(dir, vault) || '.';
+  // Two spellings of "ignored" are in common use. `tmp/` ignores the folder, and the trailing
+  // slash is what lets git match it before the folder exists. `tmp/*` with `!tmp/.gitkeep`
+  // ignores the contents and keeps the folder, so the folder itself reads as not ignored and
+  // a file inside it is what has to be asked about.
+  const ignored = [`${target}/`, `${target}/.bundleignore`].some(
+    (path) => exec('git', ['check-ignore', '-q', '--', path], { cwd: real }).code === 0,
+  );
+  return { repo: top.stdout, ignored };
 }
 
 /**

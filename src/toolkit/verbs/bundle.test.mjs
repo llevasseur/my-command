@@ -395,6 +395,31 @@ test('init stops before it writes when the parent repo does not ignore the folde
   assert.equal(call(['init', vault], { 'dry-run': true }).parent.repo, repo);
 });
 
+test('a parent that ignores what is in the folder and keeps the folder counts as ignoring it', () => {
+  const repo = sandbox();
+  git(repo, ['init', '-q']);
+  put(join(repo, '.gitignore'), 'tmp/*\n!tmp/.gitkeep\n');
+  put(join(repo, 'tmp', '.gitkeep'), '');
+  git(repo, ['add', '.gitignore', 'tmp/.gitkeep']);
+  git(repo, [
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'init',
+  ]);
+  const vault = join(repo, 'tmp');
+
+  const result = call(['init', vault]);
+  assert.equal(result.parent.ignored, true);
+  // Nothing the vault holds, its nested repo included, is visible to the repo around it.
+  assert.equal(git(repo, ['status', '--porcelain', '--untracked-files=all', '--', 'tmp']), '');
+});
+
 test('--target app is refused with a message that names phase 2', () => {
   const vault = join(sandbox(), 'tmp');
   assert.throws(
