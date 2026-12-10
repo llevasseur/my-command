@@ -58,6 +58,7 @@
         "--list",
         "--out",
         "--panels",
+        "--template",
         "--throwaway"
       ],
       "verbs": ["artifact"],
