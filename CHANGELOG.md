@@ -24,6 +24,12 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **`/mc -t` fast-forwards the branch before merging its base.** A local branch behind `origin/<branch>` no longer gets the base merged onto a stale tip; a diverged branch stops the run. See [mc](docs/features/mc.md).
 - **`/mc` falls back to the repo's own gates when verify finds none.** "No recognized verification gate" is no longer read as a pass, because a clean textual merge can still fail the repo's tests.
 
+## 2026-12-04
+
+### Changed
+
+- **`worktree begin` runs the repo's bootstrap by default.** A worktree made without `--bootstrap`, as the Copilot `/manage` and `/fb` skills did, no longer comes up with no env files linked. Pass `--no-bootstrap` to skip it; `--bootstrap` still works as a no-op. See [task-bootstrap](docs/features/task-bootstrap.md).
+
 ## 2026-10-31
 
 ### Added

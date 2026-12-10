@@ -30,7 +30,7 @@ import {
 } from '../lib/shots.mjs';
 import { runContract } from './app.mjs';
 
-export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--bootstrap] [--host <host>]
+export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--no-bootstrap] [--host <host>]
 worktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]
 worktree reap [--branch <name> | --path <dir>]
 worktree list
@@ -45,7 +45,8 @@ worktree list
                          wherever it lives (a T3 Code thread's, for one), instead
                          of creating one. Creates nothing; reports \`adopted\`.
                          Mutually exclusive with --base.
-          --bootstrap    Run the repo's scripts/bootstrap-worktree.sh if it has one.
+          --no-bootstrap Skip the repo's scripts/bootstrap-worktree.sh, which runs by
+                         default when the repo has one. --bootstrap is accepted as a no-op.
           Reports \`shotsDir\` — ~/.my-command/shots/<repo>/<branch>/run-N/, this run's
           own directory in the device-wide keep, created either way, for whatever
           captures the running app. Outside the checkout, so the images survive any
@@ -348,7 +349,9 @@ function report(ctx, made) {
   // over there.
   const bootstrap = join(path, BOOTSTRAP);
   let bootstrapped = null;
-  if (bool(ctx.flags.bootstrap) && existsSync(bootstrap)) {
+  // On by default: a caller that forgets the flag gets a worktree with no env files linked,
+  // which fails later and far from the cause.
+  if (!bool(ctx.flags['no-bootstrap']) && existsSync(bootstrap)) {
     const r = exec('bash', [BOOTSTRAP], { cwd: path });
     bootstrapped = { ok: r.ok, code: r.code, output: r.ok ? undefined : [r.stdout, r.stderr].join('\n').slice(-4000) };
   }

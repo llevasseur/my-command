@@ -32,9 +32,9 @@ files, generators and the package directories they run in, shell conventions),
 interviews only for what it can't infer, then writes a repo-specific
 `scripts/bootstrap-worktree.sh` and/or a "Worktree Setup" section in
 `AGENTS.md`/`CLAUDE.md`. [task](task.md) Step 1.5 reads `bootstrapScript` and
-`bootstrapped.ok` off `worktree begin --bootstrap`'s JSON, falls back to the doc
+`bootstrapped.ok` off `worktree begin`'s JSON, falls back to the doc
 section, and only then to its generic fallback — the script is the
-same one the toolkit's `worktree begin --bootstrap` runs.
+same one the toolkit's `worktree begin` runs by default, unless given `--no-bootstrap`.
 
 The generated bootstrap MUST auto-detect the main checkout via `git rev-parse
 --git-common-dir` rather than a hardcoded path or an assumed branch, symlink
@@ -118,8 +118,8 @@ one case that is never re-asked.
 
 Step 7 adds a changelog entry, commits only the files this command authored, runs
 `/clean` and commits whatever that leaves, then `/pr`. Its own workspace comes
-from `worktree begin` *without* `--bootstrap`, since the script it is about to write
-doesn't exist yet. It removes that workspace itself after `/clean` and `/pr` —
+from `worktree begin --no-bootstrap`, since the script it is about to write
+may not exist yet. It removes that workspace itself after `/clean` and `/pr` —
 [pr](pr.md) only tears down worktrees its own session created — by stepping out with
 `ExitWorktree` (`action: "keep"`) and running `worktree end --branch
 chore/worktree-bootstrap`.
