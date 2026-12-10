@@ -1,0 +1,239 @@
+---
+type: spec
+title: Bundle a gitignored scratch folder as an Obsidian vault
+description: Proposed /bundle command and `my-command-tools bundle` verb that turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault agents can read and write, and that log the gaps a later custom UI and API would fill.
+tags: [proposal, command, toolkit, obsidian, scratch]
+timestamp: 2026-12-10
+---
+
+# Bundle a gitignored scratch folder as an Obsidian vault
+
+## Summary
+
+Many repos keep a gitignored `./tmp` for research, plans, demos and agent output. It grows
+until nobody can find anything in it. Agents only read it when a person cites a path, and
+that should stay true: the folder is not a source of truth unless someone says so.
+
+`/bundle <path>` turns such a folder into an **Obsidian vault with an agent-facing CLI**.
+Obsidian is the human UI. The `my-command-tools bundle` verb is the agent API. Both read
+the same files, so the folder works with neither running. Friction that neither covers is
+logged as a **gap**. A custom TanStack Start UI and API (`--target app`) gets built later,
+and only for gaps that keep recurring.
+
+This is a proposal. Nothing here is implemented yet. Build it with `/task --here` on this
+branch.
+
+## Evidence
+
+One real `tmp/` (in `enterprise-dsf-va-akka-orchestrator`) at the time of writing:
+
+- 30 top-level entries, about 23,500 files, 1.4 GB.
+- `remotion/node_modules` is 1.1 GB of that. The useful content is a few hundred files.
+- Folder names are ad hoc: `research`, `plans`, `artifacts`, `demos`, `prompts`, `setup`,
+  `testing`, `workflow` and others.
+- It contains a `.env`. The tooling must never index, render or commit it.
+
+The problem is missing metadata and noise, not missing navigation.
+
+## Goals
+
+1. One command makes any gitignored folder navigable by a person (in Obsidian) and an
+   agent (through the CLI), across many repos.
+2. Hard excludes (secrets, dependency trees, build output) apply to every reader from one
+   file.
+3. Agent writes are recorded and can be undone.
+4. The on-disk shape is the contract, so a later `--target app` reads the same vault
+   without a migration.
+5. Gaps get recorded as they happen, so the decision to build a custom UI rests on evidence.
+
+## Non-goals (phase 1)
+
+- The TanStack Start UI and API (`--target app`). Specified only as a later phase.
+- Obsidian community plugins, including Local REST API. Core plugins only.
+- An MCP server. Agents call the CLI from the shell.
+- Moving or deleting existing files without an explicit, reviewed mapping.
+- Pushing the vault anywhere. The nested repo has no remote.
+
+## Shape
+
+The repo splits commands this way ([command toolkit](command-toolkit.md)): the command makes
+the judgment calls, and the toolkit verb does deterministic file and git work and returns
+JSON.
+
+### `/bundle` command (judgment)
+
+```
+/bundle [<path>] [--target obsidian] [--layout <preset|file>] [--no-git] [--apply]
+```
+
+- `<path>` defaults to `./tmp`. It must be gitignored by the parent repo. If it is not,
+  stop and say so. Never edit the parent `.gitignore` without asking.
+- With no `--apply`, it runs `my-command-tools bundle init --dry-run` and presents the plan:
+  files to create, existing folders that fit no layout kind, frontmatter to backfill, and
+  heavy ignored paths. Nothing changes.
+- With `--apply`, it runs the plan. For unmapped folders it **proposes** a folder → kind
+  mapping and asks before it moves anything.
+- It closes with the vault path, how to open it in Obsidian, and the agent contract line
+  to add to the repo's agent instructions (see [Agent contract](#agent-contract)).
+
+`--target` accepts only `obsidian` in phase 1. Reserve `app` for phase 2 and reject it with
+a clear message.
+
+### `my-command-tools bundle` verb (deterministic)
+
+| Subverb | Does |
+|---|---|
+| `init <path> [--layout] [--no-git] [--dry-run]` | Scaffold the vault (below). Idempotent: re-running changes nothing that already matches. |
+| `sync-ignore <path>` | Regenerate the Obsidian excluded-files list and the nested `.gitignore` from `.bundleignore`. |
+| `new <path> <kind> <title> [--tag] [--source]` | Create `<kind>/<slug>/index.md` from the kind's template. Commit it in the nested repo. Print the path. |
+| `ls <path> [--kind] [--status] [--tag] [--stale <days>]` | List entries with frontmatter as JSON. Honors `.bundleignore`. |
+| `gap <path> "<text>"` | Append a dated row to `_gaps.md`. |
+| `gc <path>` | **Report only**: the biggest ignored paths and stale entries. Never deletes. |
+
+Every subverb honors `.bundleignore` before it touches a file. It returns JSON on stdout,
+like every other verb.
+
+## What `init` writes
+
+| Path (relative to the vault) | Purpose |
+|---|---|
+| `.bundleignore` | gitignore-syntax hard excludes. The single source for every reader. |
+| `.gitignore` | Generated from `.bundleignore`, so the nested repo never commits a secret. |
+| `.obsidian/app.json` | `userIgnoreFilters` generated from `.bundleignore`. |
+| `.obsidian/core-plugins.json` | Enables Bases and Templates. Check the format against the installed Obsidian version. |
+| `.obsidian/templates.json` | Points the Templates plugin at `_templates`. |
+| `layout.yaml` | The kinds this vault uses, copied from the preset. |
+| `<kind>/` | One folder per kind. |
+| `_templates/<kind>.md` | Frontmatter skeleton per kind. |
+| `_index.base` | Bases view: entries grouped by `kind`, filtered by `status`, sorted by `updated`. |
+| `_gaps.md` | Gap log, with frontmatter and an empty table. |
+| `README.md` | What this folder is and the agent contract. |
+| `.git/` | Nested repo, unless `--no-git`. Not a submodule. No remote. |
+
+It also adds a device-wide registry entry `{ repo, path, createdAt }`, so a later cross-repo
+tool can find every vault. See [Open questions](#open-questions) for its location.
+
+### Default `.bundleignore`
+
+```
+node_modules/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+.DS_Store
+dist/
+build/
+.next/
+.turbo/
+.git/
+```
+
+Add a size ceiling too: files over 50 MB are excluded unless a rule matches them with `!`.
+
+Obsidian's excluded files take path prefixes and `/regex/` entries, not gitignore globs.
+Convert a plain directory or file rule to a prefix. Convert anything with a wildcard to a
+regex. Write a unit test for each rule shape.
+
+### Default layout preset
+
+This preset comes from the folders the evidence repo already uses:
+
+```yaml
+kinds: [research, plans, artifacts, demos, prompts, setup, archive]
+```
+
+`--layout <file>` takes a custom YAML with the same shape. Presets live with the verb.
+
+### Frontmatter
+
+```yaml
+---
+kind: research          # one of layout.yaml kinds
+title: APIM auth flow
+tags: [apim, auth]
+status: active          # active | stale | archived
+source: <session id, PR URL, or URL>   # optional
+created: 2026-12-10
+updated: 2026-12-10
+canonical: false        # true only when a person cites it as a source of truth
+---
+```
+
+`init` backfills frontmatter on existing `.md` files: `kind` from the top folder, `title`
+from the first H1 or the filename, and `created` from the file mtime. In dry-run it only
+reports. It never changes a file's body. Non-Markdown files get no sidecar in phase 1, and
+`ls` lists them by path.
+
+## Agent contract
+
+Add one line to each repo's agent instructions (`AGENTS.md` or its equivalent):
+
+> `./tmp` is a local scratch vault, not a source of truth unless a person cites a path in it.
+> Write session artifacts with `my-command-tools bundle new ./tmp <kind> "<title>"`.
+
+Agents keep reading `tmp/` only when cited. Only *where* they write changes.
+
+## Gaps Obsidian is expected to leave
+
+Each one is a hypothesis to confirm through `_gaps.md`, not a phase-1 deliverable:
+
+1. **Cross-repo view.** Each vault is separate, and Obsidian has no search across vaults.
+2. **Rendering.** `.html` artifacts, CSV and JSON don't render natively.
+3. **Size and cleanup.** `gc` reports, but nothing shows it in a UI.
+4. **Provenance.** Which agent or session wrote what. The nested git log has the data, but
+   nothing shows it.
+5. **Agent access with Obsidian closed.** The CLI covers this. Log a gap if it falls short.
+
+## Phase 2 (not this change): `--target app`
+
+This phase is a single reusable viewer, not an app per folder. It is TanStack Start, and
+its server functions are the Node backend. It reads the registry, `.bundleignore`, frontmatter
+and nested git history, adds one renderer per file type, and gives a per-repo switcher. Build
+it only after about two weeks of `_gaps.md` entries, and only for gaps that recur.
+
+## Acceptance criteria
+
+1. `/bundle ./tmp` with no flags changes nothing. It prints a plan that names files to
+   create, unmapped folders, frontmatter to backfill and the heavy ignored paths.
+2. `/bundle ./tmp --apply` on a fresh folder produces every path in
+   [What `init` writes](#what-init-writes). Running it twice produces no diff.
+3. The folder opens in Obsidian with Bases and Templates enabled. `_index.base` lists
+   entries, and nothing that `.bundleignore` matches shows up in search or the file tree.
+4. A `.env` in the folder never shows up in `ls`, in Obsidian, or in any commit of the
+   nested repo.
+5. `bundle new` creates a templated entry and commits it. `git -C tmp log` shows the commit.
+6. `bundle gap` appends a dated row to `_gaps.md`.
+7. `bundle gc` lists `node_modules` trees and their sizes and deletes nothing.
+8. If `<path>` is not gitignored by the parent repo, `/bundle` stops before it writes.
+9. `--target app` is rejected with a message that names phase 2.
+
+## Build checklist
+
+Follow [Adding a command](adding-a-command.md) in full. The pieces this change needs:
+
+- `src/commands/bundle.md`, then `./scripts/build-plugin.sh`.
+- `skills/bundle/SKILL.md` (Codex translation).
+- `docs/features/bundle.md`, then `okq --bundle docs index`.
+- `src/toolkit/verbs/bundle.mjs` plus `bundle.test.mjs`. Cover the ignore conversion,
+  idempotent `init`, `.env` exclusion and the `gc` no-delete guarantee.
+- Add a row to the verb table in [Command toolkit](command-toolkit.md).
+- README tables and a CHANGELOG entry.
+- Gates: `pnpm run check:commands`, `pnpm test`, `okq --bundle docs validate`.
+
+When the build lands, move the durable parts of this spec into `docs/features/bundle.md`.
+Keep this file as the design record or delete it.
+
+## Open questions
+
+Defaults are given, so `/task` can proceed without blocking.
+
+- **Registry location.** Default: `~/.claude/my-command/bundles.json`, beside the other
+  device state the toolkit keeps under `~/.claude`.
+- **Auto-commit scope.** Default: commit only toolkit writes (`new`, `gap`, `init`). Edits
+  a person makes in Obsidian are not auto-committed.
+- **Ignore filename.** `.bundleignore` follows the command name. Rename it if the command
+  name changes.
+- **Does `.obsidian/` belong in the nested repo?** Default: yes, except
+  `workspace*.json`, which is per-session UI state.
