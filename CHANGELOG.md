@@ -10,6 +10,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 ### Added
 
 - **`/artifact` builds a step-by-step HTML explainer.** One self-contained file plays a flow through the panels the request asks for: dataflow, what the user sees, the code that runs, wire frames, measured evidence, before/after. Each step is tagged `code`, `measured` or `illustrative`, and a performance or blame claim must be sourced. See [artifact](docs/features/artifact.md).
+- **`/bundle` turns a gitignored scratch folder into an Obsidian vault.** `/bundle ./tmp` prints a plan and `--apply` writes it: one `.bundleignore` that hides secrets and dependency trees from Obsidian, the CLI and a nested git repo alike, plus templates and an index view. Agents then write with the new `my-command-tools bundle new`, list with `ls`, log friction with `gap`, and size up the noise with `gc`, which deletes nothing. See [bundle](docs/features/bundle.md).
 
 ## 2026-12-08
 

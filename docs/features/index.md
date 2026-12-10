@@ -13,6 +13,7 @@ Add one with `okq new feature "<title>"`.
 |-------|------|
 | ab | [ab.md](ab.md) |
 | artifact | [artifact.md](artifact.md) |
+| bundle | [bundle.md](bundle.md) |
 | changelog | [changelog.md](changelog.md) |
 | clean | [clean.md](clean.md) |
 | cp | [cp.md](cp.md) |

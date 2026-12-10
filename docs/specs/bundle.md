@@ -1,9 +1,10 @@
 ---
 type: spec
 title: Bundle a gitignored scratch folder as an Obsidian vault
-description: Proposed /bundle command and `my-command-tools bundle` verb that turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault agents can read and write, and that log the gaps a later custom UI and API would fill.
+description: Design record for the /bundle command and `my-command-tools bundle` verb that turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault agents can read and write, and that log the gaps a later custom UI and API would fill.
 tags: [proposal, command, toolkit, obsidian, scratch]
 timestamp: 2026-12-10
+dirty: true
 ---
 
 # Bundle a gitignored scratch folder as an Obsidian vault
@@ -20,8 +21,9 @@ the same files, so the folder works with neither running. Friction that neither 
 logged as a **gap**. A custom TanStack Start UI and API (`--target app`) gets built later,
 and only for gaps that keep recurring.
 
-This is a proposal. Nothing here is implemented yet. Build it with `/task --here` on this
-branch.
+Phase 1 is built: the command, the verb and its tests. [bundle](../features/bundle.md) is the
+current contract. This file is the design record, and
+[Implementation notes](#implementation-notes) lists where the build differs from it.
 
 ## Evidence
 
@@ -224,6 +226,30 @@ Follow [Adding a command](adding-a-command.md) in full. The pieces this change n
 
 When the build lands, move the durable parts of this spec into `docs/features/bundle.md`.
 Keep this file as the design record or delete it.
+
+## Implementation notes
+
+Where the build differs from the text above:
+
+- **Ignore conversion.** A bare rule such as `node_modules/` becomes an Obsidian regex, not a
+  prefix. gitignore matches it at any depth, and a prefix would hide only the top-level one,
+  which fails acceptance criterion 3 for the evidence repo's `remotion/node_modules`. Only a
+  rule pinned to the root with no wildcard becomes a prefix.
+- **Backfill.** It also adds `updated` and `status: active`. Without them a backfilled entry
+  drops out of the `_index.base` views, which filter on `status` and sort on `updated`.
+- **`init --map <folder>=<kind>`.** A flag the table does not list. It is how the command
+  carries out a reviewed move, so the file work stays in the verb.
+- **Baseline commit.** `init` commits the files it is about to backfill before it changes
+  them, so the backfill can be reverted.
+- **Nested repo commits** are made with signing off and hooks skipped.
+- **Parent check.** The verb refuses the write itself, and `init --target app` is refused in
+  the verb too, so criteria 8 and 9 hold for a direct CLI call.
+- **Not checked against an installed Obsidian.** The build device had none. The
+  `core-plugins.json`, `userIgnoreFilters` and `_index.base` formats are written from the
+  documented shapes, and criterion 3 has not been confirmed in the app.
+- **Obsidian's excluded files do not hide a path from the file tree.** They cover search, the
+  graph and link suggestions. Criterion 3's file-tree half holds only for what Obsidian
+  already hides, such as dotfiles.
 
 ## Open questions
 
