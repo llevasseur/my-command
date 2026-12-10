@@ -1,6 +1,6 @@
 ---
 description: Build one self-contained HTML explainer that plays a flow step by step through dataflow, UI, code, wire, evidence and before/after panels
-argument-hint: "[--from <path|url|PR|branch|trace>]... [--panels <a,b>] [--add <panel>] [--drop <panel>] [--throwaway[=<dur>] | --out <path>] <what to explain> | --keep <slug|words> [--out <path>] | --extend <slug|words> [--by <dur>] | --list"
+argument-hint: "[--from <path|url|PR|branch|trace>]... [--template command-run | --panels <a,b>] [--add <panel>] [--drop <panel>] [--throwaway[=<dur>] | --out <path>] <what to explain> | --keep <slug|words> [--out <path>] | --extend <slug|words> [--by <dur>] | --list"
 allowed-tools: Bash(my-command-tools:*), Bash(git:*), Bash(gh:*), Bash(node:*), Bash(curl:*), Bash(playwright-cli:*), Read, Write, Edit, Grep, Glob, Skill
 ---
 
@@ -31,6 +31,10 @@ the subject and, often, the panels the reader wants ("the dataflow and the UI an
   an ADR, a pull request, a branch, a trace or eval URL, a log, or an earlier artifact.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set; repeat either.
+- `--template command-run` — walk one run of a MyCommand command. It fixes the panels to
+  `flow`, `code` and `ui` (plus `narration`), and limits the flow's nodes to the command, its
+  toolkit verbs, `git`/`gh` calls and subagents. It is exclusive with `--panels`, `--add` and
+  `--drop`. The reference file below holds its rules.
 - `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
   `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
   `7d`, `2w`; default `7d`). **This is the default when neither `--throwaway` nor `--out` is
@@ -85,7 +89,8 @@ one object; a panel reads only its own fields, and a step omits the fields of pa
 ## Step 1 — Resolve
 
 Parse the flags and infer the panel set. A request with no subject stops here: ask what to
-explain.
+explain. Under `--template command-run` the panel set is fixed rather than inferred, and the
+subject is the command to walk.
 
 1. **Expire old pages first:** `my-command-tools artifact gc`. It deletes only expired throwaway
    files in the store. A failure here is reported, and the build carries on.
@@ -115,7 +120,8 @@ forensics or trace skill, test output. An earlier artifact in `--from` is a styl
 its node names, labels and colours instead of redrawing them.
 
 **Read `~/.claude/my-command/references/artifact.md` before Step 4.** It holds the player
-skeleton every build starts from and the shape of each step field.
+skeleton every build starts from, the shape of each step field, and the rules of the
+`command-run` template.
 
 ## Step 3 — Script and tag
 
@@ -139,7 +145,8 @@ Start from the skeleton in the reference. Replace everything under its `Data` ma
 `EXPIRES`, `KEEP`, `PANELS`, `FILES`, `NODES`, `EDGES`, `STEPS` — and the `src-*` source
 blocks; keep the `Player` code. `EXPIRES` and `KEEP` are Step 1's `expires` and `keep`, and a
 durable page sets `EXPIRES = null`. Drop the cards for panels not chosen and let the remaining
-ones take the space.
+ones take the space. Under `--template command-run`, set every node's `kind` and follow the
+template's rules for steps, code tabs and `ui` strings.
 
 Keep it one file: inline CSS, JS and source excerpts, with no CDN, web font, fetch or server, so
 it opens from disk and survives being attached to a pull request or a chat. Escape source text
@@ -156,7 +163,8 @@ Repeat until every check passes:
 
 1. Extract each inline `<script>` that is not `type="text/plain"` and run `node --check` on it.
 2. Check that every `code.m` marker string occurs in its file's source block.
-3. Check that every node and edge id a step names exists in `NODES` or `EDGES`.
+3. Check that every node and edge id a step names exists in `NODES` or `EDGES`. Under
+   `--template command-run`, also check that every node has one of the four kinds.
 4. When `playwright-cli` is on PATH, serve the file's directory on an ephemeral local port
    (browsers block `file:` there), open it, step from the first step to the last, read the
    console, then resize the viewport to 375px wide and step through again, then close the

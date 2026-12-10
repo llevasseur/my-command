@@ -22,6 +22,8 @@ crosses the wire. It writes one file and commits nothing.
   ADRs, pull requests, branches, trace or eval URLs, logs, or an earlier artifact to match.
 - `--panels <a,b,…>` — the exact panel set, replacing the inferred one.
 - `--add <panel>` / `--drop <panel>` — adjust the inferred set.
+- `--template command-run` — walk one run of a MyCommand command, with the panels and node
+  vocabulary fixed. Exclusive with `--panels`, `--add` and `--drop`.
 - `--throwaway[=<dur>]` — the default. Writes `~/.claude/my-command/artifacts/<slug>.html`,
   deleted once `<dur>` has passed (`30m`, `12h`, `7d`, `2w`; default `7d`).
 - `--out <path>` — a durable `.html` file, or a directory that receives `index.html`, with no
@@ -47,6 +49,31 @@ expiry times (`null` = kept), path, and `--from` sources.
   moves it. Words that match more than one entry are refused, and the matching entries are listed.
 - `my-command-tools artifact <new|list|keep|extend|gc>` owns the index. `/artifact --keep`,
   `--extend` and `--list` are thin wrappers over it.
+
+## The command-run template
+
+`--template command-run` builds a walkthrough of one command run. The panels are fixed to
+`flow`, `code` and `ui` (plus `narration`). Every flow node has one of four kinds, and the
+page shows a legend for them:
+
+| Kind | Node |
+|---|---|
+| `command` | The command being walked, and any command it runs inline |
+| `verb` | A toolkit verb, `my-command-tools <verb>` |
+| `git` | A `git` or `gh` call |
+| `agent` | A subagent, by its definition name |
+
+Steps follow the command's `## Step` headings, plus one step for its main stop or failure. The
+`code` panel shows excerpts of `src/commands/<name>.md` and the verbs that do the work, and each
+step's claim cites the `path:line` it highlights. The `ui` panel shows the invocation, the
+`STEP n/N` marker for each step, and the closing report.
+
+It is a flag rather than a second skeleton because a command run needs different data, not a
+different player. The panel cards, the player code and the verify checks are shared, so one
+skeleton file is kept in two places instead of four.
+
+Walkthroughs for `task`, `god`, `manage`, `dev` and `work` are built with it and kept in
+`docs/guide/walkthroughs/`. Each command's guide page links to its walkthrough.
 
 ## Behavior
 
@@ -92,5 +119,6 @@ config names.
 - Store verb: `src/toolkit/verbs/artifact.mjs`
 - Player skeleton: `src/references/artifact.md` (Claude) and
   `skills/artifact/references/player.md` (Codex and Copilot)
+- Walkthroughs: `docs/guide/walkthroughs/<name>.html`, linked from `docs/guide/curated.js`
 - Feature: [diagram](diagram.md) — the static, one-diagram counterpart for a pull request
 - Spec: [Adding a command](../specs/adding-a-command.md)

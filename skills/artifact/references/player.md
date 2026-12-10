@@ -14,7 +14,9 @@ everything under `Data` and keeps everything under `Player`.
   `<script type="text/plain" id="src-KEY">` holding a trimmed, HTML-escaped copy of real source.
 - **`NODES` and `EDGES`** draw the flow. Nodes sit on the SVG's 760×220 view box; widen it, or
   add rows, for more than five nodes. A packet's path lists edge ids, and `-id` runs that edge
-  backwards (a response). Packet classes are `req`, `res` and `err`.
+  backwards (a response). Packet classes are `req`, `res` and `err`. A node may carry a `kind`
+  (`command`, `verb`, `git` or `agent`), which tints it and adds a legend under the flow; a
+  node without one draws plain.
 - **`code.m`** holds markers. A string lights the first line containing it. `{ range: '…' }`
   lights from that line to the end of the brace block it opens. A missing marker logs
   `marker not found:` to the console, which the verify step treats as a failure.
@@ -32,6 +34,38 @@ everything under `Data` and keeps everything under `Player`.
   frames and evidence values wrap inside their card (`white-space:pre-wrap` with
   `overflow-wrap:anywhere`) instead of scrolling sideways, so a long line or URL never pushes
   a card past the screen. Keep those rules when you restyle a build.
+
+## The `command-run` template
+
+`--template command-run` walks one run of a MyCommand command, step by step. It uses the same
+skeleton as every other build and only constrains the data:
+
+- **Panels:** `PANELS = ['narration', 'flow', 'code', 'ui']`. Nothing is inferred, and
+  `--panels`, `--add` and `--drop` do not apply.
+- **Nodes:** every node has a `kind`, and there are four:
+  - `command` is the command being walked, plus any command it runs inline, labelled `/task`.
+  - `verb` is a toolkit verb, labelled `my-command-tools <verb>`.
+  - `git` is a `git` or `gh` call, labelled with the call, such as `git worktree add` or
+    `gh pr merge`.
+  - `agent` is a subagent, labelled with its definition name, such as `mycommand-finisher`.
+  No other node is drawn: no user, no GitHub box, no server. The user is the `ui` panel.
+- **Edges** are labelled with the call as the command writes it: `worktree begin --bootstrap`,
+  `Agent: mycommand-verifier`, `SendMessage`.
+- **Steps** follow the command's own `## Step` headings in order, and one step may take several
+  headings or one heading may take several steps. Add one step for the command's main stop or
+  failure path, drawn with an `err` packet.
+- **`code`**: the first tab is `src/commands/<name>.md`. Its blocks are trimmed excerpts of that
+  file, and the remaining tabs hold the toolkit verbs that do the work. A Markdown elision is a
+  line holding only `…`. A step's claim is `code`, and its `ref` is the `path:line` of its first
+  marker.
+- **`ui`**: `user` is the invocation, and `status` is the step marker the run writes on
+  entering that step, such as `STEP 2/8`. `reply` is the closing report ending in
+  `RETURN /<name>`. Example values, such as a PR number or a branch name, are marked as
+  examples in the step body.
+- **Output**: a walkthrough the repository keeps is written with `--out`, so the page has no
+  expiry banner. This repository keeps one per command at
+  `docs/guide/walkthroughs/<name>.html` and links it from the guide with that command's
+  `PAGES.<name>.links` entry in `docs/guide/curated.js`.
 
 ## The skeleton
 
@@ -54,8 +88,12 @@ header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;
 .card[hidden]{display:none}
 #flow{width:100%;height:auto}
 .node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
-.node.on rect{stroke:var(--accent);fill:var(--accent-bg)}
-.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
 .edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
 .pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
 .kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
@@ -80,19 +118,19 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}d
 </head>
 <body>
 <p class="ttl" id="ttl" hidden></p>
-<header><h1 id="title"></h1><p id="sub"></p></header>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
 <main class="grid">
-  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 760 220" role="img" aria-label="Dataflow"></svg></section>
-  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st"></h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 760 220" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
   <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
   <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
   <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
   <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
 </main>
 <footer class="player">
-  <button id="prev" aria-label="Previous step">&#9664;</button>
-  <button id="play">Play</button>
-  <button id="next" aria-label="Next step">&#9654;</button>
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
   <div id="bar"></div>
 </footer>
 
@@ -150,7 +188,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
-const src = (f) => ($('src-' + f)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
 let i = 0, timer = null, tab = Object.keys(FILES)[0];
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
@@ -160,26 +199,37 @@ if (EXPIRES) {
   $('ttl').hidden = false;
 }
 document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
-STEPS.forEach((_, k) => { const b = document.createElement('button'); b.setAttribute('aria-label', 'Step ' + (k + 1)); b.onclick = () => go(k); $('bar').append(b); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
 
 function drawFlow(s) {
   const svg = $('flow'); svg.replaceChildren();
   for (const e of EDGES) {
     const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', 'edge' + (s.edges?.includes(e.id) ? ' on' : ''));
-    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/><text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
     svg.append(g);
   }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
   for (const n of NODES) {
     const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
-    g.setAttribute('class', 'node' + (s.nodes?.includes(n.id) ? ' on' : ''));
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
     g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
     svg.append(g);
   }
+  svg.append(...labels);
   for (const pk of s.packets ?? []) {
     const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
-    const d = pts.map(([a, b], k) => (k ? 'L' : 'M') + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y).join(' ');
-    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', 'pk ' + (pk.c || 'req'));
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
     c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
     svg.append(c);
   }
@@ -230,7 +280,7 @@ function go(k) {
   $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
   $('st').textContent = s.t; $('sb').innerHTML = s.b;
   const kind = s.claim?.kind ?? 'illustrative';
-  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ' · ' + esc(s.claim.ref) : ''}</span>`
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
     + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
   if (PANELS.includes('flow')) drawFlow(s);
   if (PANELS.includes('ui')) drawUi();
