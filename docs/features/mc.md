@@ -49,7 +49,8 @@ in; a branch with no open PR falls back to the repo's default branch. Consequenc
 ### Target mode is isolated
 
 `-t <branch>` never checks the branch out in the current tree. It runs
-`worktree begin --branch <branch> --existing --bootstrap`, merges `origin/<base>` there
+`worktree begin --branch <branch> --existing --bootstrap`, fast-forwards that checkout to
+`origin/<branch>` (stopping if the branch diverged), merges `origin/<base>` there
 through `git -C <path>`, and removes the worktree on the way out. Reading the base through
 `origin/` is what lets a non-default base work with no local branch for it. Three
 consequences:

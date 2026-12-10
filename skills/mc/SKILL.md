@@ -46,12 +46,15 @@ Merging anything other than a branch's own base is the defect this rule exists t
      already held by another worktree, inspect the registered list and use that
      checkout rather than forcing or removing it. If a previous run left a merge
      in progress there, finish it rather than aborting.
-4. For each branch, pull it with `--ff-only` (target mode is already checked out, so skip the pull), merge **that branch's own base** from its remote-tracking ref with a merge commit, and resolve conflicts one file at a time. The incoming side of every conflict marker is that base, which is another feature branch for a stacked pull request rather than the default branch. Preserve both sides' intent; regenerate lockfiles, generated indexes, and snapshots instead of hand-merging them, taking the incoming base's version first.
+4. For each branch, pull it with `--ff-only`. In target mode the worktree checks out the local branch, which can be behind its remote, so fast-forward it instead with `git -C <path> merge --ff-only origin/<branch>` before merging anything; if that fails because the branch diverged from its remote, stop and report it rather than merging onto a stale branch. Then merge **that branch's own base** from its remote-tracking ref with a merge commit, and resolve conflicts one file at a time. The incoming side of every conflict marker is that base, which is another feature branch for a stacked pull request rather than the default branch. Preserve both sides' intent; regenerate lockfiles, generated indexes, and snapshots instead of hand-merging them, taking the incoming base's version first.
 5. If a conflict is genuinely ambiguous, abort that branch's merge and report it for a human. Never leave a branch mid-merge.
 6. Run `my-command-tools verify --fast` when available — in target mode with the
    worktree as the working directory, or it grades the wrong checkout, and treat
    a failure caused by an uninstalled dependency there as environment rather than
-   as your resolution. Then push without force.
+   as your resolution. When it reports no recognized verification gate to run,
+   that is not a pass: fall back to the repository's own documented gates, such
+   as its test command, because a clean textual merge can still combine the two
+   sides into code that fails. Then push without force.
 7. Finish. The current-branch and all-PRs modes return to the starting branch.
    Target mode has nothing to return to and instead removes its worktree from
    outside it (`my-command-tools worktree end --branch <branch>`), on every exit

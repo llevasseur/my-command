@@ -189,7 +189,11 @@ For **each** branch in the list, do the following. Keep going even if one branch
 human — collect it and move on; never leave a branch mid-merge.
 
 In TARGET mode there is exactly one branch and it is already checked out in the worktree, so
-**skip step 1** and prefix every git call below with `-C <path>`. HERE and ALL modes run the
+replace step 1 with `git -C <path> merge --ff-only origin/<branch>` and prefix every git call
+below with `-C <path>`. The worktree checks out the
+local branch, which can sit behind `origin/<branch>`; merging the base onto it would build on
+a stale tip. If the fast-forward fails because the branch diverged from its remote, stop and
+report it rather than merging. HERE and ALL modes run the
 steps as written, in the current checkout.
 
 0. Resolve this branch's `BASE` — from the `baseRefName` the ALL-mode listing already
@@ -244,7 +248,10 @@ steps as written, in the current checkout.
    outright. A fresh worktree has no `node_modules`, so treat a gate that fails on missing
    dependencies or generated modules as un-bootstrapped environment, not as your conflict
    resolution — the sanity check is best effort, so record it as skipped rather than
-   installing a whole toolchain to satisfy it.
+   installing a whole toolchain to satisfy it. When verify reports no recognized verification
+   gate to run, that is not a pass: fall back to the repository's own documented gates, such
+   as its test command (`mvn clean test`, `cargo test`, …), because a clean textual merge can
+   still combine the two sides into code that fails.
 7. Push: `git push origin HEAD`. If it's a brand-new branch upstream, `git push -u origin HEAD`.
 
 ## Finish
