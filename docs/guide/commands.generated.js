@@ -836,46 +836,8 @@ window.MC_GUIDE_COMMANDS = {
     "description": "Create or update a PR for the current branch with a concise bulleted description, written directly to GitHub",
     "argumentHint": "[--draft|-d] [--base <branch>] [--spec <dir>] [optional title or extra context]",
     "summary": "Pushes the current branch and creates or updates its pull request with a concise, bulleted description derived from the branch's commits and diff. Removes the local worktree at the end only when this session created it **and** no command that invoked `/pr` owns its teardown.",
-    "steps": [
-      {
-        "n": "1",
-        "title": "Read the state"
-      },
-      {
-        "n": "2",
-        "title": "Review what changed"
-      },
-      {
-        "n": "3",
-        "title": "Write the body"
-      },
-      {
-        "n": "4",
-        "title": "Publish the PR"
-      },
-      {
-        "n": "5",
-        "title": "Tear down the worktree, if it is yours"
-      },
-      {
-        "n": "6",
-        "title": "Report back"
-      }
-    ],
-    "flags": [
-      [
-        "`--draft` / `-d`",
-        "mark the PR as a draft."
-      ],
-      [
-        "`--base <branch>`",
-        "the branch the PR targets, passed to `my-command-tools pr`."
-      ],
-      [
-        "`--spec <dir>`",
-        "the spec folder this branch implements."
-      ]
-    ]
+    "steps": [],
+    "flags": []
   },
   "read-tweet": {
     "description": "Read a public X/Twitter post through a reader proxy, falling through an ordered list of prefixes until one returns the post text",
