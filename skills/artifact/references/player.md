@@ -29,6 +29,11 @@ everything under `Data` and keeps everything under `Player`.
   artifact new`: `EXPIRES` to its `expires` and `KEEP` to its `keep` command. A page with
   `EXPIRES` set opens with a banner naming the expiry date and the command that keeps it; a
   durable page (`--out`) sets `EXPIRES = null` and shows none.
+- **The page fits a 375px-wide phone.** `body` holds `min-width:375px`, so nothing is laid
+  out narrower than a small phone, and the grid drops to one column under 860px. Code, wire
+  frames and evidence values wrap inside their card (`white-space:pre-wrap` with
+  `overflow-wrap:anywhere`) instead of scrolling sideways, so a long line or URL never pushes
+  a card past the screen. Keep those rules when you restyle a build.
 
 ## The `command-run` template
 
@@ -74,8 +79,8 @@ skeleton as every other build and only constrains the data:
 <style>
 :root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
-.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink);overflow-wrap:anywhere}.ttl[hidden]{display:none}
 header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
@@ -95,19 +100,20 @@ header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;
 .badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
 .badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
 .ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
-.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
-pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+pre{margin:0;max-width:100%;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
 #bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
 #bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
-#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
-#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
-#tabs button.on{color:var(--ink);border-color:var(--accent)}
-.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
-dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
 @media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,header{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
 </style>
 </head>
 <body>
