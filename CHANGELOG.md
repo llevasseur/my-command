@@ -20,6 +20,10 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **`bundle serve` is a browser UI for every vault.** `pnpm bundle:ui`, or `/bundle --target app`, opens a read-only page on `127.0.0.1` that lists entries by kind with filters, renders Markdown, HTML, CSV and JSON, searches full text, and shows the gap log, the cleanup report and each file's git history. A switcher covers every registered vault, and nothing `.bundleignore` excludes is ever served. See [bundle](docs/features/bundle.md#the-browser-ui).
 - **A browsable guide to the core workflows.** One self-contained HTML file with a left nav explains `task`, `fb`, `review`, `verify`, `clean`, `pr`, `mc`, `god`, `manage`, `cp` and `research`: what each does, its steps, its flags and what it refuses to do. The overview charts which stages of a change each command covers. Open [docs/guide/index.html](docs/guide/index.html) in a browser.
 
+### Fixed
+
+- **`/artifact` pages fit on a phone.** The page has a 375px minimum width, and code, wire frames and evidence values wrap inside their card instead of scrolling sideways. Verify steps through the page again at 375px and fails on any horizontal overflow. See [artifact](docs/features/artifact.md).
+
 ## 2026-12-08
 
 ### Added

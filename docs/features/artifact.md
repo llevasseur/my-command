@@ -105,9 +105,11 @@ Every step carries a claim tagged `code` (with `path:line`), `measured` (with it
 never illustrative: it is sourced or cut.
 
 Render starts from a player skeleton shipped as a reference file and replaces only its data.
-The page is one file with no CDN, font, fetch or server. Verify runs `node --check` on each
-inline script, checks every code marker and node/edge id, and steps through the page headless
-with `playwright-cli` when it is installed.
+The page is one file with no CDN, font, fetch or server. It holds a 375px minimum width so it
+fits most phones, and code, wire frames and evidence values wrap inside their card rather than
+scrolling sideways. Verify runs `node --check` on each inline script, checks every code marker
+and node/edge id, and steps through the page headless with `playwright-cli` when it is
+installed, once at desktop width and once at 375px, failing on any horizontal overflow.
 
 No secrets, `.env` values or customer data go in the file, and labels use real class, route and
 config names.
