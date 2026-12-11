@@ -65,6 +65,12 @@
       "stores": [],
       "claudeProxy": "none"
     },
+    "bundle": {
+      "flags": ["--apply", "--layout", "--no-git", "--target"],
+      "verbs": ["bundle"],
+      "stores": [],
+      "claudeProxy": "none"
+    },
     "changelog": {
       "flags": [],
       "verbs": ["state"],

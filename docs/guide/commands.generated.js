@@ -128,6 +128,55 @@ window.MC_GUIDE_COMMANDS = {
       ]
     ]
   },
+  "bundle": {
+    "description": "Turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault that agents read and write through my-command-tools bundle — plan by default, write with --apply",
+    "argumentHint": "[<path>] [--target obsidian|app] [--layout <preset|file>] [--no-git] [--apply]",
+    "summary": "Turns a gitignored scratch folder, such as `./tmp`, into a vault with two human UIs and an agent-facing CLI. People use Obsidian or the browser UI that `my-command-tools bundle serve` runs. Agents use the `my-command-tools bundle` verb. All three read the same files, so the folder works with none of them running. The folder stays local scratch: not a source of truth unless a person cites a path in it. The command changes where agents write, never when they read. `/bundle` plans by default and writes only with `--apply`.",
+    "steps": [
+      {
+        "n": "1",
+        "title": "Plan, and check the folder is ignored"
+      },
+      {
+        "n": "2",
+        "title": "Present the plan"
+      },
+      {
+        "n": "3",
+        "title": "Apply"
+      },
+      {
+        "n": "4",
+        "title": "Hand the vault over"
+      },
+      {
+        "n": "5",
+        "title": "Close the run in a text-only turn"
+      }
+    ],
+    "flags": [
+      [
+        "`<path>`",
+        "the folder to bundle."
+      ],
+      [
+        "`--apply`",
+        "write the vault."
+      ],
+      [
+        "`--layout <preset|file>`",
+        "the kinds this vault files entries under."
+      ],
+      [
+        "`--no-git`",
+        "skip the nested git repo."
+      ],
+      [
+        "`--target obsidian|app`",
+        "which UI the run hands over."
+      ]
+    ]
+  },
   "changelog": {
     "description": "Add a concise changelog entry to CHANGELOG.md for the work done in this session",
     "argumentHint": "[optional summary or area to record]",
