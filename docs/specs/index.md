@@ -6,6 +6,7 @@
 | Title | File |
 |-------|------|
 | Adding a command | [adding-a-command.md](adding-a-command.md) |
+| Bundle a gitignored scratch folder as an Obsidian vault | [bundle.md](bundle.md) |
 | Command toolkit | [command-toolkit.md](command-toolkit.md) |
 | Commands as skills | [commands-as-skills.md](commands-as-skills.md) |
 | GitHub Copilot CLI install surface | [copilot-surface.md](copilot-surface.md) |

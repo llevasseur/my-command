@@ -13,7 +13,7 @@ window.MC_GUIDE_CURATED = {
     { title: 'Unattended', pages: ['god', 'merge-deps'] },
     { title: 'Larger goals', pages: ['manage', 'wayfinder', 'work', 'dev'] },
     { title: 'Ideas and suggestions', pages: ['ideate', 'improve', 'judge'] },
-    { title: 'Docs and explainers', pages: ['docs', 'truncate', 'artifact'] },
+    { title: 'Docs and explainers', pages: ['docs', 'truncate', 'artifact', 'bundle'] },
     { title: 'Repo upkeep', pages: ['task-bootstrap', 'sync', 'standup', 'revive', 'ticket', 'health'] },
     { title: 'Sessions', pages: ['cp', 'trim', 'warm', 'read-tweet', 'ab'] },
     { title: 'Naming things', pages: ['teach', 'learn', 'lookup'] },
