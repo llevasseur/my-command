@@ -29,7 +29,7 @@ the step in prose.
 ## Flags
 
 - `--range <spec>` — the bucket window for **evidence source 2 (judge notes) only**: `9`, `2,3,9`, `2-9`, or `2-4,9`. Default every bucket. It does not narrow the other four sources; say so if you report a narrowed run.
-- `--dry-run` — report the proposals and **write nothing**, not even `proposed` rows. It still reads the whole ledger for dedupe, and is refused on an unconfigured device like a real run.
+- `--dry-run` — report the proposals and **write nothing at all**: no `proposed` rows and no scratch file. It still reads the whole ledger for dedupe, and is refused on an unconfigured device like a real run.
 - `--area <area>` — the kebab-case area, spelled exactly as the store spells it, no short alias. Default absent, which is not "no area".
 
 **`--area` does two jobs.** Every ledger entry carries an area; the store refuses an entry without one, exactly as it refuses one citing nothing. Only the flag is optional.
@@ -134,6 +134,8 @@ Where installed, invoke at most one design or performance skill per proposal, on
 
 ## Step 4 — Write every proposal to the ledger as `proposed`
 
+**`--dry-run` stops before this step**, having reported the proposals and written nothing at all, not even the scratch file below.
+
 Write **all** of them, including those you expect rejected: dedupe works only if the ledger records what was considered. This is the run's only write.
 
 Write the array to a scratch JSON file with the file-writing tool, then pass the path to `ideas-add.mjs <path>` (or `ideas_add`). Composing it inline in the shell is a heredoc, which is refused. On an unconfigured device the write is **refused, not queued**: report the variable and stop, holding nothing on disk.
@@ -145,8 +147,6 @@ Write the array to a scratch JSON file with the file-writing tool, then pass the
 - **Write the rationale as literal `- ` lines separated by newlines** so the dashboard renders a list. Never rewrite an existing row's paragraph.
 - If the add refuses a slug or returns non-empty **`similar`**, step 1 missed a collision: say which and drop the proposal, never rename it past the check. A hit naming an idea this repository never saw is correct; the store matches every device.
 - **`similarAreas` hits are reported, never refused.** The entry stays landed. Report the area written and the existing one it resembles, so a person can run `ideas file --slug <slug> --area <area>`. Never re-file it yourself.
-
-**`--dry-run` stops here**, having reported what it would write and written nothing.
 
 ## Step 5 — Exit, and say where the proposals get adjudicated
 
