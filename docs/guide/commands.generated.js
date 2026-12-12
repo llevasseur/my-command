@@ -593,15 +593,15 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--range <spec>` / `-r <spec>`",
-        "the bucket window for **evidence source 2 (judge notes) only**."
+        "the bucket window for **evidence source 2 (judge notes) only**: `9`, `2,3,9`, `2-9`, or `2-4,9`."
       ],
       [
         "`--dry-run` / `-n`",
-        "report the proposals and **write nothing at all**, not even the `proposed` rows."
+        "report the proposals and **write nothing**, not even `proposed` rows."
       ],
       [
         "`--area <area>`",
-        "the kebab-case area to survey for."
+        "the kebab-case area, spelled exactly as the store spells it, no short alias."
       ]
     ]
   },
