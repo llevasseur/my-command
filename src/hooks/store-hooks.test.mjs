@@ -121,12 +121,17 @@ test('every ideas hook is executable, so a command can call it by path', () => {
 });
 
 test('ideas-read: a read reports the count and prints the ledger after it', async () => {
-  const rows = { ideas: [{ slug: 'a' }, { slug: 'b' }] };
+  const rows = { rows: [{ slug: 'a' }, { slug: 'b' }], counts: {}, areas: [], total: 2 };
   const { origin, seen } = await store(always(200, rows));
   const out = await run('ideas-read.mjs', ['--available', '--repo', 'llevasseur/my-command'], ideas(origin));
   assert.equal(out.split('\n')[0], 'read: 200 (2 ideas)');
   assert.deepEqual(JSON.parse(out.split('\n')[1]), rows);
   assert.equal(seen[0].url, '/api/ideas?available=true&repo=llevasseur%2Fmy-command');
+});
+
+test('ideas-read: an unknown response shape reports no count, never a false zero', async () => {
+  const { origin } = await store(always(200, { items: [{ slug: 'a' }] }));
+  assert.equal(await first('ideas-read.mjs', [], ideas(origin)), 'read: 200 (count unknown)');
 });
 
 test('ideas-read: an unset variable names the ideas pair and its documented fallback', async () => {
@@ -136,7 +141,7 @@ test('ideas-read: an unset variable names the ideas pair and its documented fall
 });
 
 test('ideas-read: the concepts pair is accepted as the documented fallback', async () => {
-  const { origin } = await store(always(200, { ideas: [{ slug: 'a' }] }));
+  const { origin } = await store(always(200, { rows: [{ slug: 'a' }] }));
   assert.equal(await first('ideas-read.mjs', [], concepts(origin)), 'read: 200 (1 idea)');
 });
 
