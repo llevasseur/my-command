@@ -22,6 +22,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CMD_DIR = join(REPO_ROOT, 'src', 'commands');
 const SHARED_DIR = join(REPO_ROOT, 'src', 'shared');
+// Sections `my-command-tools section` prints carry includes too, so they expand the same way.
+const SECTIONS_DIR = join(REPO_ROOT, 'src', 'toolkit', 'sections');
 
 // Matches a directive plus the body it already owns, so re-running replaces that body rather
 // than nesting a copy. `[^\n]*?` keeps the match on one line: an unclosed directive must not
@@ -99,8 +101,15 @@ const main = () => {
   const drifted = [];
   let expanded = 0;
 
-  for (const file of readdirSync(CMD_DIR).filter((f) => f.endsWith('.md'))) {
-    const path = join(CMD_DIR, file);
+  const targets = [CMD_DIR, SECTIONS_DIR]
+    .filter((dir) => existsSync(dir))
+    .flatMap((dir) =>
+      readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => join(dir, f)),
+    );
+  for (const path of targets) {
+    const file = path.slice(REPO_ROOT.length + 1);
     const before = readFileSync(path, 'utf8');
     const after = expand(before, read);
     if (before === after) continue;
@@ -113,7 +122,7 @@ const main = () => {
 
   if (checkOnly && drifted.length > 0) {
     console.error(
-      `::error::src/commands/ is out of sync with src/shared/: ${drifted.join(', ')}. ` +
+      `::error::src/commands/ or src/toolkit/sections/ is out of sync with src/shared/: ${drifted.join(', ')}. ` +
         'Edit the snippet in src/shared/, then run ./scripts/build-plugin.sh and commit the result. ' +
         'Never hand-edit between an <!-- include --> or <!-- include-block --> marker pair.',
     );
