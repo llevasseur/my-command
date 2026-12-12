@@ -13,6 +13,8 @@
 // clears the failure or by a look at the default branch. So `record` writes each failure with
 // its provenance unset and `resolve` writes the answer onto it later. ADR 0017 carries the
 // reasoning; ADR 0007 is why both halves are a verb rather than a classifier question.
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { bool, list, str } from '../lib/flags.mjs';
 import { UsageError } from '../lib/proc.mjs';
 import { currentBranch, repoRoot } from '../lib/repo.mjs';
@@ -21,6 +23,7 @@ import {
   collectShots,
   findShots,
   KEEP_MAX_AGE_DAYS,
+  keepDirFor,
   noteFor,
   openRunDir,
   PROVENANCES,
@@ -29,6 +32,7 @@ import {
   pruneKeep,
   readVerdict,
   resolveFailure,
+  runDir,
   runsFor,
   TIERS,
   VERDICT_FILE,
@@ -36,11 +40,16 @@ import {
   writeVerdict,
 } from '../lib/shots.mjs';
 
-export const usage = `shots record --tier <tier> --verdict <verdict> [--rounds <n>] [--shot <note>]... [--gap <text>]... [--failure <note>]...
+export const usage = `shots dir
+shots record --tier <tier> --verdict <verdict> [--dir <path>] [--rounds <n>] [--shot <note>]... [--gap <text>]... [--failure <note>]...
 shots resolve --failure <id> --provenance <provenance> [--note <text>]
 shots read
 shots prune [--max-age-days <n>] [--dry-run]
 
+  dir     Report the directory to capture into before capturing: this workspace's open run
+          directory under ~/.my-command/shots/<repo>/<branch>/, opened if none is. It is
+          the same directory \`worktree begin\` reports as \`shotsDir\`, and the one place a
+          run with no \`shotsDir\` in hand (\`--here\`, /artifact) asks for it.
   record  Write ${VERDICT_FILE} into this run's directory in the keep —
           ~/.my-command/shots/<repo>/<branch>/run-N/, the one \`worktree begin\` reported
           as \`shotsDir\` — recording the driver tier and verdict a verification loop
@@ -48,6 +57,10 @@ shots prune [--max-age-days <n>] [--dry-run]
           closes the run, so the next loop in this workspace opens its own directory
           rather than writing over this one.
           --tier <tier>       ${TIERS.join(' | ')}
+          --dir <path>        A directory the screenshots were already saved into. Its
+                              images are copied into the run directory before the record
+                              is written, so they are counted and published. Refused for
+                              an earlier run's directory in the keep.
           --verdict <v>       ${VERDICTS.join(' | ')}
           --rounds <n>        How many rounds the loop took.
           --shot <note>       One per screenshot: "<file> | <label> | <one sentence>", the
@@ -109,6 +122,7 @@ export function run(ctx) {
 
   // `prune` reads the device-wide keep, so it answers from outside a repository too.
   if (action === 'prune') return prune(ctx);
+  if (action === 'dir') return dir(repoRoot(ctx.cwd));
   if (action === 'record') return record(ctx, repoRoot(ctx.cwd));
   if (action === 'resolve') return resolve(ctx, repoRoot(ctx.cwd));
   if (action === 'read') return read(repoRoot(ctx.cwd));
@@ -125,9 +139,52 @@ function prune(ctx) {
   return pruneKeep({ maxAgeDays, dryRun: bool(ctx.flags['dry-run']) });
 }
 
+/** @param {string} cwd */
+function dir(cwd) {
+  const branch = currentBranch(cwd);
+  const opened = openRunDir(cwd, branch) === null;
+  return { branch, shotsDir: runDir(cwd, branch), opened };
+}
+
+/** Whether `child` is `parent` or sits under it. @param {string} parent @param {string} child */
+function within(parent, child) {
+  const rel = relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * The `--dir` a caller captured into, resolved and checked, or undefined when none was given.
+ *
+ * An earlier run's directory is refused: its images were published with that run, and
+ * copying them into this one posts them a second time.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} cwd @param {string} branch
+ * @returns {string | undefined}
+ */
+function captureDir(ctx, cwd, branch) {
+  const given = str(ctx.flags.dir);
+  if (given === undefined) return undefined;
+  const from = resolvePath(ctx.cwd, given);
+  if (!existsSync(from) || !statSync(from).isDirectory()) {
+    throw new UsageError(`--dir must name an existing directory (got \`${given}\`)`, { usage });
+  }
+  const real = realpathSync(from);
+  const open = openRunDir(cwd, branch);
+  // Already the run directory, or inside it: those images are counted without a copy.
+  if (open && within(realpathSync(open), real)) return undefined;
+  const branchDir = keepDirFor(cwd, branch);
+  if (existsSync(branchDir) && within(realpathSync(branchDir), real)) {
+    throw new UsageError(
+      `--dir \`${given}\` is an earlier run's directory in the keep; its images were published with that run`,
+      { usage },
+    );
+  }
+  return from;
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function record(ctx, cwd) {
   const branch = currentBranch(cwd);
+  const from = captureDir(ctx, cwd, branch);
   const rounds = str(ctx.flags.rounds);
   /** @type {import('../lib/shots.mjs').Verdict} */
   const record = {
@@ -171,7 +228,7 @@ function record(ctx, cwd) {
   const failures = [...byId.values()];
   if (failures.length) record.failures = failures;
 
-  const { file, dir, run } = writeVerdict(cwd, branch, record);
+  const { file, dir, run, adopted } = writeVerdict(cwd, branch, record, { from });
   const shots = collectShots(dir);
   // Reported, never refused: the tier `pr` gates on is already written.
   const undescribed = shots.filter((name) => !noteFor(notes, name));
@@ -184,10 +241,16 @@ function record(ctx, cwd) {
     described: notes.length,
     undescribed,
     unmatched,
+    adopted,
     // Every one of them unresolved, by construction. Returned so the caller has the ids to
     // hand back to `resolve` without reading the record off disk to find them.
     failures,
     shotsDir: dir,
+    // The misuse this answers: images saved somewhere of the caller's own, recorded without
+    // `--dir`, count as nothing.
+    ...(shots.length === 0 && notes.length
+      ? { hint: `no image in ${dir}; pass --dir <where they were saved>, or capture into \`shots dir\` first` }
+      : {}),
   };
 }
 

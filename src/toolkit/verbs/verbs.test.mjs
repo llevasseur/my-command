@@ -1413,6 +1413,72 @@ test('a shot cell escapes pipes and drops em dashes, and finds the note its own 
   assert.equal(noteFor(notes, 'other.png'), undefined);
 });
 
+test('shots dir reports the run directory to capture into, and record counts what lands there', () => {
+  const root = keep();
+  const { dir, git } = repoWithOrigin();
+  git(['checkout', '-qb', 'feat/ask-first']);
+
+  const first = /** @type {{shotsDir: string, opened: boolean}} */ (shotsVerb(ctx(dir, ['dir'], {})));
+  assert.equal(first.shotsDir, join(root, basename(dir), 'feat', 'ask-first', 'run-1'));
+  assert.equal(first.opened, true);
+  // Asking again returns the same open run rather than opening another.
+  const again = /** @type {{shotsDir: string, opened: boolean}} */ (shotsVerb(ctx(dir, ['dir'], {})));
+  assert.equal(again.shotsDir, first.shotsDir);
+  assert.equal(again.opened, false);
+
+  writeFileSync(join(first.shotsDir, 'page.png'), 'pixels');
+  const r = /** @type {{shots: number, run: string}} */ (
+    shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', shot: 'page.png | Page | It renders.' }))
+  );
+  assert.equal(r.shots, 1);
+  assert.equal(r.run, 'run-1');
+});
+
+test('shots record --dir copies shots saved elsewhere into the run, and refuses an earlier run', () => {
+  keep();
+  const { dir, git } = repoWithOrigin();
+  git(['checkout', '-qb', 'feat/own-dir']);
+  const mine = mkdtempSync(join(tmpdir(), 'mct-own-shots-'));
+  made.push(mine);
+  mkdirSync(join(mine, 'narrow'));
+  writeFileSync(join(mine, 'wide.png'), 'pixels');
+  writeFileSync(join(mine, 'narrow', 'phone.png'), 'pixels');
+  writeFileSync(join(mine, 'notes.txt'), 'not an image');
+
+  // Without --dir the caller's images count as nothing, and the result says what to do.
+  const missed = /** @type {{shots: number, hint?: string}} */ (
+    shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', shot: 'wide.png | Wide | It renders.' }))
+  );
+  assert.equal(missed.shots, 0);
+  assert.match(String(missed.hint), /--dir/);
+
+  const r = /** @type {{shots: number, adopted: string[], undescribed: string[], shotsDir: string, run: string}} */ (
+    shotsVerb(
+      ctx(dir, ['record'], {
+        tier: 'playwright',
+        verdict: 'green',
+        dir: mine,
+        shot: ['wide.png | Wide | It renders.', 'phone.png | Phone | Nothing scrolls sideways.'],
+      }),
+    )
+  );
+  assert.equal(r.run, 'run-2');
+  assert.equal(r.shots, 2);
+  assert.deepEqual(r.adopted, ['narrow/phone.png', 'wide.png']);
+  assert.deepEqual(r.undescribed, []);
+  // A copy: the caller's directory is theirs and keeps its files.
+  assert.equal(existsSync(join(mine, 'wide.png')), true);
+
+  assert.throws(
+    () => shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', dir: r.shotsDir })),
+    /earlier run's directory/,
+  );
+  assert.throws(
+    () => shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', dir: join(mine, 'absent') })),
+    /--dir must name an existing directory/,
+  );
+});
+
 test('shots record refuses a tier or verdict outside the vocabulary', () => {
   const { dir } = repoWithOrigin();
   assert.throws(() => shotsVerb(ctx(dir, ['record'], { tier: 'browser', verdict: 'green' })), /--tier must be one of/);
