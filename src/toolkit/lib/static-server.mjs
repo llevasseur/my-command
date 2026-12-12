@@ -1,9 +1,5 @@
-// The server behind `app start --static`: one directory, read-only, on 127.0.0.1.
-//
-// A changed `.html` page is opened in a browser by the people who read it, so a verification
-// round loads it the same way. Browsers block much of a page opened from `file:`, so the page
-// is served over HTTP instead, from a process `app` spawns, records and stops like any app.
-// No dependency and no per-repo config: the directory and the port are its only inputs.
+// The server behind `app start --static`: one directory, read-only, on 127.0.0.1. Browsers
+// block much of a page opened from `file:`, so changed pages are verified over HTTP.
 //
 //   node static-server.mjs <dir> <port>
 import { createReadStream, existsSync, statSync } from 'node:fs';

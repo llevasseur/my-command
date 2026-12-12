@@ -101,8 +101,7 @@ export function commonDir(paths) {
 /**
  * Serve the given pages' directory, record it, and wait until it answers.
  *
- * Recorded under its own name, so it runs beside a booted app: a diff that changes both a
- * served route and a static page needs both up at once, and \`start\` stops whatever its own
+ * Recorded under its own name so it runs beside a booted app: `start` stops whatever its own
  * record names before it spawns.
  * @param {import('../cli.mjs').Ctx} ctx @param {string} root @param {string[]} given
  * @returns {Promise<Record<string, unknown>>}

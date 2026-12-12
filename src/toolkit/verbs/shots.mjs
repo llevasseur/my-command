@@ -248,8 +248,7 @@ function record(ctx, cwd) {
     failures,
     shotsDir: dir,
   };
-  // The misuse this answers: images saved somewhere of the caller's own, recorded without
-  // `--dir`, count as nothing.
+  // Images saved outside the run directory and recorded without `--dir` count as nothing.
   if (shots.length === 0 && notes.length) {
     answer.hint = `no image in ${dir}; pass --dir <where they were saved>, or capture into \`shots dir\` first`;
   }
