@@ -2526,7 +2526,11 @@ test('stop: a follow-up question typed mid-run owes no marker', () => {
     assistantRecord('c2', { type: 'text', text: 'It follows the criteria.' }),
   ];
   const line = rawTranscript(records);
-  const answer = hook(STOP, { session_id: 'rm5', transcript_path: line, last_assistant_message: 'It follows the criteria.' });
+  const answer = hook(STOP, {
+    session_id: 'rm5',
+    transcript_path: line,
+    last_assistant_message: 'It follows the criteria.',
+  });
   assert.deepEqual(answer, {});
 });
 
