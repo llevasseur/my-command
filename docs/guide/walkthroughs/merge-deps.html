@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How /merge-deps lands every Dependabot PR, one at a time</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink);overflow-wrap:anywhere}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;max-width:100%;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,header{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+…
+## Preconditions (once, up front)
+…
+1. `my-command-tools doctor` — confirms `git` and `gh` are available. Then `gh auth status`
+…
+3. **Working tree must be clean** — both `changes.tracked` and `changes.untracked` empty.
+…
+4. Update and fast-forward local main: `git fetch --all --prune`, then
+…
+## Select the PRs
+…
+List open, non-draft PRs carrying the label, based on main:
+…
+- **Skip cross-repo / fork PRs** (`isCrossRepository == true`) — you cannot push the `/mc`
+…
+- **`--dry-run`:** print the ordered list (number, branch, title) and stop here.
+…
+## Per-PR loop (sequential — one PR fully done before the next)
+…
+- **Merging a PR into the default branch** is `gh pr merge &lt;number&gt; --&lt;method&gt;`, issued **once**, and **never with `--delete-branch`**. That flag runs a local branch cleanup after the merge, which fai …
+…
+1. **Refresh the branch, then resolve conflicts with `/mc`.** Dependabot force-pushes its
+…
+2. **Verify in an isolated worktree.** After `/mc`, `B` is up to date with `main` and
+…
+     that worktree, and returns a bounded log for each failure. If it **fails because of
+…
+3. **Merge into main.** Merge through GitHub so branch protection is honored (never push
+…
+4. **Clean the worktree.** `my-command-tools worktree end --branch B --force`. The verb
+…
+5. **Refresh local main** before the next PR so its `/mc` resolves against the just-merged
+…
+## Finish
+…
+1. Return to the starting branch: `git checkout $START_BRANCH`.
+…
+3. Report a concise summary:
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How /merge-deps lands every Dependabot PR, one at a time";
+const SUB = "A walkthrough of src/commands/merge-deps.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"merge-deps.md"}};
+const NODES = [
+  {"id":"md","label":"/merge-deps","kind":"command","x":500,"y":220},
+  {"id":"doctor","label":"my-command-tools doctor","kind":"verb","x":500,"y":45},
+  {"id":"prs","label":"my-command-tools prs list","kind":"verb","x":781,"y":111},
+  {"id":"mc","label":"/mc","kind":"command","x":851,"y":259},
+  {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":656,"y":378},
+  {"id":"verify","label":"my-command-tools verify","kind":"verb","x":344,"y":378},
+  {"id":"merge","label":"gh pr merge","kind":"git","x":149,"y":259},
+  {"id":"pull","label":"git pull --ff-only","kind":"git","x":219,"y":111},
+];
+const EDGES = [
+  {"id":"e_doctor","from":"md","to":"doctor","label":"doctor"},
+  {"id":"e_prs","from":"md","to":"prs","label":"prs list --label"},
+  {"id":"e_mc","from":"md","to":"mc","label":"/mc -t \u003cbranch>"},
+  {"id":"e_wt","from":"md","to":"wt","label":"worktree begin / end"},
+  {"id":"e_verify","from":"md","to":"verify","label":"verify --cwd"},
+  {"id":"e_merge","from":"md","to":"merge","label":"pr merge --squash"},
+  {"id":"e_pull","from":"md","to":"pull","label":"fetch, pull main"},
+];
+const STEPS = [
+  {"t":"Tools and auth are checked once","b":"\u003ccode>my-command-tools doctor\u003c/code> confirms \u003ccode>git\u003c/code> and \u003ccode>gh\u003c/code> are there, then \u003ccode>gh auth status\u003c/code> confirms a login.","nodes":["md","doctor"],"edges":["e_doctor"],"packets":[{"p":["e_doctor"],"c":"req"}],"ui":{"user":"/merge-deps --squash","status":"Preconditions"},"code":{"f":"md","m":["## Preconditions (once, up front)","1. `my-command-tools doctor`"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:47"}},
+  {"t":"The tree is clean and main is current","b":"Both tracked and untracked changes must be empty. Then the run fetches and fast-forwards local main.","nodes":["md","pull"],"edges":["e_pull"],"packets":[{"p":["e_pull"],"c":"req"}],"ui":{"status":"Preconditions"},"code":{"f":"md","m":["3. **Working tree must be clean**","4. Update and fast-forward local main:"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:54"}},
+  {"t":"Open dependency PRs are listed","b":"\u003ccode>prs list\u003c/code> with the label filter returns the open, non-draft PRs. Fork PRs are skipped, because \u003ccode>/mc\u003c/code> cannot push to them.","nodes":["md","prs"],"edges":["e_prs"],"packets":[{"p":["e_prs"],"c":"req"},{"p":["-e_prs"],"c":"res"}],"ui":{"status":"Selecting PRs"},"code":{"f":"md","m":["## Select the PRs","- **Skip cross-repo / fork PRs**"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:62"}},
+  {"t":"--dry-run stops at the list","b":"With \u003ccode>--dry-run\u003c/code> the ordered list of number, branch and title is printed and nothing else happens.","nodes":["md"],"edges":[],"ui":{"status":"Selecting PRs"},"code":{"f":"md","m":["- **`--dry-run`:**"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:78"}},
+  {"t":"Each branch is refreshed through /mc","b":"One PR is fully done before the next. \u003ccode>/mc -t &lt;branch&gt;\u003c/code> merges main into it and resolves any conflicts.","nodes":["md","mc"],"edges":["e_mc"],"packets":[{"p":["e_mc"],"c":"req"}],"ui":{"status":"Per-PR loop"},"code":{"f":"md","m":["## Per-PR loop (sequential — one PR fully done before the next)","1. **Refresh the branch, then resolve conflicts with `/mc`.**"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:80"}},
+  {"t":"It is verified in a throwaway worktree","b":"The branch is checked out into its own worktree and the repo’s gates run there with \u003ccode>verify --cwd\u003c/code>.","nodes":["md","wt","verify"],"edges":["e_wt","e_verify"],"packets":[{"p":["e_wt","e_verify"],"c":"req"}],"ui":{"status":"Per-PR loop"},"code":{"f":"md","m":["2. **Verify in an isolated worktree.**"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:114"}},
+  {"t":"A red PR is blocked, not merged","b":"When the gates fail because of the update, the PR is recorded as blocked, its worktree is removed, and the run skips to the next PR. The failure is an example.","nodes":["md","verify"],"edges":["e_verify"],"packets":[{"p":["-e_verify"],"c":"err"}],"ui":{"error":"typecheck failed on dependabot/npm/vitest-3 (example)","status":"Per-PR loop"},"code":{"f":"md","m":["that worktree, and returns a bounded log for each failure."]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:128"}},
+  {"t":"It merges through GitHub","b":"\u003ccode>gh pr merge\u003c/code> runs once, so branch protection is honored. Nothing is pushed straight to main, and \u003ccode>--delete-branch\u003c/code> is never passed.","nodes":["md","merge"],"edges":["e_merge"],"packets":[{"p":["e_merge"],"c":"req"}],"ui":{"status":"Per-PR loop"},"code":{"f":"md","m":["3. **Merge into main.**","- **Merging a PR into the default branch** is `gh pr merge \u003cnumber> --\u003cmethod>`"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:132"}},
+  {"t":"Clean up, then refresh main for the next PR","b":"\u003ccode>worktree end\u003c/code> removes the worktree, and main is refreshed so the next \u003ccode>/mc\u003c/code> resolves against the just-merged tree.","nodes":["md","wt","pull"],"edges":["e_wt","e_pull"],"packets":[{"p":["e_wt","e_pull"],"c":"req"}],"ui":{"status":"Per-PR loop"},"code":{"f":"md","m":["4. **Clean the worktree.**","5. **Refresh local main**"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:142"}},
+  {"t":"Close in a text-only turn","b":"The summary lists what merged and what stayed red, and ends with \u003ccode>RETURN /merge-deps\u003c/code>. The counts are examples.","nodes":["md"],"edges":[],"ui":{"reply":"Merged 4 Dependabot PRs; 1 left open (typecheck red). RETURN /merge-deps"},"code":{"f":"md","m":["## Finish","3. Report a concise summary:"]},"claim":{"kind":"code","ref":"src/commands/merge-deps.md:152"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>

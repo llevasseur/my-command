@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How an /ab trial compares two versions of a command</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink);overflow-wrap:anywhere}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;max-width:100%;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,header{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+…
+## Step 1 — Resolve the trial
+…
+1. **Read live state.** Run `my-command-tools state` for `root`, `branch` and `defaultBranch`, then `git fetch origin` in its own Bash call so `origin/…` revisions are current. **A command that may ne …
+2. **Pin the fixture, in worktree mode.** Take `--fixture` or the current branch. Resolve its sha with `git rev-parse --verify &lt;fixture&gt;^{commit}` and use that sha from here on, so both runs start fro …
+…
+## Step 2 — Prepare one workspace per arm
+…
+**Worktree mode.** Run two calls, one per arm:
+…
+## Step 3 — Run both arms at once, isolated
+…
+Send both dispatches **in one message**, so they run concurrently and neither can be shaped by the other's result. Each is an `Agent` call with `subagent_type: "mycommand-ab-runner"`. The definition a …
+…
+## Step 4 — Collect each run
+…
+- **Turns, tokens, and duration**, from the usage the `Agent` result reports. Turns are its tool-use count. Write `unknown` for a figure the result does not carry, and never estimate one.
+…
+An arm that crashed, timed out, or returned no `ab-report` block is still a result. Record what it did produce and mark the missing fields `none`.
+…
+## Step 5 — Judge blind
+…
+Flip a coin with `echo $((RANDOM % 2))`. On `0`, A is shown as Output 1. On `1`, B is. Write down the mapping and keep it out of the judge's brief.
+…
+my-command-tools ab-diff --cwd &lt;path or clone&gt; --range &lt;range&gt; [--range &lt;range&gt; …] --redact &lt;name&gt; [--redact &lt;name&gt; …] --out ~/.my-command/ab/&lt;trial&gt;/output-&lt;n&gt;.diff
+…
+## Step 6 — Report, take the pick, record, tear down
+…
+**Print the report.** Lead with one line naming the command, the fixture or scenario, and the judge's verdict in A/B terms. Then:
+…
+**Take the pick.** Ask with one `AskUserQuestion`: A, B, Tie, or Don't record. Your pick is the label, and the judge's verdict is only a feature of it. So ask after printing the verdict and never befo …
+…
+**Record it.** Write `~/.my-command/ab/&lt;trial&gt;/trial.json` with `Write`:
+…
+**Tear down, in worktree mode.** The arm branches were never pushed, by design, so `worktree end` needs `--force` here and only here:
+…
+## Step 7 — Close the run in a text-only turn
+…
+**Every run states its outcome on the way out, and *how* it states it depends on how this run was invoked.** One mechanic decides all three cases: in Claude Code an assistant message carrying text and …
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How an /ab trial compares two versions of a command";
+const SUB = "A walkthrough of src/commands/ab.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"ab.md"}};
+const NODES = [
+  {"id":"ab","label":"/ab","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":781,"y":111},
+  {"id":"runA","label":"mycommand-ab-runner (A)","kind":"agent","x":851,"y":259},
+  {"id":"runB","label":"mycommand-ab-runner (B)","kind":"agent","x":656,"y":378},
+  {"id":"diff","label":"my-command-tools ab-diff","kind":"verb","x":344,"y":378},
+  {"id":"judge","label":"mycommand-ab-judge","kind":"agent","x":149,"y":259},
+  {"id":"fetch","label":"git fetch origin","kind":"git","x":219,"y":111},
+];
+const EDGES = [
+  {"id":"e_state","from":"ab","to":"state","label":"state"},
+  {"id":"e_fetch","from":"ab","to":"fetch","label":"fetch origin"},
+  {"id":"e_wt","from":"ab","to":"wt","label":"worktree begin / end --force"},
+  {"id":"e_a","from":"ab","to":"runA","label":"Agent: mycommand-ab-runner"},
+  {"id":"e_b","from":"ab","to":"runB","label":"Agent: mycommand-ab-runner"},
+  {"id":"e_diff","from":"ab","to":"diff","label":"ab-diff --redact --out"},
+  {"id":"e_judge","from":"ab","to":"judge","label":"Agent: mycommand-ab-judge"},
+];
+const STEPS = [
+  {"t":"The run reads live state and fetches","b":"\u003ccode>my-command-tools state\u003c/code> reports the root, the branch and the default branch. \u003ccode>git fetch origin\u003c/code> goes in its own call, so both \u003ccode>origin/…\u003c/code> revisions are current before either is read.","nodes":["ab","state","fetch"],"edges":["e_state","e_fetch"],"packets":[{"p":["e_state","e_fetch"],"c":"req"}],"ui":{"user":"/ab origin/main:src/commands/pr.md chore/pr-minimal:src/commands/pr.md --fixture feat/some-branch --","status":"STEP 1/7"},"code":{"f":"md","m":["## Step 1 — Resolve the trial","1. **Read live state.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:39"}},
+  {"t":"The fixture is pinned to one commit","b":"In worktree mode the fixture branch resolves to a sha with \u003ccode>git rev-parse --verify\u003c/code>, and both arms start from that sha, so a branch that moves mid-trial cannot give one arm a different start.","nodes":["ab"],"edges":[],"ui":{"status":"STEP 1/7"},"code":{"f":"md","m":["2. **Pin the fixture, in worktree mode.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:42"}},
+  {"t":"Each arm gets its own workspace","b":"Two \u003ccode>worktree begin\u003c/code> calls, one per arm, both cut from the pinned sha. Under \u003ccode>--scenario\u003c/code> each arm gets a sandbox GitHub repo instead, where it may open and merge real PRs.","nodes":["ab","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["## Step 2 — Prepare one workspace per arm","**Worktree mode.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:49"}},
+  {"t":"Both arms run at once, in one message","b":"Two \u003ccode>mycommand-ab-runner\u003c/code> subagents are sent in the same message, so they run concurrently and neither sees the other’s result. Each gets only its own version of the command as instructions.","nodes":["ab","runA","runB"],"edges":["e_a","e_b"],"packets":[{"p":["e_a","e_b"],"c":"req"}],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["## Step 3 — Run both arms at once, isolated","Send both dispatches **in one message**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:68"}},
+  {"t":"Each run’s output and cost are recorded","b":"For each arm: its output, its diff ranges, turns, tokens and duration from the \u003ccode>Agent\u003c/code> result, its refusals, and whether it closed with \u003ccode>RETURN\u003c/code>. A figure the result does not carry is written \u003ccode>unknown\u003c/code>, never estimated.","nodes":["ab","runA","runB"],"edges":[],"packets":[{"p":["-e_a"],"c":"res"},{"p":["-e_b"],"c":"res"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["## Step 4 — Collect each run","- **Turns, tokens, and duration**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:80"}},
+  {"t":"A crashed arm is still a result","b":"An arm that crashed, timed out or returned no \u003ccode>ab-report\u003c/code> block is not dropped. What it did produce is recorded, and each missing field is marked \u003ccode>none\u003c/code>.","nodes":["ab","runB"],"edges":["e_b"],"packets":[{"p":["-e_b"],"c":"err"}],"ui":{"error":"arm B returned no ab-report block; missing fields recorded as none (example)","status":"STEP 4/7"},"code":{"f":"md","m":["An arm that crashed, timed out, or returned no `ab-report` block is still a result."]},"claim":{"kind":"code","ref":"src/commands/ab.md:101"}},
+  {"t":"A coin hides which output is which","b":"A coin flip maps A and B to Output 1 and Output 2. \u003ccode>ab-diff\u003c/code> writes each arm’s full diff under its output number, with names redacted, and the mapping stays out of the judge’s brief.","nodes":["ab","diff"],"edges":["e_diff"],"packets":[{"p":["e_diff"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Judge blind","Flip a coin with","my-command-tools ab-diff --cwd"]},"claim":{"kind":"code","ref":"src/commands/ab.md:103"}},
+  {"t":"A blind judge returns a verdict","b":"One \u003ccode>mycommand-ab-judge\u003c/code> subagent reads both outputs under their numbers and returns a verdict, a confidence and its reasons. Its definition holds only \u003ccode>Read\u003c/code>.","nodes":["ab","judge"],"edges":["e_judge"],"packets":[{"p":["e_judge"],"c":"req"},{"p":["-e_judge"],"c":"res"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Judge blind"]},"claim":{"kind":"code","ref":"src/commands/ab.md:103"}},
+  {"t":"The report, then your pick","b":"A side-by-side table and both outputs whole, then the verdict. Only after that does one question ask for your pick: A, B, Tie or Don’t record. The pick is the label; the verdict is only a feature of it.","nodes":["ab"],"edges":[],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Report, take the pick, record, tear down","**Take the pick.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:125"}},
+  {"t":"Record it, then tear down","b":"The trial is written to \u003ccode>~/.my-command/ab/&lt;trial&gt;/trial.json\u003c/code>. The arm branches were never pushed, so \u003ccode>worktree end\u003c/code> takes \u003ccode>--force\u003c/code> here and only here.","nodes":["ab","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["**Record it.**","**Tear down, in worktree mode.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:151"}},
+  {"t":"Close in a text-only turn","b":"The last message has text and no tool call, and ends with \u003ccode>RETURN /ab\u003c/code>. The verdict and the pick are examples.","nodes":["ab"],"edges":[],"ui":{"reply":"Judge picked B (the five-line /pr) on fixture feat/some-branch; you agreed. Trial recorded. RETURN /ab","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/ab.md:197"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How /truncate cuts docs without losing a claim</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink);overflow-wrap:anywhere}.ttl[hidden]{display:none}
+header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.card[hidden]{display:none}
+#flow{width:100%;height:auto}
+.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
+.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
+.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
+.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
+pre{margin:0;max-width:100%;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,header{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<main class="grid">
+  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<script type="text/plain" id="src-md">
+…
+## Step 0 — Choose the workspace, then hand the pass to `/task`
+…
+This command does no branching, committing, or PR work of its own. It resolves **where** the pass happens, then delegates to `/task`, which owns workspace setup, commits, `/clean`, `/pr`, and worktree …
+…
+## Step 1 — Locate the bundle and learn its rules
+…
+1. Confirm `okq` is installed (`command -v okq`). If it isn't, say so, point at the install instructions in the [okq repo](https://github.com/mikevalstar/okq) (`cargo install okq`, unless this repo do …
+…
+3. **Read the bundle's own contract before touching a file.** Its README/index and any process spec it keeps about itself define which frontmatter keys it uses, which sections a doc type is required t …
+…
+## Step 2 — Build the queue
+…
+1. **Default — dirty docs only:** `okq --bundle &lt;dir&gt; find --where dirty=true --json`. These are the docs `/docs` (or a human following the bundle's spec) touched since the last density pass. `No conc …
+2. **`--all` / `-A`:** every concept — `okq --bundle &lt;dir&gt; find --json`.
+…
+## Step 3 — Evaluate each doc, one at a time
+…
+**Dispatch each doc's evaluation to its own fresh subagent** via the `Agent` tool, with **`subagent_type: "mycommand-doc-auditor"`**, in parallel batches of about four. Each evaluation means reading a …
+…
+**Override the model at this dispatch: pass `model: "opus"` on every one of these `Agent` calls.** The definition declares the cheap tier because `/docs` dispatches it to inventory claims against sour …
+…
+Every evaluation starts by taking a **claim inventory** — the list of things the doc asserts that a reader could act on or be wrong about:
+…
+## Step 4 — Apply, with a size guard
+…
+1. Apply the accepted cuts directly with `Edit`.
+2. **Verify the claim inventory survived.** Re-derive it from the edited doc and compare to the one from Step 3. Any claim that is missing is a bug in the edit, not a successful truncation — restore i …
+3. **The size guard:** a doc that would lose **more than 40% of its body** is confirmed with me first — show the before/after size and the cut list — unless `--yes` / `-y` was given. A cut that deep u …
+…
+## Step 5 — Verify and report
+…
+1. Regenerate what's generated: `okq --bundle &lt;dir&gt; index` if the bundle has generated `index.md` files.
+…
+3. Run the repo's own doc gate if it has one (e.g. `pnpm run check:commands`, the `docs` CI job's command). Report exactly what you ran.
+…
+## Close the run in a text-only turn
+…
+**Every run states its outcome on the way out, and *how* it states it depends on how this run was invoked.** One mechanic decides all three cases: in Claude Code an assistant message carrying text and …
+</script>
+
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How /truncate cuts docs without losing a claim";
+const SUB = "A walkthrough of src/commands/truncate.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"truncate.md"}};
+const NODES = [
+  {"id":"truncate","label":"/truncate","kind":"command","x":500,"y":220},
+  {"id":"task","label":"/task","kind":"command","x":500,"y":45},
+  {"id":"auditor","label":"mycommand-doc-auditor","kind":"agent","x":500,"y":395},
+];
+const EDGES = [
+  {"id":"e_task","from":"truncate","to":"task","label":"/task \u003ccriteria>"},
+  {"id":"e_aud","from":"truncate","to":"auditor","label":"Agent: mycommand-doc-auditor (opus)"},
+];
+const STEPS = [
+  {"t":"The pass is handed to /task","b":"\u003ccode>/truncate\u003c/code> does no branching or committing of its own. \u003ccode>/task\u003c/code> owns the worktree, commits, \u003ccode>/clean\u003c/code>, \u003ccode>/pr\u003c/code> and teardown, on a \u003ccode>docs/\u003c/code> branch.","nodes":["truncate","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"user":"/truncate --all","status":"STEP 0/6"},"code":{"f":"md","m":["## Step 0 — Choose the workspace, then hand the pass to `/task`","This command does no branching, committing, or PR work of its own."]},"claim":{"kind":"code","ref":"src/commands/truncate.md:49"}},
+  {"t":"The bundle and its contract are read","b":"okq must be installed. The bundle’s own README and process spec define its frontmatter and required sections before any file is touched.","nodes":["truncate"],"edges":[],"ui":{"status":"STEP 1/6"},"code":{"f":"md","m":["## Step 1 — Locate the bundle and learn its rules","3. **Read the bundle's own contract before touching a file.**"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:62"}},
+  {"t":"The queue is the dirty docs by default","b":"\u003ccode>okq find --where dirty=true\u003c/code> returns the docs touched since the last density pass. \u003ccode>--all\u003c/code> takes every concept, and an explicit scope ignores \u003ccode>dirty\u003c/code>.","nodes":["truncate"],"edges":[],"ui":{"status":"STEP 2/6"},"code":{"f":"md","m":["## Step 2 — Build the queue","1. **Default — dirty docs only:**","2. **`--all` / `-A`:**"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:69"}},
+  {"t":"Each doc gets its own auditor","b":"One \u003ccode>mycommand-doc-auditor\u003c/code> per doc, in batches of about four. Each starts with a claim inventory of what the doc asserts.","nodes":["truncate","auditor"],"edges":["e_aud"],"packets":[{"p":["e_aud"],"c":"req"},{"p":["-e_aud"],"c":"res"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["## Step 3 — Evaluate each doc, one at a time","Every evaluation starts by taking a **claim inventory**"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:87"}},
+  {"t":"The dispatch overrides the model","b":"The auditor definition declares the cheap tier for \u003ccode>/docs\u003c/code>’ inventory work. Judging density is harder, so this site passes \u003ccode>model: \"opus\"\u003c/code>.","nodes":["truncate","auditor"],"edges":["e_aud"],"packets":[{"p":["e_aud"],"c":"req"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["**Override the model at this dispatch: pass `model: \"opus\"`"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:91"}},
+  {"t":"Cuts are applied, then the claims re-checked","b":"The inventory is re-derived from the edited doc. A missing claim is a bug in the edit, and it is restored.","nodes":["truncate"],"edges":[],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["## Step 4 — Apply, with a size guard","2. **Verify the claim inventory survived.**"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:147"}},
+  {"t":"A deep cut is confirmed first","b":"A doc that would lose more than 40% of its body is shown before and after, unless \u003ccode>--yes\u003c/code> was given. The figure is an example.","nodes":["truncate"],"edges":[],"ui":{"error":"docs/features/mc.md would lose 52% of its body: confirm? (example)","status":"STEP 4/6"},"code":{"f":"md","m":["3. **The size guard:**"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:151"}},
+  {"t":"Index, validate, run the repo’s doc gate","b":"Generated indexes are rebuilt, \u003ccode>okq validate\u003c/code> runs until clean, and the repo’s own doc gate runs too.","nodes":["truncate","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 5/6"},"code":{"f":"md","m":["## Step 5 — Verify and report","3. Run the repo's own doc gate if it has one"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:155"}},
+  {"t":"Close in a text-only turn","b":"The last message names the docs cut and the PR, and ends with \u003ccode>RETURN /truncate\u003c/code>. The counts are examples.","nodes":["truncate"],"edges":[],"ui":{"reply":"Truncated 9 docs (−31% on average), every claim kept; opened docs PR #222. RETURN /truncate","status":"STEP 5/6"},"code":{"f":"md","m":["## Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/truncate.md:174"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+let i = 0, timer = null, tab = Object.keys(FILES)[0];
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+function drawFlow(s) {
+  const svg = $('flow'); svg.replaceChildren();
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    svg.append(g);
+  }
+  const labels = EDGES.map((e) => {
+    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
+    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    return g;
+  });
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    svg.append(g);
+  }
+  svg.append(...labels);
+  for (const pk of s.packets ?? []) {
+    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
+    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
+    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
+    svg.append(c);
+  }
+}
+
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  $('ui').innerHTML = out.join('');
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+function drawCode(s) {
+  if (s.code?.f) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+go(0);
+})();
+</script>
+</body>
+</html>
