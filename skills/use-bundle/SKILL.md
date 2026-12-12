@@ -14,7 +14,9 @@ it is, does the request, and files what the work learned back into the vault.
 Context comes from the vault and nowhere else. Load no repository `docs/`, no
 other folder, and no other bundle as context, even one registered for the same
 repository. Reading code or files the request itself names is part of doing the
-request, not context loading.
+request, not context loading. The one exception is opt-in: `--also` names other
+registered bundles to search for this request. Without it, no other bundle is
+read.
 
 Never write, edit, or offer to edit an `AGENTS.md` or `CLAUDE.md`, in the
 repository or inside the vault. A repository can hold several bundles, all
@@ -26,9 +28,15 @@ Parse leading flags off the user's arguments; the rest is the request.
 
 - `--vault <name|path>` — which bundle to use when the repository has several. A
   name is the vault folder's name, such as `tmp`.
+- `--also <name>[,<name>...]` — other registered bundles to search for this
+  request, on top of this run's vault. A name is a vault's label
+  (`<repo folder>/<vault folder>`, such as `claude-proxy/tmp`), its repository's
+  folder name, or its path. Only step 4 reads them: their README, standing
+  context and pinned entries are not loaded, and nothing is written to them. Off
+  by default.
 - `--budget <kb>` — how much entry text to load, in KB of file size. Default 120,
   about 30,000 tokens. The README and the standing context count against it
-  first.
+  first. `--also` entries share the same budget.
 
 With no request, stop after finding the vault and ask what to do.
 
@@ -70,8 +78,15 @@ together instead of one per turn: one `my-command-tools bundle search <vault>
 case-insensitive), plus `bundle ls <vault>` with `--kind`, `--tag` or `--status`
 where the request names one. Every result carries `bytes`, `updated` and `days`.
 
-Score each candidate by how many probes hit it, then by recency, and read from
-the top in one batch until the next file would cross the budget. Never read the
+With `--also`, add one `my-command-tools bundle search --vault <also names>
+"<keyword>" --limit 20` per keyword to the same batch. Drop any hit whose
+`vaultPath` is this run's vault. Each remaining hit carries `vault`, `vaultPath`
+and `repo`, and its `path` is relative to `vaultPath`. Name every `unknown` and
+`skipped` vault in step 5.
+
+Score each candidate by how many probes hit it, then by recency, with this run's
+vault always ahead of an `--also` vault, and read from the top in one batch
+until the next file would cross the budget. Never read the
 whole vault, and never read a file the CLI did not list: the CLI applies
 `.bundleignore`, and a path it hides stays hidden. Name a non-text candidate
 rather than reading it, unless the request is about it.
@@ -83,21 +98,28 @@ and for this request: one line per entry with its title, its vault-relative
 path, and its `updated` date. Flag every entry whose `days` is 30 or more as
 stale, with its age. Then one line each for what was skipped for budget and what
 was looked for and not found. A stale entry is still loaded; the flag means a
-claim it makes is checked before the work rests on it.
+claim it makes is checked before the work rests on it. With `--also`, split the
+request group by vault, this run's vault first, and mark every entry from
+another vault as from that vault's label and not checked against this
+repository.
 
 ## 6. Do the request
 
 Do what the request asks, with the loaded entries as context. Cite an entry by
 its vault-relative path where a decision rests on it. Where an entry and the
 repository disagree, the repository is the current state and the entry is
-history; say which one you followed. When the request is another workflow, run
+history; say which one you followed. That rule covers this run's vault only:
+an `--also` entry describes another repository, so treat it as background and
+say so wherever a decision rests on it. When the request is another workflow, run
 that skill with the request plus a short summary of the loaded context, and its
 own rules apply in full.
 
 ## 7. Write back
 
 Write to the vault only through the CLI, so every write is committed in the
-vault's own repository:
+vault's own repository. Every write goes to this run's vault, never an `--also`
+vault; a fix to an entry loaded from one is logged as a `bundle gap` here
+instead:
 
 - Something new was learned: write it to a scratch file, then run
   `my-command-tools bundle new <vault> <kind> "<title>" --body-file <file>`

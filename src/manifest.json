@@ -302,7 +302,7 @@
       "claudeProxy": "none"
     },
     "use-bundle": {
-      "flags": ["--budget", "--vault"],
+      "flags": ["--also", "--budget", "--vault"],
       "verbs": ["bundle"],
       "stores": [],
       "claudeProxy": "none"

@@ -776,6 +776,64 @@ test('search finds text only in files ls lists, never in what .bundleignore hide
   assert.throws(() => call(['search', vault]), /needs <path> <query>/);
 });
 
+test('search --all and --vault reach every registered vault, tag each hit, and skip what is not a bundle', () => {
+  const root = sandbox();
+  const alpha = join(root, 'alpha', 'tmp');
+  const beta = join(root, 'beta', 'tmp');
+  call(['init', alpha], { 'no-git': true });
+  call(['init', beta], { 'no-git': true });
+  put(join(alpha, 'research', 'a.md'), '# A\n\nThe ZEBRAQUARTZ gateway.\n');
+  put(join(beta, 'research', 'b.md'), '# B\n\nzebraquartz again.\n');
+  put(join(beta, 'setup', '.env'), 'ZEBRAQUARTZ=secret\n');
+  // The rows init wrote carry no repo (the sandbox is not a git repo), so give them one to
+  // exercise the label. Then add a registered folder that is not a bundle, and one deleted
+  // since it was registered.
+  const registry = String(process.env.MY_COMMAND_BUNDLES_FILE);
+  const data = JSON.parse(readFileSync(registry, 'utf8'));
+  data.bundles[0].repo = join(root, 'alpha');
+  data.bundles[1].repo = join(root, 'beta');
+  const bare = join(root, 'gamma', 'tmp');
+  put(join(bare, 'notes.md'), 'zebraquartz in a plain folder\n');
+  data.bundles.push({ repo: join(root, 'gamma'), path: bare }, { repo: null, path: join(root, 'gone') });
+  writeFileSync(registry, JSON.stringify(data));
+
+  const everywhere = call(['search', 'zebraQuartz'], { all: true });
+  assert.equal(everywhere.scope, 'all');
+  assert.deepEqual(
+    everywhere.hits.map((/** @type {any} */ hit) => `${hit.vault}:${hit.path}`),
+    ['alpha/tmp:research/a.md', 'beta/tmp:research/b.md'],
+  );
+  assert.equal(everywhere.hits[0].vaultPath, alpha);
+  assert.equal(everywhere.hits[0].repo, join(root, 'alpha'));
+  assert.deepEqual(
+    everywhere.skipped.map((/** @type {any} */ s) => [s.name, s.reason]),
+    [
+      ['gamma/tmp', 'no .bundleignore'],
+      ['gone', 'missing'],
+    ],
+  );
+  // The .env inside a searched vault stays hidden, as it does for a one-vault search.
+  assert.equal(
+    everywhere.hits.some((/** @type {any} */ hit) => hit.path.includes('.env')),
+    false,
+  );
+
+  // Named by label, by repo folder, and by path; an unknown name is reported, not an error.
+  const named = call(['search', 'zebraquartz'], { vault: `beta,${alpha},nope` });
+  assert.equal(named.scope, 'named');
+  assert.deepEqual(named.vaults.map((/** @type {any} */ v) => v.name).sort(), ['alpha/tmp', 'beta/tmp']);
+  assert.deepEqual(named.unknown, ['nope']);
+  assert.deepEqual(
+    call(['search', 'zebraquartz'], { vault: 'alpha/tmp' }).hits.map((/** @type {any} */ h) => h.vault),
+    ['alpha/tmp'],
+  );
+
+  assert.throws(() => call(['search', 'x'], { all: true, vault: 'alpha' }), /--all or --vault, not both/);
+  assert.throws(() => call(['search'], { all: true }), /needs <query>/);
+  // Without either flag, search still needs one vault path: nothing becomes cross-vault by default.
+  assert.throws(() => call(['search']), /needs the vault <path>/);
+});
+
 test('ls --pinned lists only entries pinned in their frontmatter', () => {
   const vault = join(sandbox(), 'tmp');
   call(['init', vault]);

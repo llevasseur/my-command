@@ -293,7 +293,29 @@ business context a request needs before the work starts. See [use-bundle](../fea
    entry, `bundle gap` for missing context.
 
 Scope: a run reads only its own vault, never the repo's `docs/` or another folder as context.
-Reading across bundles is out of scope for now.
+
+### Reading across bundles, opt-in
+
+The device registry already lists every vault. Reading more than one is opt-in, and a run
+with no opt-in flag behaves exactly as above.
+
+- **`bundle search --all <query>` or `--vault <name>[,<name>...] <query>`** runs the
+  per-vault search over every registered vault, or the named ones. It applies the same
+  `.bundleignore` filtering. A name is the vault's label (`<repo folder>/<vault folder>`), its
+  folder name, its repo's folder name, or its path; most vaults are named `tmp`, so the folder
+  name alone rarely picks one. Each hit carries `vault`, `vaultPath` and `repo`. A registered
+  vault with no `.bundleignore`, or one that no longer exists, is listed under `skipped` and
+  not searched, and an unmatched name is listed under `unknown`. Neither is an error.
+- **`/use-bundle --also <name>[,<name>...]`** adds those searches to step 4. The home vault
+  stays primary: its hits rank first under the same budget, and its standing context and pinned
+  entries are the only ones loaded. The loaded list groups entries by vault.
+- **The repo-wins rule covers the home vault only.** An entry from another vault describes
+  another repo, so it is labelled as not checked against this one.
+- **Writes go only to the home vault.** No subverb writes across vaults, and `/use-bundle`
+  logs a wrong entry in another vault as a `gap` in its own.
+
+Not opt-in, and still out of scope: a device-level vault that belongs to no repo, and loading
+another vault's README or standing context.
 
 Commands that produce scratch output file it into the vault when `bundle where` finds exactly
 one, through a shared snippet; `/artifact` does, with `--attach` for its HTML page.
