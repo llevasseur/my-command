@@ -1491,31 +1491,31 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--idea <slug>[,<slug>...]` / `-i <slug>`",
-        "build the **named** ideas, one PR each."
+        "the named ideas (slugs, never titles)."
       ],
       [
         "`--area <area>[,<area>...]` / `-A <area>`",
-        "build **every available idea filed under those areas**."
+        "every available idea in those areas: the seeded `ui-ux`, `infrastructure`, `code-quality`, `services`, `commands`, any area an `/ideate` run invented, and `Unfiled` for rows with no area."
       ],
       [
         "`--repo <slug>`",
-        "override the repo filter."
+        "the repo filter, defaulting to the `git remote get-url origin` slug."
       ],
       [
         "`--max <n>`",
-        "cap how many ideas one run dispatches."
+        "default 5, applied only with no selector."
       ],
       [
         "`--dry-run` / `-n`",
-        "report the selection, each idea's file scope and stated dependencies, the downstream command, and the dispatch schedule Step 4 would use, then stop."
+        "report the selection, scopes, dependencies, downstream command, and schedule, then stop: no claim, subagent, branch, PR, or mark."
       ],
       [
         "`--delegate <command>` / `-D <command>`",
-        "which command each accepted idea is dispatched to: **`task` (default)** or `god`."
+        "`task` (default; stops at an open PR) or `god` (merges into the merge target without asking)."
       ],
       [
         "`--into <branch>`",
-        "the **merge target**, forwarded to each `/god`."
+        "the merge target forwarded to each `/god`; dropped and reported under `task`."
       ]
     ]
   }
