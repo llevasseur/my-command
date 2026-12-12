@@ -205,7 +205,7 @@
     },
     "pr": {
       "flags": ["--base", "--draft", "--spec"],
-      "verbs": ["identity", "pr", "section", "state", "workflow", "worktree"],
+      "verbs": ["pr", "state", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
