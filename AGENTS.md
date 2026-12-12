@@ -132,8 +132,10 @@ and more than 5 uppercase MUST/NEVER/CRITICAL in one file. Fix a hit in `src/com
 `src/shared/`, then run `./scripts/build-plugin.sh`.
 
 It also runs `scripts/build-guide.mjs --check` (`pnpm check:guide`), which fails when a command
-is missing from `NAV` in `docs/guide/curated.js` or `docs/guide/commands.generated.js` is
-stale. Fix it by adding the command to `NAV` and running `node scripts/build-guide.mjs`.
+is missing from `NAV` in `docs/guide/curated.js`, has no walkthrough at
+`docs/guide/walkthroughs/<name>.html`, or `docs/guide/commands.generated.js` is stale. Fix it
+by adding the command to `NAV`, building the walkthrough with `/artifact --template command-run
+--out docs/guide/walkthroughs/<name>.html <name>`, and running `node scripts/build-guide.mjs`.
 
 Docs also validate: `okq --bundle docs validate` (and `okq --bundle docs index` to refresh
 the generated `docs/**/index.md` after adding a feature doc).

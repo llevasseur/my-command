@@ -5,6 +5,13 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-12
+
+### Added
+
+- **Every command page in the guide plays a walkthrough of one run.** Each of the 37 commands has an `/artifact --template command-run` page that steps through its dataflow, the command text behind each step, and what you see. The page is embedded in a frame on the command's guide page, with a link to open it full screen. `pnpm check:guide` fails when a command has no walkthrough.
+- **The guide fills in every command.** Each command page now shows an example, an "Ends with" line, and what it runs and is run by. The Pick a command table lists every command.
+
 ## 2026-12-11
 
 ### Added

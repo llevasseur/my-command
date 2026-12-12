@@ -1,7 +1,7 @@
-// Hand-written guide content. Each command's description, steps, flags and summary are
-// generated into commands.generated.js by scripts/build-guide.mjs; everything here is curated.
-// `pnpm check:guide` fails when a command in src/commands/ is missing from NAV, or when
-// anything below names a command that does not exist.
+// Hand-written guide content. Each command's description, steps, flags, summary and walkthrough
+// path are generated into commands.generated.js by scripts/build-guide.mjs; everything here is
+// curated. `pnpm check:guide` fails when a command in src/commands/ is missing from NAV or has no
+// walkthrough, or when anything below names a command that does not exist.
 //
 // Text fields accept three marks: `code`, **bold**, and [[name]] for a link to a command page.
 
@@ -49,17 +49,44 @@ window.MC_GUIDE_CURATED = {
     ['Change a PR that already exists', 'fb', 'Add `-t <branch>` when you are not on that branch.'],
     ['Get a second opinion on a PR, and have the findings fixed', 'review', ''],
     ['Make several related changes at once', 'manage', 'Run it with `--dry-run` first to read the plan.'],
+    ['Plan a multi-PR campaign as markdown in the repo', 'wayfinder', ''],
     ['Take one large idea all the way to merged', 'dev', ''],
+    ['Build the ideas someone accepted on the dashboard', 'work', ''],
     ['Prove a branch works in the real app', 'verify', ''],
     ['Clear the conflicts on my open PRs', 'mc', ''],
+    ['Merge the open Dependabot PRs', 'merge-deps', 'Run it with `--dry-run` first to see the list.'],
     ['Only trim the comments on my branch', 'clean', ''],
     ['Only push and open the PR', 'pr', ''],
+    ['Add a changelog entry for what I just did', 'changelog', ''],
     ['Draw the architecture a change produces', 'diagram', ''],
     ['Explain how something works, step by step, in one HTML page', 'artifact', ''],
     ['Bring a doc bundle back in line with the code', 'docs', ''],
+    ['Cut docs down without losing a claim', 'truncate', ''],
+    ['Turn a scratch folder into a vault agents can use', 'bundle', ''],
+    ['Do a request with that vault loaded as context', 'use-bundle', ''],
+    ['Propose features worth building, with evidence', 'ideate', ''],
+    [
+      'Fix what my agent keeps doing the slow way',
+      'improve',
+      'It runs [[judge]] first; run that alone to only check the findings.',
+    ],
+    ['Teach my worktrees to set themselves up', 'task-bootstrap', 'Once per repo.'],
+    ['Update the installed commands', 'sync', ''],
     ['Catch up on what changed while I was away', 'standup', ''],
     ['Resume a session that stopped partway', 'revive', ''],
+    ['Create or move a Jira ticket for this work', 'ticket', ''],
+    ['Find out what is slowing my machine down', 'health', ''],
     ['Hand a request to another agent or session', 'cp', ''],
+    ['Check whether it is safe to compact this conversation', 'trim', ''],
+    ['Keep the prompt cache warm while I step away', 'warm', ''],
+    ['Read a post on X', 'read-tweet', ''],
+    ['Compare two versions of a command on the same task', 'ab', ''],
+    [
+      'Learn the real name for something I can only describe',
+      'teach',
+      'Run [[lookup]] first to see whether it is already taught.',
+    ],
+    ['Borrow a skill for one task and give it back', 'learn', ''],
   ],
 
   IDEAS: [
@@ -100,19 +127,13 @@ window.MC_GUIDE_CURATED = {
   //   runs     commands this one runs;  runBy  commands that run this one
   //   note     [title, body] for a callout under the steps
   //   links    [{ href, label, text? }] extra links on the page; a relative href resolves against this folder.
+  // The walkthrough each page embeds is docs/guide/walkthroughs/<name>.html, found by build-guide.
   PAGES: {
     task: {
       example: '/task add a dark-mode toggle to the settings page',
       ends: ['open', 'an open PR'],
       runs: ['verify', 'clean', 'pr'],
-      runBy: ['fb', 'god', 'manage'],
-      links: [
-        {
-          href: 'walkthroughs/task.html',
-          label: 'Walkthrough: one /task run, step by step',
-          text: 'flow, code and what you see, built with `/artifact --template command-run`',
-        },
-      ],
+      runBy: ['fb', 'god', 'manage', 'wayfinder', 'docs', 'truncate', 'improve', 'work'],
     },
     fb: {
       example: '/fb -t feat/dark-mode the toggle should keep its state after a reload',
@@ -138,51 +159,138 @@ window.MC_GUIDE_CURATED = {
     clean: {
       example: '/clean',
       ends: ['idle', 'uncommitted comment edits, for you or the calling command to commit'],
-      runBy: ['task'],
+      runBy: ['task', 'task-bootstrap', 'revive'],
     },
     pr: {
       example: '/pr --draft',
       ends: ['open', 'an open or updated PR'],
-      runBy: ['task'],
+      runBy: ['task', 'task-bootstrap', 'revive', 'wayfinder'],
     },
     mc: {
       example: '/mc -t feat/dark-mode',
       ends: ['idle', 'each branch pushed and current with its base'],
       runBy: ['god', 'merge-deps'],
     },
+    diagram: {
+      example: '/diagram -t 214 the new retry path',
+      ends: ['idle', 'one Mermaid diagram in the PR description, no code changed'],
+    },
+    changelog: {
+      example: '/changelog',
+      ends: ['idle', 'one entry in CHANGELOG.md, uncommitted unless the repo commits it with the work'],
+      runBy: ['task-bootstrap'],
+    },
     god: {
       example: '/god --fix 2 raise the request timeout to 30 seconds',
       ends: ['merged', 'the PR merged and the target branch pulled locally'],
       runs: ['task', 'review', 'mc', 'fb'],
-      runBy: ['manage', 'work'],
-      links: [
-        {
-          href: 'walkthroughs/god.html',
-          label: 'Walkthrough: one /god run, step by step',
-          text: 'flow, code and what you see, built with `/artifact --template command-run`',
-        },
-      ],
+      runBy: ['manage', 'work', 'wayfinder', 'dev'],
       note: [
         'Merged red',
         'A red verdict from [[verify]] does not block the merge; green CI is enough. The closing report labels such a PR “merged red” so a person knows to look at it first. Nothing is merged with `--admin`, pushed straight to the target, or force-pushed.',
       ],
+    },
+    'merge-deps': {
+      example: '/merge-deps --dry-run',
+      ends: ['merged', 'each green Dependabot PR merged, and the red ones listed'],
+      runs: ['mc'],
     },
     manage: {
       example: '/manage --dry-run add CSV export to the reports, usage and billing pages',
       ends: ['open', 'one PR per piece and a single combined report'],
       runs: ['task', 'god', 'fb', 'work'],
       runBy: ['dev'],
-      links: [
-        {
-          href: 'walkthroughs/manage.html',
-          label: 'Walkthrough: one /manage run, step by step',
-          text: 'flow, code and what you see, built with `/artifact --template command-run`',
-        },
-      ],
       note: [
         'Why /task is the default',
         'This command multiplies whatever it hands work to. Eight unattended merges from one line is a different risk from one, so `--delegate god` has to be typed.',
       ],
+    },
+    wayfinder: {
+      example: '/wayfinder start auth-revamp move sessions to signed cookies',
+      ends: ['open', 'the campaign map updated, and the PR for whichever step ran'],
+      runs: ['task', 'god', 'pr'],
+      runBy: ['dev'],
+    },
+    work: {
+      example: '/work --area export',
+      ends: ['open', 'one PR per accepted idea, each marked shipped in the ledger'],
+      runs: ['task', 'god'],
+      runBy: ['manage'],
+    },
+    dev: {
+      example: '/dev add per-repo rate limits to the proxy',
+      ends: ['merged', 'one campaign PR merged, with each decision recorded as an ADR'],
+      runs: ['wayfinder', 'manage', 'god'],
+    },
+    ideate: {
+      example: '/ideate --area export',
+      ends: ['idle', 'up to three proposals recorded in the ledger, for a person to accept'],
+      note: [
+        'Proposal only',
+        'It opens no branch and writes no code. A person accepts or rejects each proposal on the dashboard, and [[work]] builds the accepted ones.',
+      ],
+    },
+    improve: {
+      example: '/improve --range 2-9',
+      ends: ['open', 'one PR per repo, with the shipped suggestions flagged done'],
+      runs: ['judge', 'task'],
+    },
+    judge: {
+      example: '/judge --range 2-9',
+      ends: ['idle', 'a confirmed or dismissed verdict on every fired suggestion'],
+      runBy: ['improve'],
+    },
+    docs: {
+      example: '/docs --refresh --add',
+      ends: ['open', 'one docs-only PR'],
+      runs: ['task'],
+    },
+    truncate: {
+      example: '/truncate --all',
+      ends: ['open', 'one docs-only PR, every claim kept'],
+      runs: ['task'],
+    },
+    artifact: {
+      example: '/artifact --from src/server/stream.ts how a chat reply streams to the browser',
+      ends: ['idle', 'one self-contained HTML file, nothing committed'],
+      note: [
+        'Walking a command run',
+        '`--template command-run` fixes the panels to flow, code and what you see, and draws only the command, its `my-command-tools` verbs, `git`/`gh` calls and subagents. Every command page in this guide embeds a walkthrough built with it, this one included.',
+      ],
+    },
+    bundle: {
+      example: '/bundle ./tmp --apply',
+      ends: ['idle', 'a vault in the scratch folder, or the plan for one'],
+    },
+    'use-bundle': {
+      example: '/use-bundle draft the pricing FAQ from what we decided',
+      ends: ['idle', 'the request done, and what it learned saved to the vault'],
+    },
+    'task-bootstrap': {
+      example: '/task-bootstrap pnpm monorepo with prisma',
+      ends: ['open', 'a PR adding the repo’s own worktree bootstrap'],
+      runs: ['changelog', 'clean', 'pr'],
+    },
+    sync: {
+      example: '/sync',
+      ends: ['idle', 'the installed commands at the latest version'],
+    },
+    standup: {
+      example: '/standup --since yesterday',
+      ends: ['idle', 'a report of what changed and what to do next, nothing written'],
+    },
+    revive: {
+      example: '/revive 7f3c2a10-…',
+      ends: ['open', 'the interrupted run finished, usually as a PR'],
+      runs: ['clean', 'pr'],
+    },
+    ticket: {
+      example: '/ticket create story add CSV export to the reports page',
+      ends: ['idle', 'a Jira item created, moved or linked'],
+    },
+    health: {
+      example: '/health --fix',
+      ends: ['idle', 'a ranked report by owner, and fixes applied only under `--fix`'],
     },
     cp: {
       example: '/cp task fix the flaky login test we just found',
@@ -192,38 +300,36 @@ window.MC_GUIDE_CURATED = {
         'The default changes: it starts a new thread with the composed line and replies with a link to it.',
       ],
     },
-    dev: {
-      example: '/dev add per-repo rate limits to the proxy',
-      ends: ['merged', 'one campaign PR merged, with each decision recorded as an ADR'],
-      runs: ['wayfinder', 'manage', 'god'],
-      links: [
-        {
-          href: 'walkthroughs/dev.html',
-          label: 'Walkthrough: one /dev run, step by step',
-          text: 'flow, code and what you see, built with `/artifact --template command-run`',
-        },
-      ],
+    trim: {
+      example: '/trim',
+      ends: ['idle', 'a TRIM or CONTINUE verdict, with a /compact line when it is safe'],
     },
-    work: {
-      example: '/work --area export',
-      ends: ['open', 'one PR per accepted idea, each marked shipped in the ledger'],
-      runs: ['task', 'god'],
-      runBy: ['manage'],
-      links: [
-        {
-          href: 'walkthroughs/work.html',
-          label: 'Walkthrough: one /work run, step by step',
-          text: 'flow, code and what you see, built with `/artifact --template command-run`',
-        },
-      ],
+    warm: {
+      example: '/warm --TTL 12',
+      ends: ['idle', 'this session registered with the proxy, armed by the reply'],
     },
-    artifact: {
-      example: '/artifact --from src/server/stream.ts how a chat reply streams to the browser',
-      ends: ['idle', 'one self-contained HTML file, nothing committed'],
-      note: [
-        'Walking a command run',
-        '`--template command-run` fixes the panels to flow, code and what you see, and draws only the command, its `my-command-tools` verbs, `git`/`gh` calls and subagents. The walkthroughs linked from [[task]], [[god]], [[manage]], [[dev]] and [[work]] were built with it.',
-      ],
+    'read-tweet': {
+      example: '/read-tweet https://x.com/someone/status/1234567890',
+      ends: ['idle', 'the post’s text, verbatim'],
+    },
+    ab: {
+      example: '/ab origin/main:src/commands/pr.md chore/pr-minimal:src/commands/pr.md --fixture feat/some-branch --',
+      ends: ['idle', 'a side-by-side report, a blind verdict, and your pick recorded'],
+    },
+    teach: {
+      example: '/teach the bouncy thing when a popover opens',
+      ends: ['idle', 'one sentence, printed and on your clipboard'],
+      runs: ['lookup'],
+    },
+    learn: {
+      example: '/learn -c "spring animation" build the drawer’s open gesture',
+      ends: ['idle', 'the task done with the skill, and the skill returned'],
+      runs: ['lookup'],
+    },
+    lookup: {
+      example: '/lookup the bouncy thing when a popover opens',
+      ends: ['idle', 'a term hit, a field hit or a miss, and nothing written'],
+      runBy: ['teach', 'learn'],
     },
   },
 };

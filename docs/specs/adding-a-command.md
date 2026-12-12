@@ -122,6 +122,8 @@ the mechanism: they are translations, not copies.
    GitHub Copilot CLI too, add it to `COPILOT_SKILLS` in `src/copilot/patch.mjs`
    and to the Installed list in the [Copilot surface](copilot-surface.md) spec.
 8. **Add it to the guide** — add the command to `NAV` in `docs/guide/curated.js`,
+   build its walkthrough with `/artifact --template command-run --out
+   docs/guide/walkthroughs/<name>.html <name>`, which the command page embeds,
    then run `node scripts/build-guide.mjs` and commit the regenerated
    `docs/guide/commands.generated.js`. Re-run the script after any change to a
    command's `description`, `argument-hint`, `## Step` headings, `## Flags`, or
@@ -135,8 +137,8 @@ the mechanism: they are translations, not copies.
    closing-turn directives plus the heading and every skill mirrors them, every
    command carries `shared/step-marker.md` and the closing turn still states the
    return marker, the two density paths keep `shared/rewrite-toward.md`, and the
-   guide lists every command with up-to-date generated data
-   (`build-guide.mjs --check`). Also
+   guide lists every command, each with a walkthrough, and has up-to-date
+   generated data (`build-guide.mjs --check`). Also
    confirm `okq --bundle docs validate` passes. This check runs in PR CI, so a
    missed step blocks the merge rather than shipping silently.
 
@@ -165,8 +167,8 @@ hand-edit has to set the flag or it silently misses both workflows. Do not bump
       skill, and feature doc.
 - [ ] Wizard listing and overwrite prompt include the command.
 - [ ] README and CHANGELOG mention the command.
-- [ ] The guide's `NAV` lists the command and `docs/guide/commands.generated.js`
-      is regenerated.
+- [ ] The guide's `NAV` lists the command, `docs/guide/walkthroughs/<name>.html`
+      exists, and `docs/guide/commands.generated.js` is regenerated.
 - [ ] Any flag/param change is reflected in the matching feature doc.
 - [ ] Every doc written or changed carries `dirty: true`.
 

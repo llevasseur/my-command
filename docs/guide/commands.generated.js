@@ -57,7 +57,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--rubric <text>`",
         "what the judge should weigh."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/ab.html"
   },
   "artifact": {
     "description": "Build one self-contained HTML explainer that plays a flow step by step through dataflow, UI, code, wire, evidence and before/after panels",
@@ -126,7 +127,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--list`",
         "show what the store holds and when each entry expires, instead of building one."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/artifact.html"
   },
   "bundle": {
     "description": "Turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault that agents read and write through my-command-tools bundle — plan by default, write with --apply",
@@ -175,21 +177,24 @@ window.MC_GUIDE_COMMANDS = {
         "`--target obsidian|app`",
         "which UI the run hands over."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/bundle.html"
   },
   "changelog": {
     "description": "Add a concise changelog entry to CHANGELOG.md for the work done in this session",
     "argumentHint": "[optional summary or area to record]",
     "summary": "Adds a factual changelog entry for the session's work, matching the repo's heading and grouping convention (dated vs. versioned, Added / Changed / Fixed) and held to the shape in `src/shared/changelog-entry-shape.md`. A gate in `scripts/check-changelog.mjs` fails a bullet that outgrows it.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/changelog.html"
   },
   "clean": {
     "description": "Clean up comments across a branch's committed changes (plus any uncommitted changes on top) — make them lean and to the point",
     "argumentHint": "[optional branch name] [optional path or scope to limit cleanup]",
     "summary": "Trims and deletes comments on the lines a branch changed, making them lean and to the point. Only touches comments — never code, logic, formatting, or behavior.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/clean.html"
   },
   "cp": {
     "description": "Compose another command's invocation and copy it to the clipboard, ready to paste into another agent — inside T3 Code, start it in a new thread instead",
@@ -209,7 +214,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--again` / `-a` `[slot]`",
         "restore the last copy to the clipboard from the stash instead of composing anything."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/cp.html"
   },
   "dev": {
     "description": "Take one complex idea all the way to merged, unattended — grill it against the repo's specs and ADRs, record every decision /dev made as a real ADR, chart it as a wayfinder campaign, build the tickets in waves through /manage, and land the campaign PR",
@@ -282,7 +288,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--resume <slug>`",
         "resume the surviving campaign named by `<slug>`."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/dev.html"
   },
   "diagram": {
     "description": "Draw the architecture a change produces as a Mermaid diagram and attach it to that change's PR",
@@ -343,7 +350,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--dry-run` / `-n`",
         "render the diagram in the reply and change nothing: no PR edit, no comment, no file write."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/diagram.html"
   },
   "docs": {
     "description": "Reconcile an okq doc bundle with the code via /task, then truncate dirty docs to high-signal prose without losing claims",
@@ -420,7 +428,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--yes` / `-y`",
         "apply without pausing for confirmation, including deletions and density cuts past the 40% size guard."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/docs.html"
   },
   "fb": {
     "description": "Implement a feedback request via /task — on the current branch by default, or inside a worktree of a named existing branch with --target; --no-implement verifies, cleans and PRs existing work without implementing",
@@ -440,7 +449,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--no-implement`",
         "implement nothing."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/fb.html"
   },
   "god": {
     "description": "Take a task all the way to merged — run /task (with /review woven in), resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.",
@@ -505,7 +515,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--draft` / `-d`",
         "**rejected**: a draft can't merge."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/god.html"
   },
   "health": {
     "description": "Report what is actually consuming this machine's CPU, memory, and energy as a ranked table with concrete fixes; --fix acts on the safe tier after confirming each item",
@@ -558,7 +569,8 @@ window.MC_GUIDE_COMMANDS = {
         "Free text",
         "focus terms."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/health.html"
   },
   "ideate": {
     "description": "Survey a repo and propose features or commands worth building — cite evidence a person already wrote down, record every proposal in the ledger, and exit pointing at the dashboard's Advice page, where a human accepts the ones /work may pick up",
@@ -603,7 +615,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--area <area>`",
         "the kebab-case area to survey for."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/ideate.html"
   },
   "improve": {
     "description": "Turn claude-proxy's session suggestions into an implemented improvement — read what the agent keeps doing the slow way, hand it to /task as criteria, escalate the ones whose last fix didn't hold, and flag what shipped as done",
@@ -648,7 +661,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--dry-run` / `-n`",
         "report the suggestions and the task criteria they compose into, then stop."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/improve.html"
   },
   "judge": {
     "description": "Judge claude-proxy's fired suggestions against the raw transcripts they came from — confirm the ones the sessions actually support with a note written from what the agent was doing, dismiss the ones the rule misread, and record both verdicts per bucket",
@@ -697,7 +711,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--days <n>`",
         "with `--report`, the window in days."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/judge.html"
   },
   "learn": {
     "description": "Lease a skill for one task and give it back, counting the install on the concept record /teach already writes",
@@ -750,7 +765,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--dry-run` / `-n`",
         "report the concept, the skill it would lease, and the lease itself."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/learn.html"
   },
   "lookup": {
     "description": "Read the hosted concept store before a term is named, so a concept the corpus already holds is never named a second time",
@@ -783,7 +799,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--limit` / `-l <n>`",
         "how many neighbours to list."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/lookup.html"
   },
   "manage": {
     "description": "Orchestrate one multi-part goal across existing commands — decompose it into units, assign a branch to each, and delegate every unit to its own subagent in waves that cannot collide",
@@ -848,14 +865,16 @@ window.MC_GUIDE_COMMANDS = {
         "`--into <branch>`",
         "the **merge target** every merging unit's PR is merged into, forwarded verbatim to each of them."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/manage.html"
   },
   "mc": {
     "description": "Merge each branch's own PR base branch into it (or a single target/current branch), resolve every merge conflict one by one, and push to origin. Invoke on /mc. Default: every open PR in this repo, each merged with its own base — stacked PRs included. --here / -h: only the current branch. --target / -t <branch>: only the named branch, in an isolated worktree.",
     "argumentHint": "[--here | -h] [--target | -t <branch>]",
     "summary": "Merges each branch's **own PR base branch** into it, resolves every conflict, and pushes. Handles machine-generated index/listing conflicts (e.g. okq-generated `index.md`) by regenerating rather than hand-merging.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/mc.html"
   },
   "merge-deps": {
     "description": "Batch-merge open non-draft Dependabot PRs into main, one by one. For each, first run /mc -t <branch> to merge main in and resolve conflicts, verify in an isolated worktree, then merge into main and clean the worktree. Invoke on /merge-deps.",
@@ -879,7 +898,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--dry-run` / `-n`",
         "list the PRs that would be processed, in order, then stop."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/merge-deps.html"
   },
   "pr": {
     "description": "Create or update a PR for the current branch with a concise bulleted description, written directly to GitHub",
@@ -924,14 +944,16 @@ window.MC_GUIDE_COMMANDS = {
         "`--spec <dir>`",
         "the spec folder this branch implements."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/pr.html"
   },
   "read-tweet": {
     "description": "Read a public X/Twitter post through a reader proxy, falling through an ordered list of prefixes until one returns the post text",
     "argumentHint": "<x.com post URL>",
     "summary": "Reads a public X/Twitter post and reports its text. X blocks direct automated reads, so the post is always fetched through a **reader proxy** — a forward proxy that fetches the URL from its own address and returns readability-extracted text.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/read-tweet.html"
   },
   "review": {
     "description": "Independently review an open PR, produce /fb-ready structured feedback, and apply it",
@@ -964,7 +986,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--here` / `-h`",
         "review the current branch's own PR **yourself**, in the current checkout."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/review.html"
   },
   "revive": {
     "description": "Resume an interrupted Claude Code session from its recorded transcript — find where it stopped, finish only what's outstanding, and carry the original workflow to its documented end",
@@ -1013,7 +1036,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--source <path>`",
         "read that file directly as the transcript, whatever it is."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/revive.html"
   },
   "standup": {
     "description": "Stand the developer up in this repo — what landed since their last commit (or --since), what it asks of them, and what to do next",
@@ -1050,14 +1074,16 @@ window.MC_GUIDE_COMMANDS = {
         "Free text",
         "focus terms (`/standup auth`, `/standup the toolkit`)."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/standup.html"
   },
   "sync": {
     "description": "Update the locally-installed MyCommand commands to the latest version on GitHub",
     "argumentHint": "[--check]",
     "summary": "Updates the locally-installed commands to the latest on GitHub. Detects how the commands are installed (symlinked personal clone, marketplace-synced personal copy, or plugin) and updates accordingly.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/sync.html"
   },
   "task": {
     "description": "Take a task from criteria to PR — set up an isolated branch/worktree, implement, then /clean and /pr (inline, or in one subagent with --sub)",
@@ -1142,7 +1168,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--jev`",
         "ask the judgement layer a question set at chosen points in this run and write the answers into the closing report beside what the run actually did."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/task.html"
   },
   "task-bootstrap": {
     "description": "Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a \"Worktree Setup\" doc section) that /task's Step 1.5 discovers and /verify reads. One-time per repo; keeps /task device- and project-agnostic.",
@@ -1186,7 +1213,8 @@ window.MC_GUIDE_COMMANDS = {
         "title": "Changelog, then /clean and /pr"
       }
     ],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/task-bootstrap.html"
   },
   "teach": {
     "description": "Learn the real name for something you can only describe, then leave with one Simplified Technical English sentence you can say back to any agent",
@@ -1235,7 +1263,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--here` / `-h`",
         "read the current repo (`Read`, `Grep`, `Glob`) so the sentence can name real components, files, and existing patterns."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/teach.html"
   },
   "ticket": {
     "description": "Create and move Jira work items from the repo's own Jira contract — create, move, link, show, and a thin default that infers the move from branch and PR state",
@@ -1280,14 +1309,16 @@ window.MC_GUIDE_COMMANDS = {
         "`--template <story|bug|chore|spike|technical>`",
         "force the description template."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/ticket.html"
   },
   "trim": {
     "description": "Decide whether the current conversation is safe to compact, then provide focused /compact instructions",
     "argumentHint": "",
     "summary": "Applies an evidence-backed safety rubric to the current conversation and, when every gate passes, emits a tailored `/compact` command. Read-only — it never edits files or runs mutating commands, and it never performs compaction itself (`/compact` is a Claude Code built-in only the user can invoke).",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/trim.html"
   },
   "truncate": {
     "description": "Rewrite-for-style pass over a doc bundle via /task — cut docs down to high-signal tokens without losing a single claim",
@@ -1344,7 +1375,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--yes` / `-y`",
         "apply without pausing, including cuts past the size guard in Step 4."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/truncate.html"
   },
   "use-bundle": {
     "description": "Do a request with the repo's bundle loaded as context — its README, its standing context and pinned entries, and only the entries the request needs — then write what was learned back into the bundle",
@@ -1397,7 +1429,8 @@ window.MC_GUIDE_COMMANDS = {
         "`--budget <kb>`",
         "how much entry text to load, in KB of file size."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/use-bundle.html"
   },
   "verify": {
     "description": "Close the loop on a branch — boot the repo's app, have an agent exercise the change in it, repair what it reports, and re-check until the verdict is green or the rounds run out",
@@ -1446,21 +1479,24 @@ window.MC_GUIDE_COMMANDS = {
         "`--smoke`",
         "also exercise the repo's own smoke scenarios, not just the diff."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/verify.html"
   },
   "warm": {
     "description": "Register this session with the claude proxy's cache-warming endpoint, armed by this run's own closing reply",
     "argumentHint": "[--TTL <hours>]",
     "summary": "Asks the claude proxy to hold this session's prompt cache open, so returning after a break reuses a warm cache instead of paying to rebuild one. The entire command is a single `POST` to the proxy's `/__warm` control endpoint. It reads no files, keeps no state, polls nothing, and needs no teardown — the registration is scoped to one session and expires on its own. It can still be released early, which is the one thing the command's first release got wrong; see Releasing early. Its one non-obvious rule is what it may say afterwards. The proxy answers that the registration is **pending**, and the command's own closing reply is the request that arms it, so the command reports it as armed by that reply and never asks the user for another message.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/warm.html"
   },
   "wayfinder": {
     "description": "Run a wayfinder — a named campaign of related work tracked as markdown plans in the repo rather than on an issue tracker: one base branch, a map of active tasks, one /task per ticket, and a summary appended as each lands",
     "argumentHint": "[--unattended] [--integration <branch>] [--here|-h] [--base <branch>] [--draft|-d] [--add|-a <command + prompt>[, <command + prompt>]] <start|add task|execute|complete|close> <description>",
     "summary": "A **wayfinder** is a named campaign of related work — several tasks that ship together — planned and executed entirely in markdown inside the repo, with no issue tracker and no project board. It cuts one base branch, keeps one map of active tasks, hands each ticket to `/task`, and appends a summary to the map as each ticket lands. It exists for the multi-task effort that is too large for one session but too small to be worth an issue-tracker layer that agents then have to keep in sync. Everything the campaign knows lives in files, so it is reviewable in a diff.",
     "steps": [],
-    "flags": []
+    "flags": [],
+    "walkthrough": "walkthroughs/wayfinder.html"
   },
   "work": {
     "description": "Build the ideas a human accepted — select them by slug or by area from the hosted ideas ledger, claim each one before any code is written, dispatch one /task (or /god) per idea in waves that cannot collide, and mark each shipped idea against its own PR",
@@ -1517,6 +1553,7 @@ window.MC_GUIDE_COMMANDS = {
         "`--into <branch>`",
         "the **merge target**, forwarded to each `/god`."
       ]
-    ]
+    ],
+    "walkthrough": "walkthroughs/work.html"
   }
 };

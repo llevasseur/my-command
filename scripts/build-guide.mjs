@@ -2,11 +2,13 @@
 // Generate the guide's per-command data, docs/guide/commands.generated.js, from the sources a
 // command already has: the frontmatter `description` and `argument-hint`, the `## Step`
 // headings and the `## Flags` section of src/commands/<name>.md, and the `## Summary` of
-// docs/features/<name>.md. The guide's curated content (NAV, STAGES, COVER, CHOOSE, IDEAS,
+// docs/features/<name>.md, plus the path of its walkthrough page, docs/guide/walkthroughs/<name>.html,
+// which the command page embeds. The guide's curated content (NAV, STAGES, COVER, CHOOSE, IDEAS,
 // GLOSSARY and the per-command PAGES extras) stays hand-written in docs/guide/curated.js.
 //
-// `--check` writes nothing and exits 1 when a command is missing from the guide, a curated
-// entry names a command that does not exist, or the generated file is out of date.
+// `--check` writes nothing and exits 1 when a command is missing from the guide or has no
+// walkthrough, a curated entry names a command that does not exist, or the generated file is out
+// of date.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,6 +18,8 @@ const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 export const GENERATED_PATH = join('docs', 'guide', 'commands.generated.js');
 export const CURATED_PATH = join('docs', 'guide', 'curated.js');
+// One /artifact --template command-run page per command, relative to docs/guide/.
+export const walkthroughHref = (name) => `walkthroughs/${name}.html`;
 // Pages the guide renders itself rather than from a command.
 export const SPECIAL_PAGES = ['', 'choose', 'ideas'];
 
@@ -151,16 +155,24 @@ export const listCommands = (root) =>
     .map((f) => f.slice(0, -3))
     .sort();
 
-/** The generated data for every command, keyed by name. Throws when a feature doc is missing. */
+/**
+ * The generated data for every command, keyed by name: its parsed sources plus `walkthrough`, the
+ * page's href when docs/guide/walkthroughs/<name>.html exists and null otherwise. Throws when a
+ * feature doc is missing.
+ */
 export const collect = (root) => {
   const data = {};
   for (const name of listCommands(root)) {
     const docPath = join(root, 'docs', 'features', `${name}.md`);
     if (!existsSync(docPath)) throw new Error(`docs/features/${name}.md is missing; the guide reads its Summary`);
-    data[name] = describeCommand(
-      readFileSync(join(root, 'src', 'commands', `${name}.md`), 'utf8'),
-      readFileSync(docPath, 'utf8'),
-    );
+    const href = walkthroughHref(name);
+    data[name] = {
+      ...describeCommand(
+        readFileSync(join(root, 'src', 'commands', `${name}.md`), 'utf8'),
+        readFileSync(docPath, 'utf8'),
+      ),
+      walkthrough: existsSync(join(root, 'docs', 'guide', href)) ? href : null,
+    };
   }
   return data;
 };
@@ -213,7 +225,11 @@ export const curatedProblems = (curated, commands) => {
 export const buildGuide = (root, { check = false } = {}) => {
   const commands = listCommands(root);
   const problems = curatedProblems(loadCurated(root), commands);
-  const text = render(collect(root));
+  const data = collect(root);
+  for (const [name, c] of Object.entries(data)) {
+    if (!c.walkthrough) problems.push(`/${name} has no walkthrough at docs/guide/${walkthroughHref(name)}`);
+  }
+  const text = render(data);
   const target = join(root, GENERATED_PATH);
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
   let wrote = false;

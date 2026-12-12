@@ -188,6 +188,13 @@
   .note h2 { margin-bottom: 6px; font-size: 1rem; }
   .note p { margin: 0; color: var(--soft); }
 
+  .walk-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  .walk-head a { font-size: 0.9375rem; }
+  .walk iframe {
+    display: block; width: 100%; height: min(880px, 82vh); min-height: 560px;
+    border: 1px solid var(--line); border-radius: 12px; background: #f6f5f1;
+  }
+
   .rel { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 0.9375rem; color: var(--soft); }
   .rel p { margin: 0; }
 
@@ -242,6 +249,10 @@
     .scrim { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.4); }
     .nav-open .scrim { display: block; }
     main { padding-top: 36px; }
+    .walk iframe {
+      width: calc(100% + 2 * clamp(20px, 5vw, 72px)); margin-inline: calc(-1 * clamp(20px, 5vw, 72px));
+      border-inline: 0; border-radius: 0;
+    }
     .pager { grid-template-columns: 1fr; }
     .pager a.next { grid-column: 1; }
   }
@@ -376,6 +387,13 @@
       : `<section><h2>What happens</h2><p class="intro">This command has no numbered steps. The full reference below describes its behavior.</p></section>`;
     const flags = c.flags.length ? `<section><h2>Flags</h2>${defs(c.flags)}</section>` : "";
     const note = p.note ? `<section class="note"><h2>${esc(p.note[0])}</h2><p>${fmt(p.note[1])}</p></section>` : "";
+    const walk = c.walkthrough
+      ? `<section class="block walk">
+          <div class="walk-head"><h2>Walkthrough</h2><a href="${esc(c.walkthrough)}" target="_blank" rel="noopener">Open full screen</a></div>
+          <p class="intro">One run of /${id}, step by step: the dataflow, the command text behind each step, and what you see. Use the player at the bottom of the frame, or click into it and press the arrow keys.</p>
+          <iframe src="${esc(c.walkthrough)}" title="Walkthrough of one /${id} run" loading="lazy"></iframe>
+        </section>`
+      : "";
     const links = (p.links ?? [])
       .map((l) => `<p><a href="${esc(l.href)}">${esc(l.label)}</a>${l.text ? ` · ${fmt(l.text)}` : ""}</p>`)
       .join("");
@@ -399,6 +417,7 @@
         <aside>${flags}</aside>
       </div>
       ${note}
+      ${walk}
       <div class="rel">${rel}</div>`;
   };
 

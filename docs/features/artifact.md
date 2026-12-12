@@ -74,8 +74,9 @@ It is a flag rather than a second skeleton because a command run needs different
 different player. The panel cards, the player code and the verify checks are shared, so one
 skeleton file is kept in two places instead of four.
 
-Walkthroughs for `task`, `god`, `manage`, `dev` and `work` are built with it and kept in
-`docs/guide/walkthroughs/`. Each command's guide page links to its walkthrough.
+Every command has a walkthrough built with it, kept at `docs/guide/walkthroughs/<name>.html`.
+Each command's guide page embeds its walkthrough in a frame, with a link to open it full screen,
+and `pnpm check:guide` fails when a command has none.
 
 ## Behavior
 
@@ -121,6 +122,6 @@ config names.
 - Store verb: `src/toolkit/verbs/artifact.mjs`
 - Player skeleton: `src/references/artifact.md` (Claude) and
   `skills/artifact/references/player.md` (Codex and Copilot)
-- Walkthroughs: `docs/guide/walkthroughs/<name>.html`, linked from `docs/guide/curated.js`
+- Walkthroughs: `docs/guide/walkthroughs/<name>.html`, one per command, embedded by `docs/guide/index.html`
 - Feature: [diagram](diagram.md) — the static, one-diagram counterpart for a pull request
 - Spec: [Adding a command](../specs/adding-a-command.md)
