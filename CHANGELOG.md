@@ -16,6 +16,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 - **Every command loads less end-of-run text.** The closing turn, its todo anchor and the step marker now state their rules in about a quarter of the length, and `/task` drops repeated rationale and generic advice, so each run spends fewer tokens on instructions.
 - **`/task`, `/work`, `/wayfinder`, `/manage`, `/ideate` and `/improve` are 45% to 66% shorter.** Each keeps its rules and drops the restated reasons, so a run loads fewer tokens before its first step.
+- **The Codex skills follow the shorter commands.** `task`, `work`, `wayfinder`, `manage`, `ideate` and `improve` match their condensed commands, every skill's closing turn and step marker are shortened to the new rules, and `task` keeps its `--spec`, `--add` and `--jev` instructions in reference files it reads only when the flag is set.
 
 ### Fixed
 

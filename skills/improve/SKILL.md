@@ -5,67 +5,171 @@ description: Turn claude-proxy session suggestions into implemented, evidence-ba
 
 # Improve Agent Workflows
 
-Parse `--range <spec>`, `--regressed`, `--dry-run`, task workspace flags, and optional scope. Read `CLAUDE_PROXY_STORE`; its parent log directory and repository define the suggestions CLI. Stop rather than guessing when the variable or checkout is unavailable.
+Improve the agentic workflow from evidence. claude-proxy reads every ten recorded sessions and reports what would have reached the same outcome in fewer steps. This workflow has `$judge` check those findings against the raw transcripts, turns the confirmed ones into task criteria, runs `$task` on them once per target repository, and marks what shipped so the next run does not re-propose it.
 
-**This workflow is advice only.** It reads the suggestions store and nothing else. The ideas a human accepted are built by `$work`, which owns the ideas ledger end to end — this workflow never reads it, never claims an idea, and never marks one. No flag here selects an idea, and none makes this workflow do that one's job.
+It reads the suggestions store and nothing else. The ideas ledger belongs to `$work`: this workflow never reads, claims, or marks an idea.
 
-A rule firing is not the same as something having gone wrong, so nothing composed here comes from unjudged rule output. Criteria come from **confirmed** suggestions only, and step 2 is what makes them confirmed. Judging is a precondition of composing: a run that composes no criterion has no unjudged output for a verdict to guard.
+Parse leading flags; anything left over is extra context that narrows which pending suggestions to act on and never adds work they do not support.
 
-1. List pending suggestions for the selected buckets as structured data. Keep each row's recurrence state and its resolved claim, which names the bucket, date, and note of the fix already applied to that rule. Group duplicates by underlying rule while retaining evidence and source sessions.
-2. Identify the **dirty** buckets in the range — complete and unjudged — and judge them with `$judge` before composing any criteria, then re-read the suggestions so they carry their verdicts. If none are dirty, every bucket already has verdicts and this step is done. **A failed judge run stops the command**: an errored call, a bucket recording fewer verdicts than it had fired suggestions, or a judge run that could not finish means stopping and bringing the user in — never fall back to composing criteria from unjudged output, because the dirty flag is the record that nobody has checked and a silent fallback makes a failed judge run indistinguishable from a clean bill of health. **There is no bucket cap**: judge the whole range however large it is, never narrowing it or dropping buckets to save reading. State the dirty bucket count and rough read cost first — about 55 KB of transcripts per bucket, 180 KB worst case — then judge at most five buckets per call, sequentially, until the range is done; chunking paces the reading and bounds a failure, it does not stop the run. An amnesty backfill records verdicts for transcripts nobody read, so name it as an option only when the user asks to skip the backlog and never run it unasked. A dry run does not skip this step — judging records verdicts about transcripts rather than claims that a fix shipped, and criteria are only worth reporting if they came from confirmed findings.
-3. Compose from confirmed rows only. **A dismissed row is excluded entirely** — not as a weaker criterion and not as a note on another one, because a dismissal is a verdict that the finding was never true. Where a confirmed row carries a judge enrichment note, **that note is the criterion's reason**: it was written from the transcripts by an agent that read the nodes the rule pointed at, which makes it better evidence than the rule's generated detail string. Where such a note says there was nothing to add beyond that detail, use the detail.
-4. Split the remaining rows by recurrence. A regressed row means a dated fix already shipped for that rule and later sessions tripped it anyway; it forms a separate criteria block that leads the brief. Status alone cannot make this split, because a regressed row is still pending. A mixed row spans the fix date and proves nothing, so it stays an ordinary finding. `--regressed` narrows the run to the regression block alone.
-5. For every regressed row, read the prior fix named in its resolved note, including when that note points at another repository. Record the files it changed and what it changed, then classify its mechanism on this ladder: prose rule in a repository instruction file; step written into the workflow that needs it; mechanical gate such as a hook, script, verification check, or changed default; removal of the affordance itself. Require the new fix to climb at least one rung, and forbid restating the previous rule at the same rung. A regressed row whose prior fix cannot be recovered has nothing to differ from, so treat it as an ordinary finding. A dismissed row never enters this track: regressed means a dated fix did not hold, dismissed means there was never anything to fix, and escalating a rung against a finding that was never true builds a gate to prevent something that did not happen.
-6. Recheck every suggestion against current source and repository history. Drop obsolete or already-fixed findings and never invent improvements not supported by evidence.
-7. Compose the remaining set into precise task criteria, naming the repository each change lands in. Dry run reports buckets, evidence, prior fixes with their rungs, and criteria without editing or marking.
+**The suggestions are the criteria.** Every change traces back to a suggestion with its own evidence and source sessions; add no improvement of your own. A suggestion whose last fix did not hold (`regressed`) takes its own track: step 4's escalation ladder and step 6's attempt chain.
 
-   Ask the tooling which rules it reports as **defective** — a rule that keeps firing on things the transcripts do not support is a defect in claude-proxy's own rule code, not noise to dismiss bucket after bucket forever. Dispatch each one as an ordinary criterion against the claude-proxy checkout's suggestions rule module, naming the buckets it was dismissed in and the dismissal reasons themselves as evidence: those reasons say what the rule counted versus what was happening, and that gap is the specification for the fix. Ask for the match to narrow so the dismissed cases stop firing without silencing the confirmed ones in the same buckets. This needs no new dispatch machinery, since the dispatch step already runs one subagent per repository and claude-proxy is one of those repositories. A suggestion whose fix belongs to claude-proxy's dashboard or recurrence model rather than its rule code still stays pending and is reported as out of scope.
+Open the first message of each step with `STEP <n>/<N>`: `<n>` copied from the
+step heading as written (`1.5` stays `1.5`), `<N>` the number of step headings.
+Write it once per entry, a re-entry after a correction included, and still name
+the step in prose.
 
-8. Group criteria by target repository and invoke `$task` once per repository with that repository's criteria, one invocation at a time with each result read before the next, since those briefs may reference each other across the escalation ladder. Most runs target one repository; the ladder makes more than one possible, because the rung that answers a regression often lives in a different checkout than the rule that failed. Give every invocation its explicit checkout path as the working directory and the forwarded workspace flags.
-9. From each task result and pull request, map only actually shipped criteria back to suggestion IDs. Mark those `done`; leave dropped, deferred, or failed items pending. Never mark a dismissed suggestion at all — done would claim a fix that does not exist, and a deliberate skip would record a real finding deferred. A criterion whose fix spanned repositories is marked only after every one of them has landed. For a suggestion that had regressed, the note records the attempt number, the rungs climbed from and to, the new pull request, and the prior one it supersedes, because the stored claim keeps only the most recent fix. **Never mark anything in the ideas ledger from here**: that store belongs to `$work`, a suggestion ID is a bucket-and-id rather than a slug, and a run that writes to it is recording a claim about work it did not do.
-10. Report implemented, already satisfied, deferred, and still-pending suggestions; which buckets were judged with how many confirmed versus dismissed; any defective rule dispatched; how many were regressed; and the pull request for each repository.
+## Flags
+
+- `--range <spec>` — session buckets to read: `9`, `2,3,9`, `2-9`, or a mix. Default: every bucket.
+- `--regressed` — the regression track only. Combines with `--range` and `--dry-run`. Without it both tracks run, regressions first.
+- `--dry-run` — judge, report the suggestions and composed criteria, then stop: no subagent, branch, pull request, or mark.
+- Flags the task workflow recognizes (working in place, `--base <branch>`, `--draft`, `--add <list>`, and any others in its flag list) pass straight through to every step 5 `$task`.
+- Anything else is extra context.
+
+## Step 1 — Resolve the claude-proxy dependency
+
+- Read `CLAUDE_PROXY_STORE` from the environment. Its parent is the **log directory**; the directory above that is the **claude-proxy checkout**, confirmed by its `server/package.json`.
+- Unset, a missing path, or no `server/package.json`: stop, say which failed, and say it must be exported in the shell environment. Never search for a checkout or guess a path.
+- Probe any optional variable in its own call with `|| true`.
+
+## Step 2 — Read the pending suggestions
+
+Statuses are `pending`, `done`, `skipped`, and `dismissed` (a judge found the rule misread the session). Read only `pending`. Run the CLI from the checkout with `LOG_DIR` pinned to the log directory (no server needed), in one batched pass:
+
+```sh
+LOG_DIR="<logDir>" pnpm --filter server suggestions list -s pending -d --json          # every bucket
+LOG_DIR="<logDir>" pnpm --filter server suggestions list -r 2-9 -s pending -d --json   # with --range
+```
+
+- `-d` adds `detail`, `evidence`, and `sources`; each row also has `bucket`, `label`, `id`, `severity`, `title`. `meta.missing` lists buckets that do not exist yet: name them and continue.
+- Nothing pending in the range: stop and say so.
+
+A regressed row is still `pending`; only `recurrence` tells it apart. Keep `recurrence` and `resolved` on every row.
+
+- `recurrence`: `none`, `historical`, `mixed`, or `regressed`. Only `regressed` takes the regression track. `mixed` straddles the claim and proves nothing, so it stays an ordinary finding; `historical` is hidden by default and not this workflow's business.
+- `resolved`: `{ bucket, updated, note }`, the `done` claim the regression broke; `note` is usually the prior pull request URL.
+- Report `meta.recurrences`' `regressed` count when there is one.
+
+With `--regressed`, narrow at the CLI with `--recurrence regressed`; if nothing is regressed, stop and say so.
+
+## Step 3 — Judge the dirty buckets before composing any criterion
+
+A fired rule is not evidence. Criteria come from **judged** suggestions only. Find the complete, unjudged buckets with `suggestions buckets --dirty --json` (plus `-r <spec>` with `--range`).
+
+- **None dirty:** go to step 4.
+- **Otherwise:** state the dirty count and read cost (about 55 KB per bucket, 180 KB worst case), then run `$judge -r <buckets>` at most 5 buckets per call, sequentially, until all are judged. Never narrow or drop buckets. Re-read the suggestions once, after the last chunk.
+- **A failed judge run stops the workflow.** An errored call, fewer verdicts than fired suggestions, or a judge run that could not finish: name the bucket, what failed, and what is still unjudged, and bring the user in. Never compose criteria from unjudged rule output.
+- **Amnesty** (`suggestions judge --amnesty`) records verdicts nobody read. Offer it only if the user asks to skip the backlog.
+
+`--dry-run` still judges, and the failure stop still applies.
+
+## Step 4 — Compose the task criteria
+
+Write criteria a task run can implement without the proxy.
+
+- **Exclude every dismissed row** entirely, not even as a note.
+- **A confirmed row's judge note is the criterion's reason**, with its `detail` kept as the count. A note saying it adds nothing beyond `detail` means use `detail`.
+- **Split tracks first:** `regressed` rows go to the regression track, which leads the brief; everything else is an ordinary finding.
+- Recheck each suggestion against current source and history; drop obsolete or already-fixed findings.
+
+Every criterion, both tracks:
+
+1. **Group by what would change**, within a track and never across one.
+2. **Keep the evidence attached:** the behavior to change, the reason, and the `bucket/id` pairs. The subagent sees nothing of this conversation.
+3. **Name where it lands:** usually instructions (a command source, an `AGENTS.md` rule, a repository convention). Name the repository and absolute path when the evidence supports one, else say undetermined.
+4. **Extra context filters;** it never adds criteria.
+5. **Another checkout is in scope** (step 5 dispatches there), and so is a defective claude-proxy rule (below).
+6. Report the criteria with their `bucket/id` pairs before going on, the regression block called out.
+
+**The regression track.** Only `regressed` rows enter; a dismissed row never does. For each:
+
+1. **Recover the prior fix** from `resolved.note` (a pull request URL may point at any repository) with `gh pr view <url> --json title,url,files,mergedAt` and `gh pr diff <url>`. Write the files it touched and a one-or-two-line summary into the criterion.
+2. **No recoverable prior fix** (`resolved` absent, empty note, or no resolvable URL): compose it as an ordinary finding and report it as regressed but unattributable.
+3. **Name the prior fix's rung and require a higher one:**
+   1. a prose rule an agent must remember (`AGENTS.md`);
+   2. a step written into the workflow that needs it;
+   3. a mechanical gate (hook, script, verify check, changed tool default);
+   4. removing the affordance, so the slow path no longer exists.
+
+   Restating the rule at the same rung, however much firmer, is forbidden: the rung is the mechanism class, not the wording.
+4. **Say what a rung-4 answer would be**, even when proposing rung 2 or 3. If the rule itself measures the wrong thing, propose that explicitly.
+
+**A defective rule gets a criterion.** `suggestions defects --json` lists them. Each becomes an ordinary criterion against claude-proxy:
+
+- **Target:** `packages/core/src/suggestions.ts` in the step 1 checkout, by absolute path.
+- **Evidence:** the buckets it was dismissed in and the dismissal reasons; that gap is the specification.
+- **Ask:** narrow what it matches so the dismissed cases stop firing without silencing the confirmed ones in the same buckets.
+
+A fix that belongs to claude-proxy's dashboard or recurrence model stays `pending` and is reported as out of scope.
+
+**`--dry-run` stops here**, reporting the confirmed suggestions (regression track first, with each prior fix and rung), the dismissals excluded, any defective rule, and the criteria. Nothing is marked.
+
+## Step 5 — Run the task: one subagent per repository
+
+Group criteria by repository and dispatch one subagent per repository, one at a time (briefs may reference each other across the ladder):
+
+```
+$task <pass-through flags> <the composed criteria for this repository>
+```
+
+- One per repository, not per suggestion, so each repository gets one pull request.
+- **Name the repository's absolute checkout path in the brief** and tell the task run to work there.
+- Each brief stands alone: the criteria, their source sessions, and for a regression the prior pull request, its files, and the rung to climb past. The regression block leads.
+- The task run owns the workspace, verification, commits, and pull request. Create no worktree, edit nothing, and commit nothing here.
+- Record each return: repository, branch, pull request, and which criteria were implemented versus dropped.
+
+## Step 6 — Flag what shipped
+
+Mark only what was implemented, one call per bucket, with the pull request as the note:
+
+```sh
+LOG_DIR="<logDir>" pnpm --filter server suggestions mark -r <bucket> -i <id>[,<id>...] -s done -n "<PR url>"
+```
+
+- Dropped, deferred, or unactioned suggestions stay `pending`. No pull request means mark nothing.
+- `-s skipped -n "<why>"` only for a suggestion deliberately passed over for a stated reason.
+- **Never mark a dismissed suggestion**, as `done` or `skipped`.
+- A criterion spanning repositories is marked only once every repository landed a pull request.
+- Never mark anything in the ideas ledger.
+- For a suggestion that had regressed, the note carries the history, since `resolved` keeps only the latest claim: `-n "attempt 2 (rung 1 → rung 3); <new PR url> supersedes <prior PR url>"`.
+
+Report at the end: the range read, buckets judged with confirmed versus dismissed counts, pending and regressed counts, any defective rule dispatched, the criteria shipped, each repository's pull request, what was marked `done` or `skipped`, and what stays `pending` and why.
+
+## Notes
+
+- If the pending set is thin, the run is small. An idea of your own goes to `$ideate`, then `$work`.
+- `done` is a dated claim that the change is in the noted pull request in every repository it needed. Mark after the subagents return, never before.
+- Buckets are fixed windows of ten sessions numbered oldest-first, so a bucket means the same sessions tomorrow.
+- A regressed suggestion has two honest readings: the fix did not hold at its rung (escalate), or the rule measures something no change here can address (report out of scope, leave `pending`).
 
 ## Closing turn
 
-Close the run in a text-only turn: one final message carrying text and zero tool
-calls, sent after the last tool call returns rather than alongside it. A run's
-outcome is recorded only from a message with no tool call in it, so ending on one
-— or bundling the report into one — records no outcome at all. Every ending owes
-that turn, including one that stops early, is blocked or refused, or hands work
-back to an invoking workflow.
+Close the run in a text-only turn: one final message with text and zero tool
+calls, sent after the last tool call returns. Only such a message records an
+outcome. How the run ends depends on how it was invoked:
 
-Which turn that is depends on how this run was invoked, and there are exactly
-three cases. Invoked directly by the user, this is the outermost run and it
-closes in a text-only turn as above. Invoked inline by another command in the
-same session, as a step of that invoker's own pipeline, it hands back without
-spending a text-only turn: the report and the return marker go out as text in
-the same message that carries the invoker's next tool call, so the turn
-continues into the invoker's next step instead of returning control to the user.
-A text-only turn there ends the whole assistant turn and strands every step the
-invoker still owes, which is how a live pipeline comes to read as abandoned.
-Dispatched as a subagent, it closes in its own text-only turn like an outermost
-run, because its final message is a report to the parent session rather than a
-turn in the parent's conversation. The return marker is written exactly once in
-all three cases, alone on the last line of the message that hands control back —
-never weakened, deferred to a later message, or dropped because the turn
-continues.
+- Invoked directly by the user, or dispatched as a subagent: close in a
+  text-only turn.
+- Invoked inline by another workflow in the same session: this run hands back
+  without spending a text-only turn. Write the report and the return marker as
+  text in the same message as the invoker's next tool call; a text-only turn
+  there would strand the invoker's remaining steps.
 
-Anchor that turn before the first tool call: put "close the run in a text-only
-turn" in the todo list as its own final item, because the todo list is live
-session state that a compaction carries forward and this prompt is not. Resolve it in the same tool-call turn as the run's last piece of real work,
-so the list is already clean when that turn returns and the only thing left
-to do is speak. Never leave marking it as a call of its own after the work
-ends: a run whose last scheduled action is a bookkeeping tool call ends on
-that call — the mark lands every time, and the message meant to follow it
-never arrives. A
-compaction boundary is a checkpoint, not an ending — a recap prompt, a
-background-task notification, or a session-continuation preamble each mean the
-run is still owed its turn, so answer in text alone, say where the run stands,
-and restore the todo item if it did not survive. Each side of a boundary
-records its own standing, because a run split across two transcripts is two
-runs to the record. Every message from the
-user opens a task in the same transcript, and only a reply carrying text
-and no tool call closes it, so answer a mid-run question, correction, or
-recap in text before returning to tool calls. A reply to another session is
-not that turn either: SendMessage is a tool call, so send the reply, let it
-return, then close in text alone.
+In every case:
+
+- Anchor the ending before the first tool call: add "close the run in a
+  text-only turn" (inline: "hand back to the invoking workflow in its next
+  turn") to the todo list as its own last item. Mark it done in the same turn as
+  the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing,
+  blocked, refused, or waiting for an answer. A run that stopped early says
+  where it stopped and what is on the branch.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN` and the name this
+  run was invoked under.
+- User messages, and recap prompts or notices after a compaction, get a
+  text-only reply before any more tool calls. A compaction boundary is a
+  checkpoint, not an ending: say where the run stands, and restore the anchor
+  if it was lost.
+- After a message to another agent or a subagent's result returns, close in a
+  message of your own. Their output is not this turn.
