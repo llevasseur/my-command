@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { run as bundle } from '../verbs/bundle.mjs';
-import { PAGE } from './bundle-page.mjs';
+import { keyAction, PAGE } from './bundle-page.mjs';
 import { startServer, vaultId } from './bundle-server.mjs';
 import { flagsFrom } from './flags.mjs';
 
@@ -100,6 +100,49 @@ test('the page is one self-contained file that loads nothing from anywhere else'
   // A page whose script does not parse renders nothing at all, and no other test would notice.
   const script = PAGE.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? '';
   assert.doesNotThrow(() => new Function(script));
+});
+
+test('the page holds a 375px floor, and its file grid gives way to one column in a narrow main', () => {
+  assert.match(PAGE, /body \{ min-width: 375px;/);
+  // The entry body and its provenance share a grid; without the container query a narrow main
+  // squeezed the body column to zero and the provenance card painted over it.
+  assert.match(PAGE, /main \{[^}]*container-type: inline-size/);
+  assert.match(PAGE, /@container \(max-width: 780px\) \{\s*\.file \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(PAGE, /@media \(max-width: 760px\)[\s\S]*body\.nav-open aside \{ display: block; \}/);
+  // The key handler is spliced into the client verbatim, so the tested function is the one that runs.
+  assert.ok(PAGE.includes(keyAction.toString()));
+});
+
+test('shortcuts map to actions, and never fire while typing or with a modifier held', () => {
+  const list = { view: 'entries', rows: true };
+  assert.equal(keyAction('/', list), 'search');
+  assert.equal(keyAction('?', list), 'help');
+  assert.equal(keyAction('j', list), 'next');
+  assert.equal(keyAction('ArrowDown', list), 'next');
+  assert.equal(keyAction('k', list), 'prev');
+  assert.equal(keyAction('ArrowUp', list), 'prev');
+  assert.equal(keyAction('Enter', list), 'open');
+  assert.equal(keyAction('Enter', { ...list, onControl: true }), null);
+  assert.equal(keyAction('Escape', list), null);
+  assert.equal(keyAction('3', list), 'tab:cleanup');
+  assert.equal(keyAction('g', list), 'g');
+  assert.equal(keyAction('h', { ...list, pendingG: true }), 'tab:history');
+  assert.equal(keyAction('x', { ...list, pendingG: true }), null);
+
+  // An entry page has no rows: arrows stay with the browser, so they scroll the page.
+  const file = { view: 'file', rows: false };
+  assert.equal(keyAction('ArrowDown', file), null);
+  for (const key of ['Escape', 'Backspace', 'u']) assert.equal(keyAction(key, file), 'back', key);
+  assert.equal(keyAction('Backspace', { ...file, onControl: true }), null);
+
+  for (const key of ['/', 'j', 'u', '1', 'Backspace', '?']) {
+    assert.equal(keyAction(key, { ...file, typing: true }), null, key);
+    assert.equal(keyAction(key, { ...file, modifier: true }), null, key);
+  }
+  assert.equal(keyAction('Escape', { ...file, typing: true }), 'blur');
+  assert.equal(keyAction('Escape', { ...file, navOpen: true }), 'nav');
+  assert.equal(keyAction('?', { ...file, overlay: true }), 'close');
+  assert.equal(keyAction('j', { ...list, overlay: true }), null);
 });
 
 test('the vault list names every vault, and says which ones are bundles', async () => {

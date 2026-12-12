@@ -3,7 +3,45 @@
 // the server's read-only JSON routes.
 //
 // Written under `String.raw` so the client's regexes keep their backslashes. The client code
-// therefore uses no backticks and no template interpolation of its own.
+// therefore uses no backticks and no template interpolation of its own; the one interpolation
+// below splices in `keyAction`, which lives out here so the tests can call it.
+
+/**
+ * What a keypress does, decided from the key and the page's state alone. Returns an action
+ * name, or null to leave the key to the browser. A key typed into a field is never a shortcut,
+ * except Escape, which leaves the field.
+ * @param {string} key `KeyboardEvent.key`
+ * @param {{modifier?: boolean, typing?: boolean, onControl?: boolean, overlay?: boolean,
+ *   navOpen?: boolean, pendingG?: boolean, view?: string, rows?: boolean}} state
+ * @returns {string | null}
+ */
+export function keyAction(key, state) {
+  if (state.modifier) return null;
+  if (state.overlay) return key === 'Escape' || key === '?' ? 'close' : null;
+  if (state.typing) return key === 'Escape' ? 'blur' : null;
+  /** @type {Record<string, string>} */
+  const tabs = { e: 'entries', g: 'gaps', c: 'cleanup', h: 'history' };
+  /** @type {Record<string, string>} */
+  const numbers = { 1: 'entries', 2: 'gaps', 3: 'cleanup', 4: 'history' };
+  if (state.pendingG) return tabs[key] ? 'tab:' + tabs[key] : null;
+  if (numbers[key]) return 'tab:' + numbers[key];
+  if (key === '/') return 'search';
+  if (key === '?') return 'help';
+  if (key === 'g') return 'g';
+  if (key === 'j' || key === 'ArrowDown') return state.rows ? 'next' : null;
+  if (key === 'k' || key === 'ArrowUp') return state.rows ? 'prev' : null;
+  if (key === 'Enter') return state.rows && !state.onControl ? 'open' : null;
+  if (key === 'Escape') {
+    if (state.navOpen) return 'nav';
+    return state.view && state.view !== 'entries' ? 'back' : null;
+  }
+  if (key === 'Backspace' || key === 'u') {
+    if (state.onControl && key === 'Backspace') return null;
+    return state.view && state.view !== 'entries' ? 'back' : null;
+  }
+  return null;
+}
+
 export const PAGE = String.raw`<!doctype html>
 <html lang="en">
 <head>
@@ -26,36 +64,49 @@ export const PAGE = String.raw`<!doctype html>
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+body { min-width: 375px; display: flex; flex-direction: column; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-header { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+main:focus { outline: none; }
+header { min-height: 52px; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
 .brand { font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
 .brand i { width: 18px; height: 18px; border-radius: 5px; background: var(--accent); display: inline-block; }
-select, input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
-header .search { margin-left: auto; width: min(380px, 40vw); }
-.layout { display: grid; grid-template-columns: 240px 1fr; height: calc(100% - 52px); }
+select, input, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
+button { cursor: pointer; }
+header #vault { flex: 0 1 auto; min-width: 0; max-width: 280px; text-overflow: ellipsis; }
+header .search { margin-left: auto; flex: 1 1 200px; min-width: 0; max-width: 380px; }
+.menu { display: none; padding: 5px 10px; }
+.keys-btn { flex: none; width: 32px; padding: 5px 0; color: var(--muted); }
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
 aside { border-right: 1px solid var(--line); padding: 14px 12px; overflow: auto; background: var(--panel); }
 aside h4 { margin: 18px 6px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .nav a { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 7px; color: var(--ink); }
 .nav a:hover { background: var(--bg); text-decoration: none; }
 .nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nav a:focus-visible { outline-offset: -2px; }
 .nav .n { color: var(--muted); font-variant-numeric: tabular-nums; }
 .filters label { display: block; margin: 8px 6px 2px; font-size: 12px; color: var(--muted); }
 .filters select, .filters input { width: 100%; }
 .where { margin: 18px 6px 0; font-size: 12px; color: var(--muted); word-break: break-all; }
-main { overflow: auto; padding: 22px 28px 60px; }
-h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
-.sub { color: var(--muted); margin: 0 0 18px; }
+main { overflow: auto; min-width: 0; padding: 22px 28px 60px; container-type: inline-size; }
+h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sub { color: var(--muted); margin: 0 0 18px; overflow-wrap: anywhere; }
 .group { margin: 22px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.tw > table { border: 0; border-radius: 0; }
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--bg); }
 tr:last-child td { border-bottom: 0; }
 tr.row { cursor: pointer; }
 tr.row:hover td { background: var(--bg); }
-.path { color: var(--muted); font: 12px var(--mono); }
-.chip { display: inline-block; padding: 1px 8px; margin: 0 4px 2px 0; border-radius: 999px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); }
+tr.row.sel td { background: var(--accent-soft); }
+tr.row.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.path { color: var(--muted); font: 12px var(--mono); overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-block; white-space: nowrap; padding: 1px 8px; margin: 0 4px 2px 0; border-radius: 999px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); }
+.chips .chip { margin: 0; }
 .chip.active { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .chip.stale { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .chip.canonical { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -63,11 +114,14 @@ tr.row:hover td { background: var(--bg); }
 .note { padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); margin: 0 0 16px; }
 .note.warn { background: var(--warn-soft); }
 code, pre { font-family: var(--mono); font-size: 12.5px; }
-code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
-pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow: auto; }
-pre code { background: none; padding: 0; }
-.file { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; }
-.doc { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 28px; min-height: 200px; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow: auto; max-width: 100%; }
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+.file { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 24px; align-items: start; margin-top: 14px; }
+.side { min-width: 0; }
+.doc { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 28px; min-height: 200px; overflow-wrap: break-word; }
+.doc.markdown > div { max-width: 80ch; }
+.doc.markdown table { display: block; width: max-content; max-width: 100%; overflow-x: auto; }
 .doc.frame { padding: 0; overflow: hidden; }
 .doc iframe { width: 100%; height: calc(100vh - 200px); border: 0; background: #fff; }
 .doc img { max-width: 100%; }
@@ -75,24 +129,66 @@ pre code { background: none; padding: 0; }
 .doc table { margin: 12px 0; }
 .doc blockquote { margin: 10px 0; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--muted); }
 .side h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.commit { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.commit { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
 .commit .sha { font: 12px var(--mono); color: var(--accent); }
 .commit .meta { color: var(--muted); font-size: 12px; }
 .bar { height: 6px; border-radius: 3px; background: var(--accent); opacity: 0.6; }
 .back { display: inline-block; margin-bottom: 12px; }
 mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
 .wikilink { color: var(--accent); border-bottom: 1px dashed var(--accent); }
-.hint { font: 12px var(--mono); color: var(--muted); margin-top: 12px; }
+.hint { font: 12px var(--mono); color: var(--muted); margin-top: 12px; overflow-wrap: anywhere; }
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 18px 22px; width: min(440px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog h2 { margin: 0 0 10px; font-size: 16px; }
+dialog table { border: 0; background: none; }
+dialog td { border: 0; padding: 4px 10px 4px 0; }
+dialog .close { margin-top: 12px; }
+kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--bg); white-space: nowrap; }
+@container (max-width: 780px) {
+  .file { grid-template-columns: minmax(0, 1fr); }
+  .side { order: 2; }
+}
+@container (max-width: 560px) {
+  .col-tags { display: none; }
+  .doc { padding: 16px; }
+  th, td { padding: 8px 10px; }
+}
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  header { padding: 8px 12px; }
+  .menu { display: inline-block; }
+  header .search { order: 5; flex-basis: 100%; max-width: none; margin-left: 0; }
+  header #vault { flex: 1 1 0; max-width: none; }
+  .layout { display: block; }
+  aside { display: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  body.nav-open aside { display: block; }
+  main { overflow: visible; padding: 16px 14px 48px; }
+}
 </style>
 </head>
 <body>
 <header>
+  <button id="menu" class="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Show navigation">☰</button>
   <div class="brand"><i></i>bundle</div>
   <select id="vault" aria-label="Vault"></select>
-  <input id="q" class="search" type="search" placeholder="Search this vault" aria-label="Search this vault">
+  <input id="q" class="search" type="search" placeholder="Search this vault  /" aria-label="Search this vault" aria-keyshortcuts="/">
+  <button id="keys" class="keys-btn" type="button" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" title="Keyboard shortcuts (?)">?</button>
 </header>
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Keyboard shortcuts</h2>
+  <table><tbody>
+    <tr><td><kbd>/</kbd></td><td>Search this vault</td></tr>
+    <tr><td><kbd>j</kbd> <kbd>↓</kbd> · <kbd>k</kbd> <kbd>↑</kbd></td><td>Next · previous row</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Open the selected row</td></tr>
+    <tr><td><kbd>Esc</kbd> <kbd>u</kbd> <kbd>⌫</kbd></td><td>Back to the list</td></tr>
+    <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Entries · Gaps · Cleanup · History</td></tr>
+    <tr><td><kbd>g</kbd> then <kbd>e</kbd> <kbd>g</kbd> <kbd>c</kbd> <kbd>h</kbd></td><td>The same four tabs</td></tr>
+    <tr><td><kbd>?</kbd></td><td>Show or hide this list</td></tr>
+  </tbody></table>
+  <form method="dialog"><button class="close">Close</button></form>
+</dialog>
 <div class="layout">
-  <aside>
+  <aside id="side" aria-label="Vault navigation">
     <div class="nav" id="nav"></div>
     <h4>Kinds</h4>
     <div class="nav" id="kinds"></div>
@@ -105,12 +201,12 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
     </div>
     <div class="where" id="where"></div>
   </aside>
-  <main id="main"><div class="empty">Loading…</div></main>
+  <main id="main" tabindex="-1"><div class="empty">Loading…</div></main>
 </div>
 <script>
 (function () {
   'use strict';
-  var S = { vaults: [], id: null, snap: null };
+  var S = { vaults: [], id: null, snap: null, sel: -1, lastPath: null, pendingG: false };
   var main = document.getElementById('main');
 
   function h(tag, attrs, kids) {
@@ -276,19 +372,40 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
       if (!rows) return;
       rows.sort(function (a, b) { return String(b.updated).localeCompare(String(a.updated)); });
       out.push(h('div', { class: 'group', text: k + ' · ' + rows.length }));
-      out.push(h('table', {}, [
-        h('thead', {}, [h('tr', {}, ['Title', 'Tags', 'Status', 'Updated'].map(function (t) { return h('th', { text: t }); }))]),
+      out.push(h('div', { class: 'tw' }, [h('table', {}, [
+        h('thead', {}, [h('tr', {}, [['Title', ''], ['Tags', 'col-tags'], ['Status', ''], ['Updated', '']].map(function (t) { return h('th', { text: t[0], class: t[1] || null }); }))]),
         h('tbody', {}, rows.map(function (x) {
           return h('tr', { class: 'row', 'data-path': x.path, onclick: function () { location.hash = fileHash(x.path); } }, [
             h('td', {}, [h('a', { href: fileHash(x.path), text: x.title || x.path.split('/').pop() }), h('div', { class: 'path', text: x.path })]),
-            h('td', {}, x.tags.map(function (t) { return h('span', { class: 'chip', text: '#' + t }); })),
+            h('td', { class: 'col-tags' }, x.tags.map(function (t) { return h('span', { class: 'chip', text: '#' + t }); })),
             h('td', {}, [x.status ? h('span', { class: 'chip ' + x.status, text: x.status }) : null, x.canonical ? h('span', { class: 'chip canonical', text: 'canonical' }) : null]),
-            h('td', {}, [day(x.updated), h('div', { class: 'path', text: x.days === null ? '' : x.days + 'd ago' })])
+            h('td', { style: 'white-space:nowrap' }, [day(x.updated), h('div', { class: 'path', text: x.days === null ? '' : x.days + 'd ago' })])
           ]);
         }))
-      ]));
+      ])]));
     });
     main.replaceChildren.apply(main, out);
+    restoreSelection();
+  }
+
+  // ---- keyboard selection over the rows a list view renders --------------------------------
+  function rowEls() { return Array.prototype.slice.call(main.querySelectorAll('tr.row')); }
+  function select(i) {
+    var rows = rowEls();
+    if (!rows.length) return;
+    S.sel = Math.max(0, Math.min(rows.length - 1, i));
+    rows.forEach(function (r, n) {
+      r.classList.toggle('sel', n === S.sel);
+      if (n === S.sel) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current');
+    });
+    rows[S.sel].scrollIntoView({ block: 'nearest' });
+  }
+  function restoreSelection() {
+    S.sel = -1;
+    var rows = rowEls();
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute('data-path') === S.lastPath) { select(i); return; }
+    }
   }
 
   function showFile(path) {
@@ -308,15 +425,20 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
       meta.push(size(f.bytes));
       var source = fm.source ? h('div', { class: 'path' }, ['source: ', /^https?:\/\//.test(fm.source) ? h('a', { href: fm.source, target: '_blank', rel: 'noopener', text: fm.source }) : fm.source]) : null;
       var doc = body(f, path);
+      S.lastPath = path;
       // Wrapped in h(), which drops a null child: replaceChildren would print it as "null".
       main.replaceChildren(h('div', {}, [
         h('a', { class: 'back', href: '#/' + S.id + '/entries' + (entry.kind ? '?kind=' + q(entry.kind) : ''), text: '← Entries' }),
         h('h1', { text: entry.title || path.split('/').pop() }),
         h('p', { class: 'sub' }, [h('span', { class: 'path', text: path }), ' · ', meta.join(' · '), ' · ', h('a', { href: rawUrl(path), target: '_blank', rel: 'noopener', text: 'open raw' })]),
-        h('div', {}, chips),
+        h('div', { class: 'chips' }, chips),
         source,
-        h('div', { class: 'file', style: 'margin-top:14px' }, [doc, provenance(f.history)])
+        h('div', { class: 'file' }, [doc, provenance(f.history)])
       ]));
+      main.scrollTop = 0;
+      window.scrollTo(0, 0);
+      // Focus lands on the page body, so arrows and Space scroll the entry without a click.
+      if (!isField(document.activeElement)) main.focus({ preventScroll: true });
     }).catch(fail);
   }
 
@@ -498,10 +620,10 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
     main.replaceChildren(
       h('h1', { text: 'Gaps' }),
       h('p', { class: 'sub', text: 'Friction the vault’s tooling did not cover, from _gaps.md. Newest first.' }),
-      gaps.length ? h('table', {}, [
+      gaps.length ? h('div', { class: 'tw' }, [h('table', {}, [
         h('thead', {}, [h('tr', {}, [h('th', { text: 'Date' }), h('th', { text: 'Gap' })])]),
         h('tbody', {}, gaps.map(function (g) { return h('tr', {}, [h('td', { text: g.date, style: 'white-space:nowrap' }), h('td', { text: g.text })]); }))
-      ]) : h('div', { class: 'empty', text: 'No gaps logged yet.' }),
+      ])]) : h('div', { class: 'empty', text: 'No gaps logged yet.' }),
       h('div', { class: 'hint', text: 'Add one: my-command-tools bundle gap ' + S.snap.vault + ' "<what was missing>"' })
     );
   }
@@ -513,20 +635,21 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
       h('h1', { text: 'Cleanup' }),
       h('div', { class: 'note', text: 'Report only. Nothing here is deleted, by this page or by bundle gc.' }),
       h('div', { class: 'group', text: 'Ignored paths · ' + gc.ignored.count + ' · ' + size(gc.ignored.totalBytes) }),
-      gc.ignored.paths.length ? h('table', {}, [
+      gc.ignored.paths.length ? h('div', { class: 'tw' }, [h('table', {}, [
         h('thead', {}, [h('tr', {}, [h('th', { text: 'Path' }), h('th', { text: 'Files' }), h('th', { text: 'Size' }), h('th', { text: '' })])]),
         h('tbody', {}, gc.ignored.paths.map(function (p) {
           return h('tr', {}, [h('td', { class: 'path', text: p.path }), h('td', { text: p.files }), h('td', { text: size(p.bytes), style: 'white-space:nowrap' }),
             h('td', { style: 'width:30%' }, [h('div', { class: 'bar', style: 'width:' + Math.max(2, (100 * p.bytes) / max) + '%' })])]);
         }))
-      ]) : h('div', { class: 'empty', text: 'Nothing ignored.' }),
+      ])]) : h('div', { class: 'empty', text: 'Nothing ignored.' }),
       h('div', { class: 'group', text: 'Over 50 MB · ' + gc.oversized.length }),
-      gc.oversized.length ? h('table', {}, [h('tbody', {}, gc.oversized.map(function (p) { return h('tr', {}, [h('td', { class: 'path', text: p.path }), h('td', { text: size(p.bytes) })]); }))]) : h('div', { class: 'empty', text: 'No file over the size ceiling.' }),
+      gc.oversized.length ? h('div', { class: 'tw' }, [h('table', {}, [h('tbody', {}, gc.oversized.map(function (p) { return h('tr', {}, [h('td', { class: 'path', text: p.path }), h('td', { text: size(p.bytes) })]); }))])]) : h('div', { class: 'empty', text: 'No file over the size ceiling.' }),
       h('div', { class: 'group', text: 'Not updated for ' + gc.staleDays + '+ days · ' + gc.stale.length }),
-      gc.stale.length ? h('table', {}, [h('tbody', {}, gc.stale.map(function (p) {
-        return h('tr', { class: 'row', onclick: function () { location.hash = fileHash(p.path); } }, [h('td', {}, [h('a', { href: fileHash(p.path), text: p.path })]), h('td', { text: day(p.updated) }), h('td', { text: p.days + 'd' })]);
-      }))]) : h('div', { class: 'empty', text: 'Nothing stale.' })
+      gc.stale.length ? h('div', { class: 'tw' }, [h('table', {}, [h('tbody', {}, gc.stale.map(function (p) {
+        return h('tr', { class: 'row', 'data-path': p.path, onclick: function () { location.hash = fileHash(p.path); } }, [h('td', {}, [h('a', { href: fileHash(p.path), text: p.path })]), h('td', { text: day(p.updated) }), h('td', { text: p.days + 'd' })]);
+      }))])]) : h('div', { class: 'empty', text: 'Nothing stale.' })
     );
+    restoreSelection();
   }
 
   function showHistory() {
@@ -548,15 +671,65 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
       main.replaceChildren(
         h('h1', { text: 'Search' }),
         h('p', { class: 'sub', text: res.hits.length + (res.hits.length === 1 ? ' file contains' : ' files contain') + ' “' + query + '”. Files .bundleignore excludes are never searched.' }),
-        res.hits.length ? h('table', {}, [h('tbody', {}, res.hits.map(function (hit) {
+        res.hits.length ? h('div', { class: 'tw' }, [h('table', {}, [h('tbody', {}, res.hits.map(function (hit) {
           return h('tr', { class: 'row', 'data-path': hit.path, onclick: function () { location.hash = fileHash(hit.path); } }, [
             h('td', {}, [h('a', { href: fileHash(hit.path), text: hit.title || hit.path }), h('div', { class: 'path', text: hit.path + ':' + hit.line })]),
             h('td', { html: esc(hit.snippet).replace(re, function (m) { return '<mark>' + m + '</mark>'; }) })
           ]);
-        }))]) : h('div', { class: 'empty', text: 'No matches.' })
+        }))])]) : h('div', { class: 'empty', text: 'No matches.' })
       );
+      restoreSelection();
     }).catch(fail);
   }
+
+  // ---- keyboard ----------------------------------------------------------------------------
+  ${keyAction.toString()}
+  var help = document.getElementById('help');
+  var menu = document.getElementById('menu');
+  function isField(el) {
+    if (!el) return false;
+    var tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
+  }
+  function setNav(open) {
+    document.body.classList.toggle('nav-open', open);
+    menu.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.setAttribute('aria-label', open ? 'Hide navigation' : 'Show navigation');
+  }
+  function goBack(view) {
+    var back = view === 'file' ? main.querySelector('a.back') : null;
+    location.hash = back ? back.getAttribute('href') : '#/' + S.id + '/entries';
+  }
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    var view = parse().tab;
+    var action = keyAction(e.key, {
+      modifier: e.metaKey || e.ctrlKey || e.altKey,
+      typing: isField(t),
+      onControl: !!t && (t.tagName === 'A' || t.tagName === 'BUTTON'),
+      overlay: help.open,
+      navOpen: document.body.classList.contains('nav-open'),
+      pendingG: S.pendingG,
+      view: view,
+      rows: view !== 'file' && rowEls().length > 0
+    });
+    S.pendingG = false;
+    if (!action) return;
+    e.preventDefault();
+    if (action === 'g') { S.pendingG = true; setTimeout(function () { S.pendingG = false; }, 1200); return; }
+    if (action.slice(0, 4) === 'tab:') { location.hash = '#/' + S.id + '/' + action.slice(4); return; }
+    if (action === 'search') { var box = document.getElementById('q'); box.focus(); box.select(); return; }
+    if (action === 'help') { help.showModal(); return; }
+    if (action === 'close') { help.close(); return; }
+    if (action === 'blur') { t.blur(); return; }
+    if (action === 'nav') { setNav(false); menu.focus(); return; }
+    if (action === 'back') { goBack(view); return; }
+    if (action === 'next') { select(S.sel < 0 ? 0 : S.sel + 1); return; }
+    if (action === 'prev') { select(S.sel < 0 ? 0 : S.sel - 1); return; }
+    if (action === 'open' && S.sel >= 0) { location.hash = fileHash(rowEls()[S.sel].getAttribute('data-path')); }
+  });
+  menu.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+  document.getElementById('keys').addEventListener('click', function () { help.showModal(); });
 
   // ---- wiring ------------------------------------------------------------------------------
   ['status', 'tag', 'stale', 'filter'].forEach(function (id) {
@@ -570,7 +743,7 @@ mark { background: #fde68a; color: #1d1d1b; border-radius: 2px; }
   document.getElementById('q').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/' + S.id + '/search/' + q(e.target.value.trim());
   });
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', function () { setNav(false); route(); });
 
   api('/api/vaults').then(function (res) {
     S.vaults = res.vaults;

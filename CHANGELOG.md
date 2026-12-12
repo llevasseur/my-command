@@ -5,6 +5,16 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-11
+
+### Fixed
+
+- **The `bundle serve` UI reads on any screen from 375px up.** An entry's body no longer collapses to one word per line under its provenance card. On a narrow screen the sidebar folds behind a ☰ button and long paths wrap.
+
+### Added
+
+- **Keyboard navigation in the `bundle serve` UI.** `/` focuses search, `j`/`k` or the arrow keys pick a row and `Enter` opens it, `Esc` or `u` goes back, `1`–`4` switch tabs, and `?` lists the shortcuts. See [bundle](docs/features/bundle.md#the-browser-ui).
+
 ## 2026-12-10
 
 ### Added
