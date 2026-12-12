@@ -27,29 +27,29 @@
 
 /**
  * The four mandatory keeps, in the order they are tested. ADR 0011 states them as four bullets;
- * `clean-comment.json` merges the first two into one entry because both sit on clean.md:58.
+ * `clean-comment.json` merges the first two into one entry because both sit on clean.md:50.
  * @type {PreFilterRule[]}
  */
 export const RULES = [
   {
     id: 'license-header',
     summary: 'a license or copyright header at the top of a file',
-    source: 'src/commands/clean.md:58',
+    source: 'src/commands/clean.md:50',
   },
   {
     id: 'linter-directive',
     summary: 'a linter directive (biome-ignore, eslint-disable) or a doc/JSDoc annotation tag',
-    source: 'src/commands/clean.md:58',
+    source: 'src/commands/clean.md:50',
   },
   {
     id: 'jsx-section-header',
     summary: 'a JSX section header labelling a structural region of markup',
-    source: 'src/commands/clean.md:59',
+    source: 'src/commands/clean.md:51',
   },
   {
     id: 'empty-block-sole-comment',
     summary: 'the sole comment inside an intentionally empty block',
-    source: 'src/commands/clean.md:60',
+    source: 'src/commands/clean.md:52',
   },
 ];
 

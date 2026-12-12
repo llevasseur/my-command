@@ -27,13 +27,13 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `state` | branch, base, commits, tracked vs untracked changes, `hasWork` |
 | `scope` | what a branch changed: the ref to diff, its commits, its files, and with `--diff` the hunks themselves |
 | `verify` | which of the repo's gates ran and passed; bounded output only on failure |
-| `app start\|stop` | boot this repo's app on an ephemeral port and stop it again, by recorded pid |
+| `app start\|stop` | boot this repo's app on an ephemeral port and stop it again, by recorded pid; `start --static <path>` serves changed pages read-only beside it, with no config |
 | `browser session\|sweep` | the session name a verification round opens its browser under, and the reaping of the daemons an abandoned round left behind |
 | `commit` | stage an explicit path list and commit, with guards |
 | `pr` | push, then create or update the branch's PR; `--dry-run` prints what it would publish and publishes nothing |
 | `prs view\|list\|checks` | read-only pull-request lookups; never writes |
 | `worktree begin\|end\|reap\|list` | the isolated-workspace lifecycle, and which worktrees have outlived their branch |
-| `shots record\|read\|prune` | what a verification loop did — driver tier, verdict, rounds — written beside the screenshots it took, read back across every run that recorded one, and aged out of the keep after 7 days |
+| `shots dir\|record\|read\|prune` | where to capture before capturing, and what a verification loop did — driver tier, verdict, rounds — written beside the screenshots it took, read back across every run that recorded one, and aged out of the keep after 7 days |
 | `bundle init\|sync-ignore\|where\|new\|save\|ls\|search\|gap\|gc\|serve` | a gitignored scratch folder as a vault: scaffold it, find this repo's vaults, list, search, create and save entries, log gaps, report what its one ignore file hides, and serve a read-only browser UI over every registered vault. See [bundle](../features/bundle.md) |
 | `cleanup` | retire a merged branch's local and remote refs, judged against its PR |
 | `identity` | which GitHub account this checkout's remote wants, and `--select` to switch to it |
@@ -188,6 +188,14 @@ later. Recording also **closes the run**, so a second loop in the same workspace
 under `--here` — opens its own directory rather than writing over the first loop's verdict.
 The write itself stays unconditional, which the per-run directory is what makes safe.
 `/verify` Step 6 and `/task` Step 2.6 call it on every ending, green or not.
+`record` counts only images inside its run directory, so a caller who captured somewhere
+else passes `--dir <path>`: the verb copies that directory's images into the run before
+writing, reports them under `adopted`, and refuses an earlier run's directory in the keep,
+whose images were published with that run. With no `--dir`, a record that counts no image
+but carries `--shot` notes returns a `hint` saying so. `shots dir` answers the question
+before capture instead: it opens this workspace's run directory if none is open and reports
+it as `shotsDir`, which is how `--here` and `/artifact`, with no `worktree begin` result in
+hand, find it.
 `shots read` reports the record and the images together, each image named for the run it
 came from. It also breaks the branch down into `runs`, one entry per run directory, newest
 first by the newest file in it, each carrying that run's tier, verdict, absolute directory,

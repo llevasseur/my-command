@@ -17,6 +17,21 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **Walkthroughs have a dark theme.** A walkthrough follows the guide's theme, embedded or full screen, and the full-screen page has its own Light/Dark button. The embedded frame is no longer colour-inverted in dark mode.
 - **"Open full screen" stays in the same tab.** The full-screen walkthrough has a "Back to guide" link, also on Escape, that returns to the command's Walkthrough tab.
 - **The guide's menu folds.** Each group in the sidebar has a button that folds it, and the group holding the page you are on stays open. On a wide screen the sidebar shrinks to a narrow rail and back. The guide remembers both across reloads.
+- **`/verify` and `/task` verify changed static HTML pages.** A changed `.html` file that no run-contract `routes` glob matches was skipped. It is now served with `my-command-tools app start --static` on an ephemeral local port and opened by the verifier, so docs pages get the same browser check as the app, with no per-repo server config.
+- **`/artifact` leaves screenshots `/pr` can publish.** On a branch, Step 5 saves the first step, the last step and the 375px view to the branch's shots dir, reads each back, and records them with `shots record`.
+- **`shots record --dir` and `shots dir`.** Screenshots saved outside the run directory were recorded as 0 shots. `--dir <path>` copies them in before recording, and `shots dir` reports where to capture before you start.
+- **`my-command-tools section <name>` prints rarely needed instructions on demand.** `/task`'s `--spec`, `--add` and `--jev` sections and the T3 Code host rules now load only when a run needs them, instead of in every command that mentions them.
+- **The Stop hook asks once for a missing `RETURN /<command>` line.** A command's text-only close without its return marker is blocked once with the exact line to add, and never again for the same invocation.
+
+### Changed
+
+- **Every command loads less end-of-run text.** The closing turn, its todo anchor and the step marker now state their rules in about a quarter of the length, and `/task` drops repeated rationale and generic advice, so each run spends fewer tokens on instructions.
+- **`/task`, `/work`, `/wayfinder`, `/manage`, `/ideate` and `/improve` are 45% to 66% shorter.** Each keeps its rules and drops the restated reasons, so a run loads fewer tokens before its first step.
+- **The Codex skills follow the shorter commands.** `task`, `work`, `wayfinder`, `manage`, `ideate` and `improve` match their condensed commands, every skill's closing turn and step marker are shortened to the new rules, and `task` keeps its `--spec`, `--add` and `--jev` instructions in reference files it reads only when the flag is set.
+
+### Fixed
+
+- **`ideas-read.mjs` counts the ledger correctly.** It read the rows from an `ideas` key the Worker never sends, so every read reported `0 ideas` above the full JSON, and a run that trusted that line skipped its dedupe. It now reads `rows`, and a response it doesn't recognize reports `count unknown`, not 0.
 
 ## 2026-12-11
 

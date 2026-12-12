@@ -155,8 +155,8 @@ each side of the boundary records its own standing, since a run split across two
 is two runs to the record. A reply to another session is not the closing turn either: a
 message-sending call is a tool call, so a run whose whole job was answering another agent
 still owes a text-only turn of its own.
-Both halves are shared snippets (`src/shared/closing-turn-anchor.md` and
-`src/shared/closing-turn.md`) that every command carries. "Complete" is still reserved for an
+Both halves live in one shared snippet, `src/shared/closing-turn.md`, that every command
+carries, and the Stop hook asks once for a missing `RETURN /<command>` line. "Complete" is still reserved for an
 existing PR plus finished worktree teardown; a run that stops earlier reports the stop
 accurately and points to `/revive <thread id>` when its proxy thread id is available.
 

@@ -56,7 +56,11 @@ const GATES = {
   reread: 'A full re-read of a file unchanged since the last full read.',
   serial: 'Too many consecutive turns of unbatched discovery.',
   outcome: 'A run ending without a text-only turn recording its outcome.',
+  returnmarker: 'A command run closing without RETURN /<command> on its last line.',
 };
+
+/** The gates `stop.mjs` keys its refusals by; every other gate lives in `pre-tool-use.mjs`. */
+const STOP_GATES = new Set(['outcome', 'returnmarker']);
 
 /**
  * Prose rules: the shared snippets a confirmed suggestion can show being broken. The id is
@@ -83,13 +87,14 @@ export const RULES = [
   ...Object.entries(GATES).map(([name, summary]) => ({
     id: `gate/${name}`,
     kind: /** @type {const} */ ('gate'),
-    source: name === 'outcome' ? 'src/hooks/stop.mjs' : 'src/hooks/pre-tool-use.mjs',
+    source: STOP_GATES.has(name) ? 'src/hooks/stop.mjs' : 'src/hooks/pre-tool-use.mjs',
     summary,
   })),
   ...Object.entries(PROSE).map(([name, summary]) => ({
     id: `prose/${name}`,
     kind: /** @type {const} */ ('prose'),
-    source: `src/shared/${name}.md`,
+    // The anchor rule lives in the closing-turn snippet; the id is kept for its fire history.
+    source: `src/shared/${name === 'closing-turn-anchor' ? 'closing-turn' : name}.md`,
     summary,
   })),
 ];

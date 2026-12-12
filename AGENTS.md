@@ -73,8 +73,8 @@ Read this instead of guessing a path. Every path below is real; nothing else is.
 - Tests sit beside their subject: `scripts/*.test.mjs`, `src/toolkit/**/*.test.mjs`, and
   `src/hooks/**/*.test.mjs`, all run by `pnpm test`. There is no top-level `test/`.
 
-The shared snippets a new command usually needs: `shared/closing-turn-anchor.md` plus
-`shared/closing-turn.md` (the outcome contract, required in every command by invariant 6),
+The shared snippets a new command usually needs: `shared/closing-turn.md` (the outcome
+contract, todo anchor included, required in every command by invariant 6),
 `shared/batched-discovery.md` (the batched read-only discovery pass, required in every command
 that sweeps files before acting — invariant 8), `shared/merge-command-forms.md` (the working
 `gh pr merge` and `git -C <path>` forms, required in every command that merges — invariant 9),

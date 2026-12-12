@@ -26,6 +26,7 @@ import * as prs from './verbs/prs.mjs';
 import * as rules from './verbs/rules.mjs';
 import * as sandbox from './verbs/sandbox.mjs';
 import * as scope from './verbs/scope.mjs';
+import * as section from './verbs/section.mjs';
 import * as shots from './verbs/shots.mjs';
 import * as stash from './verbs/stash.mjs';
 import * as state from './verbs/state.mjs';
@@ -73,6 +74,7 @@ const VERBS = {
   stash,
   artifact,
   doctor,
+  section,
 };
 
 // Flags that never take a value. Without this list the "next token is my value" rule
@@ -106,6 +108,7 @@ const SWITCHES = new Set([
   'yes',
   'no-git',
   'open',
+  'list',
 ]);
 
 /**

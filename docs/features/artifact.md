@@ -115,7 +115,11 @@ values wrap inside their card rather than scrolling sideways. The page has a lig
 theme and shares the guide's saved choice. Verify runs `node --check` on each inline script, checks every code marker
 and node/edge id, and steps through the page headless with `playwright-cli` when it is
 installed, once at 1440×900 and once at 375px wide, failing on a page that scrolls at the first size or
-overflows sideways at the second.
+overflows sideways at the second. It
+serves the page with `my-command-tools app start --static`. **On a branch other than the default,
+it also leaves evidence `/pr` can publish:** it asks `my-command-tools shots dir` where to save
+screenshots of the first step, the last step and the 375px view, reads each back into a `saw:`
+line, and records them with `my-command-tools shots record --tier playwright`.
 
 No secrets, `.env` values or customer data go in the file, and labels use real class, route and
 config names.
