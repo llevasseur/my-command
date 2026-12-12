@@ -5,6 +5,16 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-12
+
+### Changed
+
+- **Every command loads less end-of-run text.** The closing turn, its todo anchor and the step marker now state their rules in about a quarter of the length, and `/task` drops repeated rationale and generic advice, so each run spends fewer tokens on instructions.
+
+### Added
+
+- **The Stop hook asks once for a missing `RETURN /<command>` line.** A command's text-only close without its return marker is blocked once with the exact line to add, and never again for the same invocation.
+
 ## 2026-12-11
 
 ### Added

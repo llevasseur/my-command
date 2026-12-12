@@ -1100,11 +1100,11 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--here` / `-h`",
-        "do NOT create a worktree."
+        "no worktree; work on the current branch as it is."
       ],
       [
         "`--worktree <path>`",
-        "the workspace already exists; whoever invoked this run made it."
+        "the invoking command already made the workspace."
       ],
       [
         "`--base <branch>`",
@@ -1112,35 +1112,35 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--mc-worktree`",
-        "inside T3 Code, make the worktree with `my-command-tools worktree begin` as everywhere else, instead of moving the thread into a T3 worktree."
+        "inside T3 Code, use `my-command-tools worktree begin` instead of a T3 worktree."
       ],
       [
         "`--spec <dir>`",
-        "build from a spec folder the team's spec tooling wrote, such as `specs/001-language-preference`."
+        "build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`); see below."
       ],
       [
         "`--draft` / `-d`",
-        "open the resulting PR as a draft."
+        "open the PR as a draft (passed to `/pr`)."
       ],
       [
         "`--sub` / `-s`",
-        "run Step 3's `/clean` + `/pr` stage in **one fresh subagent** instead of inline."
+        "run Step 3's `/clean` + `/pr` in one fresh subagent instead of inline."
       ],
       [
         "`--no-verify`",
-        "skip Step 2.6's closed-loop check against the running app."
+        "skip Step 2.6."
       ],
       [
         "`--no-implement`",
-        "the mirror of `--no-verify`: skip Step 2 and implement nothing."
+        "skip Step 2; every other step runs over the work the branch already carries."
       ],
       [
         "`--add` / `-a`",
-        "register one or more commands available to the user for the agent to weave into this `/task` run, each paired with a prompt that guides its use."
+        "weave user-available commands into this run, each with a guiding prompt; see Step 0."
       ],
       [
         "`--jev`",
-        "ask the judgement layer a question set at chosen points in this run and write the answers into the closing report beside what the run actually did."
+        "record the judgement layer's answers at fixed points into the closing report."
       ]
     ]
   },

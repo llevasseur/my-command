@@ -31,21 +31,19 @@ Match the shape of the existing commands:
   multi-phase command, or a single numbered `## Steps` list for a short one,
 - a closing guardrail section: `## Notes`, or `## Finish` / `## Rules` where the
   command ends on an action.
-- the closing turn, as **two** directives rather than one sentence. A run's
-  outcome is recorded only from a message carrying text and zero tool calls, so
-  every ending — shipped, blocked, or nothing-to-do — owes one final text-only
-  turn sent after the last tool call returns.
-  - `<!-- include: shared/closing-turn-anchor.md -->`, as its own paragraph
-    before the first `## ` heading. It puts the closing turn in the todo list up
-    front, which is the only part of the contract that survives a compaction —
-    the prompt does not.
+- the closing turn. A run's outcome is recorded only from a message carrying
+  text and zero tool calls, so every ending — shipped, blocked, or
+  nothing-to-do — owes one final text-only turn sent after the last tool call
+  returns. The snippet also tells the run to anchor that turn in the todo list
+  before its first tool call, which is the only part of the contract that
+  survives a compaction.
   - a terminal `## Close the run in a text-only turn` section (or
     `## Step N — Close the run in a text-only turn` in a numbered pipeline)
     holding `<!-- include-block: shared/closing-turn.md -->`. It has to be a step
     of the command, not a note about it: the rule regressed twice while it lived
     as a tail sentence.
 
-  `check-commands.sh` fails any command missing either directive or the heading,
+  `check-commands.sh` fails any command missing the directive or the heading,
   and the matching Codex skill MUST state both rules in its own words.
 - the step marker, as `<!-- include-block: shared/step-marker.md -->` in its own
   paragraph before the first `## ` heading. It tells the run to open each step
