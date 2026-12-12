@@ -196,53 +196,41 @@ branch is called. One trial is one sample, so say so when the outputs are close.
 
 ## Closing turn
 
-Close the run in a text-only turn: one final message carrying text and zero tool
-calls, sent after the last tool call returns rather than alongside it. A run's
-outcome is recorded only from a message with no tool call in it, so ending on one
-— or bundling the report into one — records no outcome at all. Every ending owes
-that turn, including one that stops early, is blocked, or hands work back to an
-invoking workflow. Lead with the judge's verdict, the user's pick and the
-recorded session, or with what stopped the trial.
+Close the run in a text-only turn: one final message with text and zero tool
+calls, sent after the last tool call returns. Only such a message records an
+outcome. How the run ends depends on how it was invoked:
 
-Which turn that is depends on how this run was invoked, and there are exactly
-three cases. Invoked directly by the user, this is the outermost run and it
-closes in a text-only turn as above. Invoked inline by another workflow in the
-same session, as a step of that invoker's own pipeline, it hands back without
-spending a text-only turn: the report and the return marker go out as text in
-the same message that carries the invoker's next tool call, so the turn
-continues into the invoker's next step instead of returning control to the user.
-A text-only turn there ends the whole assistant turn and strands every step the
-invoker still owes. Dispatched as a subagent, it closes in its own text-only
-turn like an outermost run, because its final message is a report to the parent
-session rather than a turn in the parent's conversation. The return marker is
-written exactly once in all three cases, alone on the last line of the message
-that hands control back — never weakened, deferred to a later message, or
-dropped because the turn continues.
+- Invoked directly by the user, or dispatched as a subagent: close in a
+  text-only turn.
+- Invoked inline by another workflow in the same session: this run hands back
+  without spending a text-only turn. Write the report and the return marker as
+  text in the same message as the invoker's next tool call; a text-only turn
+  there would strand the invoker's remaining steps.
 
-Anchor that turn before the first tool call: put "close the run in a text-only
-turn" in the todo list as its own final item, because the todo list is live
-session state that a compaction carries forward and this prompt is not. Resolve
-it in the same tool-call turn as the run's last piece of real work, so the list
-is already clean when that turn returns and the only thing left to do is speak.
-Never leave marking it as a call of its own after the work ends: a run whose
-last scheduled action is a bookkeeping tool call ends on that call — the mark
-lands every time, and the message meant to follow it never arrives. A compaction
-boundary is a checkpoint, not an ending — a recap prompt, a background-task
-notification, or a session-continuation preamble each mean the run is still owed
-its turn, so answer in text alone, say where the run stands, and restore the
-todo item if it did not survive. Each side of a boundary records its own
-standing, because a run split across two transcripts is two runs to the record.
-Every message from the user opens a task in the same transcript, and only a
-reply carrying text and no tool call closes it, so answer a mid-run question,
-correction, or recap in text before returning to tool calls. A reply to another
-session is not that turn either: sending a message is a tool call, so send the
-reply, let it return, then close in text alone.
+In every case:
+
+- Anchor the ending before the first tool call: add "close the run in a
+  text-only turn" (inline: "hand back to the invoking workflow in its next
+  turn") to the todo list as its own last item. Mark it done in the same turn as
+  the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing,
+  blocked, refused, or waiting for an answer. A run that stopped early says
+  where it stopped and what is on the branch.
+- The first line states the outcome on its own. Detail follows.
+- Lead with the judge's verdict, the user's pick and the recorded session, or
+  with what stopped the trial.
+- The last line, alone and written exactly once, is `RETURN` and the name this
+  run was invoked under.
+- User messages, and recap prompts or notices after a compaction, get a
+  text-only reply before any more tool calls. A compaction boundary is a
+  checkpoint, not an ending: say where the run stands, and restore the anchor
+  if it was lost.
+- After a message to another agent or a subagent's result returns, close in a
+  message of your own. Their output is not this turn.
 
 ## Step marker
 
-Open every step with its marker on the first line of the message that enters it:
-the word `STEP` in capitals, the number written in the step heading being
-entered, a slash, and how many steps this workflow declares — `STEP <n>/<N>`.
-Take the number from the heading, not from a count of finished steps. Write it
-once on entry; re-entering a step after a correction writes it again. Keep
-naming the step in prose as well.
+Open the first message of each step with `STEP <n>/<N>`: `<n>` copied from the
+step heading as written (`1.5` stays `1.5`), `<N>` the number of step headings.
+Write it once per entry, a re-entry after a correction included, and still name
+the step in prose.
