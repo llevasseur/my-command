@@ -76,7 +76,7 @@ const SKILL_PATCHES = {
       },
     ],
     forbid: ['--jev', 'TYPESAFE_API_KEY', '`noul`', 'jev.md'],
-    // On-demand reference files this host does not ship, because the SKILL.md that names them was patched out.
+    // Reference files left out of the Copilot build.
     dropRefs: ['jev.md'],
   },
   manage: {
