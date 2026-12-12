@@ -7,6 +7,12 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-12
 
+### Added
+
+- **`/verify` and `/task` verify changed static HTML pages.** A changed `.html` file that no run-contract `routes` glob matches was skipped. It is now served with `my-command-tools app start --static` on an ephemeral local port and opened by the verifier, so docs pages get the same browser check as the app, with no per-repo server config.
+- **`/artifact` leaves screenshots `/pr` can publish.** On a branch, Step 5 saves the first step, the last step and the 375px view to the branch's shots dir, reads each back, and records them with `shots record`.
+- **`shots record --dir` and `shots dir`.** Screenshots saved outside the run directory were recorded as 0 shots. `--dir <path>` copies them in before recording, and `shots dir` reports where to capture before you start.
+
 ### Fixed
 
 - **`ideas-read.mjs` counts the ledger correctly.** It read the rows from an `ideas` key the Worker never sends, so every read reported `0 ideas` above the full JSON, and a run that trusted that line skipped its dedupe. It now reads `rows`, and a response it doesn't recognize reports `count unknown`, not 0.

@@ -3,7 +3,7 @@
 // rather than assumed from PORT, and stopping twice is not an error.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -157,4 +157,38 @@ test('an explicit --health wins over the contract untouched', async () => {
 test('start refuses a repo with nothing to boot', async () => {
   const dir = repo();
   await assert.rejects(() => app(ctx(dir, ['start'])), /no boot command/);
+});
+
+test('start --static serves the pages from their common directory beside the app, and stop stops both', async () => {
+  const dir = repo();
+  writeServer(dir);
+  mkdirSync(join(dir, 'docs', 'guide', 'walkthroughs'), { recursive: true });
+  writeFileSync(join(dir, 'docs', 'guide', 'index.html'), '<h1>guide</h1>');
+  writeFileSync(join(dir, 'docs', 'guide', 'walkthroughs', 'a b.html'), '<h1>walk</h1>');
+  writeFileSync(join(dir, 'secret.txt'), 'outside the served directory');
+
+  const booted = await app(ctx(dir, ['start'], { boot: 'node server.mjs', timeout: '30' }));
+  assert.equal(booted.healthy, true, JSON.stringify(booted));
+  const served = await app(
+    ctx(dir, ['start'], { static: ['docs/guide/index.html', 'docs/guide/walkthroughs/a b.html'], timeout: '30' }),
+  );
+  assert.equal(served.healthy, true, JSON.stringify(served));
+  assert.equal(served.served, join(realpathSync(dir), 'docs', 'guide'));
+  const pages = /** @type {string[]} */ (served.pages);
+  assert.deepEqual(pages, [`${served.url}/index.html`, `${served.url}/walkthroughs/a%20b.html`]);
+  assert.equal(await (await fetch(pages[1])).text(), '<h1>walk</h1>');
+  assert.equal((await fetch(`${served.url}/../secret.txt`)).status, 404);
+  assert.equal((await fetch(`${served.url}/%2e%2e/secret.txt`)).status, 404);
+  // The static server did not stop the app it runs beside.
+  assert.equal((await fetch(String(booted.url))).status, 200);
+
+  const stopped = await app(ctx(dir, ['stop']));
+  const pids = /** @type {number[]} */ (stopped.stopped);
+  assert.ok(pids.includes(/** @type {number} */ (booted.pid)));
+  assert.ok(pids.includes(/** @type {number} */ (served.pid)));
+});
+
+test('start --static refuses a path that is not on disk', async () => {
+  const dir = repo();
+  await assert.rejects(() => app(ctx(dir, ['start'], { static: 'nope.html' })), /--static names nothing on disk/);
 });

@@ -266,19 +266,24 @@ Step 2.5.
    write a bootstrap, add a script, or install anything to make this step runnable; a repo
    without an app has not opted in, and opting it in is `/task-bootstrap`, not a side effect
    here.
-2. **The diff touches nothing the app serves.** No changed file matches a `routes` glob, and
-   nothing else in the diff reaches a served surface → **skip**, and record that. Under
+2. **The diff touches nothing the app serves.** No changed file matches a `routes` glob, no
+   changed `.html` page, and nothing else in the diff reaches a served surface → **skip**, and
+   record that. Under
    `--jev` the judgement layer is asked this same question at this point and the answer is
    **recorded beside what the glob decided, in the report and nowhere else**. The glob still
    decides. Nothing reads the answer back, no skip is taken or withheld because of it, and a
    run without the flag or without a key reaches this line unchanged.
 
-`--no-verify`, if the invocation carried it, skips the step outright.
+`--no-verify`, if the invocation carried it, skips the step outright. A changed `.html` page
+also keeps condition 1 from firing: a repo with no app still serves its pages.
+
+<!-- include: shared/static-html-serve.md -->**A changed `.html` page is served, not skipped.** People open those pages in a browser, so a changed `.html` file that no `routes` glob matches is still served. Collect every such file the diff adds or modifies and run `my-command-tools app start --static <file> --static <file> …`. It serves the deepest directory that holds all of them, read-only, on an ephemeral `127.0.0.1` port, and prints one URL per page under `pages`. It needs no run contract and no repo config, and it runs beside a booted app rather than replacing it. Hand the verifier those URLs as routes beside any the contract mapped. A diff whose only served change is such pages boots nothing else, and `my-command-tools app stop` stops the static server along with the app.<!-- /include -->
 
 ### Otherwise
 
 1. **Boot:** `my-command-tools app start`. Ephemeral port, health-waited, pid recorded. Never
-   background a dev server by hand.
+   background a dev server by hand. A diff of static pages alone skips the boot and serves them
+   with `app start --static`, as above.
 2. **Sweep, then spawn once.** When `my-command-tools doctor` reports `playwright.installed`,
    run `my-command-tools browser sweep` **before any browser starts**: it closes the
    `playwright-cli` daemons older than an hour whose session name matches this repo's own
@@ -286,9 +291,11 @@ Step 2.5.
    because the leak happens precisely when a round dies before its own close. Then
    `my-command-tools browser session --round 1` for the name this round opens under. `Agent`
    with `subagent_type: "mycommand-verifier"`, handed the **task criteria**, the changed-file
-   list, the run contract (or the detected boot), the `playwright-cli` command, **that session
+   list, the run contract (or the detected boot), the `pages` URLs `app start --static` printed,
+   the `playwright-cli` command, **that session
    name and its close command** — the round closes the session by name before it replies, on
-   every exit path — and the `shotsDir` Step 1's `worktree begin` reported. Inside T3 Code, also
+   every exit path — and the `shotsDir` Step 1's `worktree begin` reported. Under `--here` there
+   is none, so ask `my-command-tools shots dir` for it before the verifier captures anything. Inside T3 Code, also
    tell it its browser tier is `t3-preview`, exactly as `/verify` Step 4 does, with the
    `playwright-cli` command kept as its fallback. Hand it the **baseline** too when
    `my-command-tools shots read` reports one: the newest earlier run on this branch that
@@ -345,8 +352,8 @@ outside the workspace, so Step 3's teardown cannot take them however it is done.
 loop's outcome when it ends** —
 `my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n>`, with one
 `--shot "<file> | <label> | <sentence>"` per screenshot carrying the verifier's latest `saw:`
-payload for it and one `--gap "<text>"` per `gap:` line, whatever the verdict — because that
-record is what lets Step 3's `/pr` publish the screenshots: it does so when the recorded tier is
+payload for it and one `--gap "<text>"` per `gap:` line, plus `--dir <path>` when the
+screenshots landed anywhere but the `shotsDir`, whatever the verdict — because that record is what lets Step 3's `/pr` publish the screenshots: it does so when the recorded tier is
 a browser, or `http` with at least one `--shot` read-back, and publishes nothing without it. A shot recorded with no `--shot` is published as
 unlabelled. A pair captured as `<view>-before.png` and `<view>-after.png` becomes a
 before/after row rather than two loose cells.

@@ -152,7 +152,14 @@ lands every time, and the message meant to follow it never arrives.
    pull-request step, unless the invocation asked to skip it. Skip and record the
    skip when the repository declares no run contract — its bootstrap script
    printing none, and no dev, start, or preview script to detect — and skip and
-   record it when the diff touches nothing the application serves. Never write a
+   record it when the diff touches nothing the application serves and changes no
+   HTML page. A changed HTML page that no route glob matches is served rather
+   than skipped, even in a repository with no application: the repository
+   helper's static mode, `my-command-tools app start --static <file>` once per
+   page, serves their deepest common directory read-only on an ephemeral
+   loopback port, needs no configuration, runs beside a booted application, and
+   prints one URL per page for the agent to open; a diff of static pages alone
+   boots nothing else. Never write a
    bootstrap or add a script to make this step runnable; a repository with no
    application has not opted in. Otherwise boot the application through the
    repository helper on an ephemeral port, sweep the stale browser daemons
@@ -164,7 +171,9 @@ lands every time, and the message meant to follow it never arrives.
    it, then spawn the verification agent once with
    the task criteria — under `--no-implement`, the intent to prove, or none, in
    which case the agent infers it from the diff and pull request body — the
-   changed files, the run contract, and that session name with its closing
+   changed files, the run contract, the static page URLs, the screenshot
+   directory (asked of the screenshot helper's `dir` action when no worktree
+   reported one, as on the current checkout), and that session name with its closing
    command — the agent closes the session it opened, by that exact name, before
    it replies, on every ending including the failed ones — plus the newest
    earlier run's shots as a baseline when the screenshot helper reports one,
@@ -185,7 +194,8 @@ lands every time, and the message meant to follow it never arrives.
    an evidence HTML page, photographs it with the device's `playwright-cli`, and
    reads each image back like a browser screenshot, recording a gap and no image
    when that tool is absent. Record the loop's tier, verdict, rounds, read-backs
-   and gaps beside the screenshots; the pull-request workflow publishes them for
+   and gaps beside the screenshots, naming the directory they were saved in when
+   it is not the run's own so the helper copies them in first; the pull-request workflow publishes them for
    a browser tier, or for the HTTP tier when they carry read-backs. The
    verdict is advisory — the pull request opens either way, the verdict and round
    count go into its description, and no downstream workflow treats a red result

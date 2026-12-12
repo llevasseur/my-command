@@ -6,16 +6,18 @@
 // worktree path and misses a dev server whose argv does not name it, and under `/task --here`
 // there is no worktree for it to scan at all. A recorded pid closes both gaps.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { bool, str } from '../lib/flags.mjs';
+import { dirname, extname, join, relative, resolve as resolvePath, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bool, list, str } from '../lib/flags.mjs';
 import { asRecord, recordOrEmpty } from '../lib/json.mjs';
 import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { repoRoot } from '../lib/repo.mjs';
 
 export const usage = `app start [--boot <cmd>] [--health <url>] [--port <n>] [--timeout <s>] [--cwd <path>]
+app start --static <path>... [--port <n>] [--timeout <s>] [--cwd <path>]
 app stop [--port <n>] [--all] [--cwd <path>]
 
 Boot this repo's app on an ephemeral port and stop it again.
@@ -23,7 +25,15 @@ Boot this repo's app on an ephemeral port and stop it again.
   start   Spawn the boot command detached, wait for the health probe, and record the
           pid and port. Prints {pid, port, url, log, healthy, ms}.
   stop    Stop what start recorded, and anything still listening on its port.
-          Idempotent. Prints {stopped: [pid], already: bool}.
+          Idempotent. Prints {stopped: [pid], already: bool}. Stops a --static
+          server too.
+
+  --static <path>  Serve static files instead of booting the app: the deepest directory
+                   holding every path given, read-only on 127.0.0.1. Repeatable; a path is
+                   a file or a directory. Needs no run contract and no repo config, and
+                   runs beside a booted app rather than replacing it. Prints the same
+                   {pid, port, url, ...} plus \`served\` and \`pages\`, one URL per .html
+                   file given.
 
   --boot <cmd>     Boot command. Default: the run contract, else a detected dev script.
   --health <url>   Health probe. Default: the run contract's, else the booted origin.
@@ -63,8 +73,96 @@ function appDir() {
  * checkout beside them — each get their own and never stop each other's server.
  * @param {string} root @returns {string}
  */
-function recordPath(root) {
-  return join(appDir(), `${root.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}.json`);
+function recordPath(root, kind = '') {
+  const name = root.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return join(appDir(), `${name}${kind ? `-${kind}` : ''}.json`);
+}
+
+/** The static server `--static` spawns, beside this file's directory. */
+const STATIC_SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'static-server.mjs');
+
+/**
+ * The deepest directory holding every one of `paths`, each absolute.
+ * @param {string[]} paths @returns {string}
+ */
+export function commonDir(paths) {
+  const dirs = paths.map((path) => (existsSync(path) && statSync(path).isDirectory() ? path : dirname(path)));
+  let common = dirs[0];
+  for (const dir of dirs.slice(1)) {
+    while (common !== dir && !dir.startsWith(common.endsWith(sep) ? common : common + sep)) {
+      const up = dirname(common);
+      if (up === common) break;
+      common = up;
+    }
+  }
+  return common;
+}
+
+/**
+ * Serve the given pages' directory, record it, and wait until it answers.
+ *
+ * Recorded under its own name, so it runs beside a booted app: a diff that changes both a
+ * served route and a static page needs both up at once, and \`start\` stops whatever its own
+ * record names before it spawns.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} root @param {string[]} given
+ * @returns {Promise<Record<string, unknown>>}
+ */
+async function startStatic(ctx, root, given) {
+  const paths = given.map((path) => resolvePath(root, path));
+  const missing = paths.filter((path) => !existsSync(path));
+  if (missing.length) throw new UsageError(`--static names nothing on disk: ${missing.join(', ')}`, { usage });
+  const served = commonDir(paths);
+
+  const requested = Number(str(ctx.flags.port));
+  const port = Number.isInteger(requested) && requested > 0 ? requested : await ephemeralPort();
+  const dir = appDir();
+  mkdirSync(dir, { recursive: true });
+  const log = join(dir, `${Date.now()}-${process.pid}-static.log`);
+  const record = recordPath(root, 'static');
+  await stopRecorded(record);
+
+  const started = Date.now();
+  const child = spawn(process.execPath, [STATIC_SERVER, served, String(port)], {
+    cwd: served,
+    detached: true,
+    stdio: ['ignore', openSync(log, 'a'), openSync(log, 'a')],
+  });
+  child.unref();
+  const pid = child.pid ?? null;
+  const boot = `node static-server.mjs ${served} ${port}`;
+  if (pid) writeFileSync(record, `${JSON.stringify({ root, pid, port, log, boot, startedAt: started }, null, 2)}\n`);
+
+  const url = `http://127.0.0.1:${port}`;
+  const seconds = Number(str(ctx.flags.timeout));
+  const timeoutMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_TIMEOUT_SECONDS) * 1000;
+  let healthy = false;
+  while (Date.now() - started < timeoutMs) {
+    if (await responds(`${url}/`)) {
+      healthy = true;
+      break;
+    }
+    if (pid && !alive(pid)) break;
+    await pause(PROBE_MS);
+  }
+
+  const pages = paths
+    .filter((path) => ['.html', '.htm'].includes(extname(path).toLowerCase()))
+    .map((path) => `${url}/${relative(served, path).split(sep).map(encodeURIComponent).join('/')}`);
+  return {
+    root,
+    pid,
+    port,
+    url,
+    served,
+    pages,
+    log,
+    healthy,
+    ms: Date.now() - started,
+    boot,
+    bootSource: 'static',
+    record,
+    ...(healthy ? {} : { reason: `the static server did not answer ${url}/ — read ${log}` }),
+  };
 }
 
 /** @param {string} root @returns {string} */
@@ -267,6 +365,8 @@ async function stopPids(pids) {
  * @returns {Promise<Record<string, unknown>>}
  */
 async function start(ctx, root) {
+  const statics = list(ctx.flags.static);
+  if (statics.length) return startStatic(ctx, root, statics);
   const contract = runContract(root);
   const { boot, source } = bootCommand(root, str(ctx.flags.boot), contract);
 
@@ -420,7 +520,7 @@ async function stop(ctx, root) {
       // Nothing has ever started here.
     }
   } else {
-    records.push(recordPath(root));
+    records.push(recordPath(root), recordPath(root, 'static'));
   }
 
   /** @type {number[]} */
@@ -445,10 +545,20 @@ async function stop(ctx, root) {
   return { root, stopped, ports, already: stopped.length === 0 };
 }
 
+/** @param {string | undefined} cwd @returns {string} */
+function rootOrCwd(cwd) {
+  try {
+    return repoRoot(cwd);
+  } catch {
+    return resolvePath(cwd ?? process.cwd());
+  }
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx */
 export function run(ctx) {
   const sub = ctx.positionals[0];
-  const root = repoRoot(ctx.cwd);
+  // A static page needs no repository: /artifact serves pages from a store outside any repo.
+  const root = sub === 'start' && list(ctx.flags.static).length ? rootOrCwd(ctx.cwd) : repoRoot(ctx.cwd);
   if (sub === 'start') return start(ctx, root);
   if (sub === 'stop') return stop(ctx, root);
   throw new UsageError(`unknown subcommand \`${sub ?? ''}\` — expected start or stop`, { usage });
