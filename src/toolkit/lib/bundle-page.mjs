@@ -155,6 +155,7 @@ kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--line); b
 }
 @media (max-width: 760px) {
   html, body { height: auto; }
+  html { scroll-padding-top: 108px; }
   header { padding: 8px 12px; }
   .menu { display: inline-block; }
   header .search { order: 5; flex-basis: 100%; max-width: none; margin-left: 0; }
@@ -206,7 +207,7 @@ kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--line); b
 <script>
 (function () {
   'use strict';
-  var S = { vaults: [], id: null, snap: null, sel: -1, lastPath: null, pendingG: false };
+  var S = { vaults: [], id: null, snap: null, sel: -1, lastPath: null, pendingG: false, gTimer: 0 };
   var main = document.getElementById('main');
 
   function h(tag, attrs, kids) {
@@ -686,6 +687,8 @@ kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--line); b
   ${keyAction.toString()}
   var help = document.getElementById('help');
   var menu = document.getElementById('menu');
+  var narrow = window.matchMedia('(max-width: 760px)');
+  narrow.addEventListener('change', function () { if (!narrow.matches) setNav(false); });
   function isField(el) {
     if (!el) return false;
     var tag = el.tagName;
@@ -708,15 +711,16 @@ kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--line); b
       typing: isField(t),
       onControl: !!t && (t.tagName === 'A' || t.tagName === 'BUTTON'),
       overlay: help.open,
-      navOpen: document.body.classList.contains('nav-open'),
+      navOpen: document.body.classList.contains('nav-open') && narrow.matches,
       pendingG: S.pendingG,
       view: view,
       rows: view !== 'file' && rowEls().length > 0
     });
     S.pendingG = false;
+    clearTimeout(S.gTimer);
     if (!action) return;
     e.preventDefault();
-    if (action === 'g') { S.pendingG = true; setTimeout(function () { S.pendingG = false; }, 1200); return; }
+    if (action === 'g') { S.pendingG = true; S.gTimer = setTimeout(function () { S.pendingG = false; }, 1200); return; }
     if (action.slice(0, 4) === 'tab:') { location.hash = '#/' + S.id + '/' + action.slice(4); return; }
     if (action === 'search') { var box = document.getElementById('q'); box.focus(); box.select(); return; }
     if (action === 'help') { help.showModal(); return; }

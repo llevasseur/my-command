@@ -203,7 +203,9 @@ entry instead of beside it.
 | `1`–`4`, or `g` then `e` `g` `c` `h` | Entries, Gaps, Cleanup, History |
 | `?` | Show the shortcut list |
 
-No shortcut fires while focus is in a field. `Esc` there leaves the field instead.
+No shortcut fires while focus is in a field. `Esc` there leaves the field instead. Shortcuts
+also stop while focus is inside an HTML entry's sandboxed frame; click outside it to use them
+again.
 
 The server is zero-dependency Node, like the rest of the toolkit, so it runs from every
 install path with nothing built. It reads through the verb's own functions, so it applies
