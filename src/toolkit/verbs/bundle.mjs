@@ -1407,8 +1407,7 @@ function search(ctx, vault, rest) {
 }
 
 /**
- * How a registered vault is named across repos. Most vaults are a folder called `tmp`, so the
- * folder name alone says nothing; `<repo folder>/<vault folder>` does.
+ * A registered vault's label: `<repo folder>/<vault folder>`, or the folder name without a repo.
  * @param {{path: string, repo: string | null}} entry
  */
 export function vaultLabel(entry) {
@@ -1428,9 +1427,8 @@ function selects(entry, selector, cwd) {
 
 /**
  * `search --all` and `search --vault a,b`: the same per-vault search over several registered
- * vaults, each hit tagged with where it came from. Opt-in only; a plain `search <path>` never
- * reaches here. A vault that cannot be searched is reported, never an error, so one stale
- * registry row cannot fail the rest.
+ * vaults, each hit tagged with its vault. A vault that cannot be searched is reported, not an
+ * error.
  * @param {import('../cli.mjs').Ctx} ctx @param {string[]} words
  */
 function searchAcross(ctx, words) {
