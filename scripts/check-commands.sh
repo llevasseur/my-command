@@ -13,9 +13,9 @@
 #      shim present and runnable, every verb registered, and the wizard still installing
 #      it device-wide (docs/specs/command-toolkit.md).
 #   5. the Claude and Codex docs workflows both retain their integrated density phase.
-#   6. every command carries the closing turn as its own step and anchors it in the todo
-#      list up front, and every Codex skill mirrors both, so a run cannot end — or be
-#      compacted mid-flight — without recording an outcome.
+#   6. every command carries the closing turn as its own step, the closing turn tells the run
+#      to anchor it in the todo list up front, and every Codex skill mirrors both, so a run
+#      cannot end — or be compacted mid-flight — without recording an outcome.
 #   7. both density paths keep the Rewrite toward vocabulary rules.
 #   8. every command that sweeps files carries the batched discovery step.
 #   9. every merge command carries the working merge command forms.
@@ -31,12 +31,15 @@
 #      escape for a genuinely hook-less environment.
 #  15. every command carries the step marker rules, so a run states the step it enters
 #      instead of leaving the record to infer it (docs/specs/run-markers.md).
+# 15b. every `my-command-tools section <name>` a command or skill names exists in
+#      src/toolkit/sections/, and the t3-host section still carries the shared T3 rules.
 #  18. every fenced shell snippet the docs tell an agent to run is a shape the gates accept —
 #      the repo may not prescribe a command its own harness refuses.
 # 18b. every CHANGELOG.md bullet in the newest two dated sections is under 80 words, so one
 #      bloated entry cannot become the style the next one copies.
 #  19. the closing turn distinguishes a nested inline handback from a run close, on all three
-#      surfaces, and the Stop gate reads the same distinction — a nested run that spends a
+#      surfaces, and the Stop gate reads the same distinction and flags a close missing its
+#      return marker — a nested run that spends a
 #      text-only turn strands its parent's remaining steps (docs/specs/run-markers.md).
 #  20. every subagent definition declares a model and a tool list, every command that dispatches
 #      one names it by subagent_type, and both Claude install surfaces place the definitions —
@@ -181,13 +184,16 @@ fi
 # 6. The closing turn is a step of every command, not a note at the end of one, and is
 # anchored in the todo list up front — a rule that lives only in the prompt is gone once the
 # run is summarized. It regressed twice: first as advisory prose, then as a step /task alone
-# carried while every other command kept it as a tail sentence.
-for f in src/commands/*.md; do
-  name="$(basename "$f")"
-  if ! grep -Fq 'include: shared/closing-turn-anchor.md' "$f"; then
-    echo "::error::$name dropped the shared/closing-turn-anchor.md include; nothing would survive a compaction to say an outcome is owed."
+# carried while every other command kept it as a tail sentence. The anchor rule lives inside
+# the closing-turn snippet, and the anchor's wording is what the PreToolUse anchor gate matches.
+for needle in 'before the first tool call' '"close the run in a text-only turn"' 'hand back to the invoking command'; do
+  if ! grep -Fq "$needle" src/shared/closing-turn.md; then
+    echo "::error::src/shared/closing-turn.md no longer states the todo anchor ('$needle'); nothing would survive a compaction to say an outcome is owed."
     fail=1
   fi
+done
+for f in src/commands/*.md; do
+  name="$(basename "$f")"
   if ! grep -Fq 'include-block: shared/closing-turn.md' "$f"; then
     echo "::error::$name dropped the shared/closing-turn.md include; a run that ends on a tool call would record no outcome."
     fail=1
@@ -478,6 +484,19 @@ for f in src/commands/*.md; do
   fi
 done
 
+# 15b. A command that keeps a section out of its text names it with `my-command-tools section <name>`.
+# Every name it prints must exist in src/toolkit/sections/, or the run follows a pointer to nothing.
+for named in $(grep -rhoE 'my-command-tools section [a-z0-9][a-z0-9-]*' src/commands/ skills/ | awk '{print $3}' | sort -u); do
+  if [ ! -f "src/toolkit/sections/$named.md" ]; then
+    echo "::error::a command runs 'my-command-tools section $named' but src/toolkit/sections/$named.md does not exist; that run would follow a pointer to nothing."
+    fail=1
+  fi
+done
+if ! grep -Fq 'include-block: shared/t3-host.md' src/toolkit/sections/t3-host.md; then
+  echo "::error::src/toolkit/sections/t3-host.md no longer includes shared/t3-host.md; the T3 rules every pointer names would be missing."
+  fail=1
+fi
+
 # The return marker ships inside the closing turn rather than as an include of its own, so this
 # asserts its text rather than a directive check 6 already makes.
 if ! grep -Fq 'RETURN /<command>' src/shared/closing-turn.md; then
@@ -574,7 +593,7 @@ for f in skills/*/SKILL.md; do
 done
 # The gate has to agree with the prose beside it, so both exemptions must still be read from
 # the transcript rather than removed (docs/specs/workflow-gates.md).
-for needle in returnMarker nestedRunOpen; do
+for needle in returnMarker nestedRunOpen owedReturn; do
   if ! grep -q "$needle" src/hooks/stop.mjs; then
     echo "::error::src/hooks/stop.mjs no longer reads $needle(); the outcome gate would demand a text-only turn from a nested handback or from a pipeline still mid-flight, which is what strands the parent's steps (docs/specs/workflow-gates.md)."
     fail=1
