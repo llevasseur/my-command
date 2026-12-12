@@ -17,6 +17,9 @@
     } catch {}
     const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    try {
+      if (localStorage.getItem("mc-guide-side") === "collapsed") document.documentElement.dataset.side = "collapsed";
+    } catch {}
   })();
 </script>
 <style>
@@ -91,8 +94,38 @@
   .brand { display: block; padding: 0 10px; text-decoration: none; font-weight: 650; font-size: 1.15rem; letter-spacing: -0.01em; }
   .brand span { display: block; font-weight: 400; font-size: 0.875rem; color: var(--soft); letter-spacing: 0; }
   .nav { flex: 1; }
-  .nav h2 { margin: 24px 10px 6px; font-size: 0.8125rem; font-weight: 500; color: var(--soft); }
+  .nav h2 { margin: 18px 0 2px; font-size: 0.8125rem; font-weight: 500; color: var(--soft); }
+  .nav h2 button {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+    font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 7px;
+    padding: 6px 10px; cursor: pointer;
+  }
+  .nav h2 button:hover { background: var(--chip); color: var(--ink); }
+  .nav h2 button::after {
+    content: ""; flex: none; width: 6px; height: 6px; margin-right: 3px;
+    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg); transition: transform 0.15s ease;
+  }
+  .nav h2 button[aria-expanded="false"]::after { transform: rotate(-45deg); }
   .nav ul { list-style: none; margin: 0; padding: 0; }
+  .nav ul[hidden] { display: none; }
+  .side-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  #side-toggle {
+    flex: none; width: 30px; height: 30px; display: grid; place-items: center;
+    color: var(--soft); background: none; border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
+  }
+  #side-toggle:hover { background: var(--chip); color: var(--ink); }
+  #side-toggle::before {
+    content: ""; width: 7px; height: 7px; margin-left: 3px;
+    border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
+  }
+  @media (min-width: 881px) {
+    [data-side="collapsed"] .shell { grid-template-columns: 52px minmax(0, 1fr); }
+    [data-side="collapsed"] .side { padding: 20px 10px; }
+    [data-side="collapsed"] .side > :not(.side-head),
+    [data-side="collapsed"] .brand { display: none; }
+    [data-side="collapsed"] #side-toggle::before { margin: 0 3px 0 0; transform: rotate(-135deg); }
+  }
   .nav a {
     display: block; padding: 6px 10px; border-radius: 7px;
     text-decoration: none; font-size: 0.9375rem; line-height: 1.35;
@@ -246,6 +279,7 @@
     .topbar button { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; cursor: pointer; }
     .side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.2s ease; visibility: hidden; }
     .nav-open .side { transform: none; visibility: visible; }
+    #side-toggle { display: none; }
     .scrim { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.4); }
     .nav-open .scrim { display: block; }
     main { padding-top: 36px; }
@@ -258,7 +292,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .prompt .caret { animation: none; }
-    .side { transition: none; }
+    .side, .nav h2 button::after { transition: none; }
   }
   @media print {
     .side, .topbar, .pager, .scrim { display: none; }
@@ -273,7 +307,10 @@
     <button type="button" id="menu" aria-expanded="false" aria-controls="side">Menu</button>
   </div>
   <div class="side" id="side">
-    <a class="brand" href="#/">MyCommand<span>How the commands work</span></a>
+    <div class="side-head">
+      <a class="brand" href="#/">MyCommand<span>How the commands work</span></a>
+      <button type="button" id="side-toggle" aria-controls="nav" aria-expanded="true"><span class="vh">Hide menu</span></button>
+    </div>
     <nav class="nav" id="nav" aria-label="Guide pages"></nav>
     <div class="side-foot">
       <button type="button" id="theme"></button>
@@ -427,12 +464,33 @@
   const main = document.getElementById("main");
   const nav = document.getElementById("nav");
 
-  nav.innerHTML = NAV.map(
-    (group) =>
-      `<h2>${group.title}</h2><ul>${group.pages
-        .map((id) => `<li><a href="#/${id}" data-page="${id}"${isCmd(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
-        .join("")}</ul>`,
-  ).join("");
+  // Titles of the nav groups the reader folded.
+  const FOLDED_KEY = "mc-guide-nav-folded";
+  let folded = new Set();
+  try {
+    folded = new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]"));
+  } catch {}
+
+  nav.innerHTML = NAV.map((group, at) => {
+    const open = !folded.has(group.title);
+    return `<h2><button type="button" aria-expanded="${open}" aria-controls="nav-${at}">${group.title}</button></h2><ul id="nav-${at}"${open ? "" : " hidden"}>${group.pages
+      .map((id) => `<li><a href="#/${id}" data-page="${id}"${isCmd(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
+      .join("")}</ul>`;
+  }).join("");
+
+  const setGroup = (button, open) => {
+    button.setAttribute("aria-expanded", String(open));
+    document.getElementById(button.getAttribute("aria-controls")).hidden = !open;
+    if (open) folded.delete(button.textContent);
+    else folded.add(button.textContent);
+    try {
+      localStorage.setItem(FOLDED_KEY, JSON.stringify([...folded]));
+    } catch {}
+  };
+  nav.addEventListener("click", (event) => {
+    const button = event.target.closest("h2 button");
+    if (button) setGroup(button, button.getAttribute("aria-expanded") !== "true");
+  });
 
   const pager = (id) => {
     const at = ORDER.indexOf(id);
@@ -460,6 +518,8 @@
       if (a.dataset.page === id) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     }
+    const group = nav.querySelector('[aria-current="page"]')?.closest("ul");
+    if (group?.hidden) setGroup(nav.querySelector(`[aria-controls="${group.id}"]`), true);
     closeMenu();
     if (moveFocus) {
       window.scrollTo(0, 0);
@@ -478,6 +538,25 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeMenu();
   });
+
+  const sideToggle = document.getElementById("side-toggle");
+  const paintSide = () => {
+    const collapsed = document.documentElement.dataset.side === "collapsed";
+    const word = collapsed ? "Show menu" : "Hide menu";
+    sideToggle.setAttribute("aria-expanded", String(!collapsed));
+    sideToggle.title = word;
+    sideToggle.firstElementChild.textContent = word;
+  };
+  sideToggle.addEventListener("click", () => {
+    const collapse = document.documentElement.dataset.side !== "collapsed";
+    if (collapse) document.documentElement.dataset.side = "collapsed";
+    else delete document.documentElement.dataset.side;
+    try {
+      localStorage.setItem("mc-guide-side", collapse ? "collapsed" : "open");
+    } catch {}
+    paintSide();
+  });
+  paintSide();
 
   const themeButton = document.getElementById("theme");
   const paintTheme = () => {
