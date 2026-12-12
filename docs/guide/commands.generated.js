@@ -1346,6 +1346,55 @@ window.MC_GUIDE_COMMANDS = {
       ]
     ]
   },
+  "use-bundle": {
+    "description": "Do a request with the repo's bundle loaded as context — its README, its standing context and pinned entries, and only the entries the request needs — then write what was learned back into the bundle",
+    "argumentHint": "[--vault <name|path>] [--budget <kb>] <request>",
+    "summary": "`/use-bundle <request>` means \"given this bundle's context, do my request\". A bundle is a gitignored scratch folder that bundle turned into a vault. It holds business context, research and plans that never reached the repo. The command loads the part of the vault that matters, shows what it loaded and how old each entry is, does the request, and writes what the work learned back into the vault. Context comes only from the one vault. The run loads no repo `docs/`, no other folder, and no other bundle, even one registered for the same repo. Reading across bundles is out of scope. The command never writes, edits or offers to edit an `AGENTS.md` or `CLAUDE.md`, in the repo or in the vault. A repo can hold several bundles, all gitignored, and each vault's own `README.md` holds its conventions.",
+    "steps": [
+      {
+        "n": "1",
+        "title": "Find the vault"
+      },
+      {
+        "n": "2",
+        "title": "Read the vault's README"
+      },
+      {
+        "n": "3",
+        "title": "Load the standing context"
+      },
+      {
+        "n": "4",
+        "title": "Load what the request needs"
+      },
+      {
+        "n": "5",
+        "title": "Say what was loaded"
+      },
+      {
+        "n": "6",
+        "title": "Do the request"
+      },
+      {
+        "n": "7",
+        "title": "Write back"
+      },
+      {
+        "n": "8",
+        "title": "Close the run in a text-only turn"
+      }
+    ],
+    "flags": [
+      [
+        "`--vault <name|path>`",
+        "which bundle to use when the repo has several."
+      ],
+      [
+        "`--budget <kb>`",
+        "how much entry text to load, in KB of file size."
+      ]
+    ]
+  },
   "verify": {
     "description": "Close the loop on a branch — boot the repo's app, have an agent exercise the change in it, repair what it reports, and re-check until the verdict is green or the rounds run out",
     "argumentHint": "[--rounds <n>] [--no-verify] [--smoke] [what the change was supposed to do]",

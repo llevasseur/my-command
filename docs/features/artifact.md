@@ -25,7 +25,9 @@ crosses the wire. It writes one file and commits nothing.
 - `--template command-run` — walk one run of a MyCommand command, with the panels and node
   vocabulary fixed. Exclusive with `--panels`, `--add` and `--drop`.
 - `--throwaway[=<dur>]` — the default. Writes `~/.claude/my-command/artifacts/<slug>.html`,
-  deleted once `<dur>` has passed (`30m`, `12h`, `7d`, `2w`; default `7d`).
+  deleted once `<dur>` has passed (`30m`, `12h`, `7d`, `2w`; default `7d`). When
+  `my-command-tools bundle where` finds exactly one bundle, the verified page is also filed there
+  as an `artifacts` entry with `bundle new --attach`, with no expiry.
 - `--out <path>` — a durable `.html` file, or a directory that receives `index.html`, with no
   expiry. Exclusive with `--throwaway`.
 - `--keep <slug | words> [--out <path>]` — keep a throwaway artifact; `--out` also moves it to a

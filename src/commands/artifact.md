@@ -38,7 +38,7 @@ the subject and, often, the panels the reader wants ("the dataflow and the UI an
 - `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
   `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
   `7d`, `2w`; default `7d`). **This is the default when neither `--throwaway` nor `--out` is
-  given.** The page opens with a banner naming its expiry date and the command that keeps it.
+  given**, and when the repo has a bundle the verified page is also filed there (Step 1). The page opens with a banner naming its expiry date and the command that keeps it.
 - `--out <path>` — a durable file with no expiry. A path ending in `.html` is the file; anything
   else is a directory that receives `index.html`. Exclusive with `--throwaway`.
 - `--keep <slug | words from its subject>` — keep a throwaway artifact instead of building one:
@@ -101,6 +101,22 @@ subject is the command to walk.
 
 **State the panel set, the path and the expiry in the first message**, before gathering
 anything, so a wrong guess costs one correction instead of a rebuild.
+
+<!-- include-block: shared/scratch-vault.md -->
+### Write into the repo's bundle when it has one
+
+**A repo with a bundle keeps its scratch output there.** Before choosing where the output goes, run `my-command-tools bundle where` once and read it:
+
+- **`vault` is a path** — the repo has one bundle. Write the output to a scratch file first, then file it as one entry with `my-command-tools bundle new <vault> <kind> "<title>" --body-file <file>`, which creates `<kind>/<slug>/index.md` and commits it in the vault's own repo. A file that is not Markdown, such as an HTML page, goes in with `--attach <file>` beside a short Markdown body that says what it is. Report the entry's `path` from the result as where the output landed.
+- **`ambiguous` is true** — several bundles match. Keep the default path below and name the matching vaults in the report, so the person can file it with `bundle new` themselves.
+- **`vault` is null and nothing is ambiguous** — there is no bundle. Keep the default path below.
+
+An explicit output path the person gave wins over the bundle. Never create or edit an `AGENTS.md`, in the vault or in the repo, to point at it.
+<!-- /include-block -->
+
+For this command the kind is `artifacts`, the page goes in with `--attach`, and it is built and
+verified at the store path Step 1 registered first: Step 5 files it into the vault once every
+check passes, with `EXPIRES = null` in the filed copy because the vault keeps it.
 
 ## Step 2 — Gather
 
@@ -172,6 +188,9 @@ Repeat until every check passes:
    `marker not found:` warning, or any step at 375px where `document.documentElement.scrollWidth`
    exceeds the viewport width or a card's code scrolls sideways, is a failure. When the tool is
    absent, say the page was checked rather than rendered. **Do not install a browser to satisfy this step.**
+
+When Step 1 chose a vault, file the verified page there now, with a body that names the subject,
+the panel set and the step count.
 
 ## Notes
 

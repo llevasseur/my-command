@@ -8,6 +8,7 @@
 // The nested repo exists to give agent writes history and undo. It has no remote, it is not a
 // submodule, and only what this verb itself wrote is ever committed to it.
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -24,7 +25,7 @@ import { bool, list, str } from '../lib/flags.mjs';
 import { asRecord } from '../lib/json.mjs';
 import { run as exec, must, ToolkitError, UsageError } from '../lib/proc.mjs';
 
-export const usage = `bundle <init|sync-ignore|new|ls|gap|gc|serve> [<path>] [...]
+export const usage = `bundle <init|sync-ignore|where|new|save|ls|search|gap|gc|serve> [<path>] [...]
 
 Turn a gitignored scratch folder into an Obsidian vault agents read and write through this verb.
 
@@ -40,11 +41,25 @@ Turn a gitignored scratch folder into an Obsidian vault agents read and write th
   bundle sync-ignore <path>
       Regenerate the nested .gitignore and Obsidian's excluded files from .bundleignore.
 
-  bundle new <path> <kind> <title> [--tag <tag>]... [--source <text>]
-      Create <kind>/<slug>/index.md from the kind's template and commit it in the nested repo.
+  bundle where [<name|path>]
+      The registered vaults that belong to the current repo, or that hold the current
+      directory. Several can match; a <name|path> picks one. \`vault\` is set when exactly one does.
 
-  bundle ls <path> [--kind <kind>] [--status <status>] [--tag <tag>] [--stale <days>]
+  bundle new <path> <kind> <title> [--tag <tag>]... [--source <text>] [--pinned]
+             [--body-file <file>] [--attach <file>]...
+      Create <kind>/<slug>/index.md from the kind's template and commit it in the nested repo.
+      --body-file replaces the template's body; --attach copies a file into the entry's folder
+      and commits it with the entry.
+
+  bundle save <path> <entry> [--body-file <file>]
+      Commit an edit to an existing Markdown entry and set its \`updated\` to today.
+      --body-file replaces the body and keeps the frontmatter.
+
+  bundle ls <path> [--kind <kind>] [--status <status>] [--tag <tag>] [--stale <days>] [--pinned]
       Every entry .bundleignore does not exclude, Markdown ones with their frontmatter.
+
+  bundle search <path> <query> [--limit <n>]
+      Case-insensitive full-text search over the entries \`ls\` lists, one snippet per file.
 
   bundle gap <path> "<text>"
       Append a dated row to _gaps.md and commit it.
@@ -78,7 +93,8 @@ build/
 .git/
 `;
 
-export const DEFAULT_KINDS = ['research', 'plans', 'artifacts', 'demos', 'prompts', 'setup', 'archive'];
+/** `context` holds the standing business context `/use-bundle` loads on every run. */
+export const DEFAULT_KINDS = ['context', 'research', 'plans', 'artifacts', 'demos', 'prompts', 'setup', 'archive'];
 
 /** Layout presets, by name. `--layout <file>` takes a YAML of the same shape. */
 const PRESETS = { default: DEFAULT_KINDS };
@@ -659,10 +675,12 @@ Open this folder in Obsidian as a vault. \`_index.base\` lists every entry by ki
 
 ## Agent contract
 
-- Read from here only when a person cites a path.
-- Write session artifacts with \`my-command-tools bundle new <this folder> <kind> "<title>"\`. It creates \`<kind>/<slug>/index.md\` from \`_templates/<kind>.md\` and commits it.
+- Read from here only when a person cites a path in it or runs \`/use-bundle\`.
+- \`context/\` holds the standing context every \`/use-bundle\` run loads, and so does any entry with \`pinned: true\` in its frontmatter.
+- Write session artifacts with \`my-command-tools bundle new <this folder> <kind> "<title>" --body-file <file>\`. It creates \`<kind>/<slug>/index.md\` from \`_templates/<kind>.md\` and commits it.
+- Commit an edit to an entry with \`my-command-tools bundle save <this folder> <entry path>\`.
 - Kinds: ${kinds.map((kind) => `\`${kind}\``).join(', ')}.
-- List entries with \`my-command-tools bundle ls <this folder>\`.
+- List entries with \`my-command-tools bundle ls <this folder>\`, and search them with \`my-command-tools bundle search <this folder> "<words>"\`.
 - Log friction with \`my-command-tools bundle gap <this folder> "<what was missing>"\`.
 
 ## What is excluded
@@ -1156,9 +1174,31 @@ function create(ctx, vault, rest) {
   /** @type {Record<string, string | string[] | boolean>} */
   const fields = { kind, title, tags, created: day, updated: day };
   if (source) fields.source = source;
-  const body = template.replaceAll('{{title}}', title).replaceAll('{{date}}', day);
+  if (bool(ctx.flags.pinned)) fields.pinned = true;
+  const bodyFile = inputFile(ctx, str(ctx.flags['body-file']), '--body-file');
+  // Every input is checked before the entry folder exists, so a refusal leaves nothing behind.
+  const attach = list(ctx.flags.attach).map((given) => inputFile(ctx, given, '--attach'));
+  const names = attach.map((from) => basename(/** @type {string} */ (from)));
+  const clash = names.find((name, i) => name === 'index.md' || names.indexOf(name) !== i);
+  if (clash) {
+    throw new UsageError(`--attach ${clash}: two files would land at ${kind}/${slug}/${clash}`, { attach: clash });
+  }
+  const attached = names.map((name) => `${kind}/${slug}/${name}`);
+  // Refuse an attachment .bundleignore would hide from every reader.
+  const hidden = attached.filter((rel) => verdictFor(ignoreOf(vault).rules, rel, false) === 'ignored');
+  if (hidden.length > 0) {
+    throw new ToolkitError(`.bundleignore excludes ${hidden.join(', ')} — rename it or add a \`!\` rule`, {
+      subcommand: 'new',
+      path,
+      hidden,
+    });
+  }
+
+  let text = template.replaceAll('{{title}}', title).replaceAll('{{date}}', day);
+  if (bodyFile) text = withBody(text, readFileSync(bodyFile, 'utf8'), title);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, writeFrontmatter(body, fields, false));
+  writeFileSync(file, writeFrontmatter(text, fields, false));
+  for (const [i, from] of attach.entries()) copyFileSync(/** @type {string} */ (from), join(dirname(file), names[i]));
 
   return {
     subcommand: 'new',
@@ -1168,7 +1208,64 @@ function create(ctx, vault, rest) {
     kind,
     title,
     tags,
-    commit: commitPaths(vault, [path], `bundle: new ${kind} — ${title}`),
+    attached,
+    commit: commitPaths(vault, [path, ...attached], `bundle: new ${kind} — ${title}`),
+  };
+}
+
+/**
+ * A file a flag names, resolved against the caller's directory, or undefined when not given.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string | undefined} given @param {string} flag
+ */
+function inputFile(ctx, given, flag) {
+  if (given === undefined) return undefined;
+  const file = isAbsolute(given) ? given : resolve(ctx.cwd, given);
+  if (!existsSync(file) || !lstatSync(file).isFile()) {
+    throw new UsageError(`${flag} ${JSON.stringify(given)} is not a file`, { [flag.slice(2)]: given });
+  }
+  return file;
+}
+
+/**
+ * A Markdown file with its body replaced and its frontmatter kept. A body with a frontmatter
+ * block of its own loses that block, and one with no H1 gets the title as one.
+ * @param {string} text @param {string} body @param {string} title
+ */
+function withBody(text, body, title) {
+  const head = text.match(FRONTMATTER)?.[0] ?? '';
+  const own = body.replace(FRONTMATTER, '').replace(/^\s*\n/, '');
+  const titled = /^#\s+\S/m.test(own) ? own : `# ${title}\n\n${own}`;
+  return `${head}${head ? '\n' : ''}${titled.endsWith('\n') ? titled : `${titled}\n`}`;
+}
+
+/**
+ * Commit an edit to one Markdown entry and stamp `updated`. Only that file is staged.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} vault @param {string[]} rest
+ */
+function save(ctx, vault, rest) {
+  const [given] = rest;
+  if (!given) throw new UsageError('bundle save needs <path> <entry>', { subcommand: 'save' });
+  const path = (isAbsolute(given) ? relative(vault, given) : given).split('\\').join('/');
+  if (!/\.md$/i.test(path)) throw new UsageError(`${path} is not a Markdown entry`, { subcommand: 'save', path });
+  if (!readable(vault, path)) {
+    // One answer for missing, ignored and out-of-vault alike, as the browser UI gives.
+    throw new ToolkitError(`${path} is not an entry of this vault`, { subcommand: 'save', path });
+  }
+  const file = join(vault, path);
+  const bodyFile = inputFile(ctx, str(ctx.flags['body-file']), '--body-file');
+  let text = readFileSync(file, 'utf8');
+  const title = asText(readFrontmatter(text)?.title) || titleOf(text, path);
+  if (bodyFile) text = withBody(text, readFileSync(bodyFile, 'utf8'), title);
+  const day = dateOf(Date.now());
+  writeFileSync(file, writeFrontmatter(text, { updated: day }, false));
+  return {
+    subcommand: 'save',
+    vault,
+    path,
+    file,
+    title,
+    updated: day,
+    commit: commitPaths(vault, [path], `bundle: save — ${title}`),
   };
 }
 
@@ -1211,6 +1308,7 @@ export function entries(vault, kinds, scanned) {
         created: asText(data.created),
         updated,
         canonical: data.canonical === 'true',
+        pinned: data.pinned === 'true',
         days: Number.isNaN(age) ? null : Math.max(0, Math.floor((now - age) / 86_400_000)),
         bytes: file.bytes,
       };
@@ -1239,7 +1337,9 @@ function ls(ctx, vault) {
   const status = str(ctx.flags.status);
   const tag = str(ctx.flags.tag);
   const stale = count(str(ctx.flags.stale), 'stale');
+  const pinned = bool(ctx.flags.pinned);
   const found = entries(vault, kinds, scan(vault, rules)).filter((entry) => {
+    if (pinned && !entry.pinned) return false;
     if (kind && entry.kind !== kind) return false;
     if (status && entry.status !== status) return false;
     if (tag && !entry.tags.includes(tag)) return false;
@@ -1247,6 +1347,115 @@ function ls(ctx, vault) {
     return true;
   });
   return { subcommand: 'ls', vault, count: found.length, entries: found };
+}
+
+/** Files the search reads. Larger ones are skipped rather than read into memory. */
+const SEARCH_LIMIT = 1024 * 1024;
+
+/** @param {Buffer} bytes */
+export const isText = (bytes) => !bytes.subarray(0, 8192).includes(0);
+
+/**
+ * Full-text search over the entries `ls` lists, case-insensitive, one snippet per file. The
+ * CLI and the browser UI both call this, so neither can reach a file the other cannot.
+ * @param {string} vault @param {string} query @param {number} [limit]
+ */
+export function searchVault(vault, query, limit = Number.POSITIVE_INFINITY) {
+  const needle = query.toLowerCase();
+  const { rules } = ignoreOf(vault);
+  const { kinds } = layoutFor(vault, undefined, vault);
+  /** @type {Array<{path: string, title: string | null, kind: string | null, updated: string, days: number | null, bytes: number, line: number, snippet: string}>} */
+  const hits = [];
+  for (const entry of entries(vault, kinds, scan(vault, rules))) {
+    if (hits.length >= limit) break;
+    if (entry.bytes > SEARCH_LIMIT) continue;
+    const raw = readFileSync(join(vault, entry.path));
+    if (!isText(raw)) continue;
+    const lines = raw.toString('utf8').split(/\r?\n/);
+    const at = lines.findIndex((line) => line.toLowerCase().includes(needle));
+    if (at === -1) continue;
+    hits.push({
+      path: entry.path,
+      title: entry.title,
+      kind: entry.kind,
+      updated: entry.updated,
+      days: entry.days,
+      bytes: entry.bytes,
+      line: at + 1,
+      snippet: lines[at].trim().slice(0, 240),
+    });
+  }
+  return { query, hits };
+}
+
+/**
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} vault @param {string[]} rest
+ */
+function search(ctx, vault, rest) {
+  const query = rest.join(' ').trim();
+  if (!query) throw new UsageError('bundle search needs <path> <query>', { subcommand: 'search' });
+  const limit = count(str(ctx.flags.limit), 'limit');
+  const found = searchVault(vault, query, limit);
+  return { subcommand: 'search', vault, ...found, count: found.hits.length };
+}
+
+/**
+ * The main checkout's top level for any worktree of a repo, so a vault registered from the
+ * main checkout is found from a linked worktree too.
+ * @param {string} cwd
+ * @returns {{top: string | null, main: string | null}}
+ */
+function repoOf(cwd) {
+  const top = exec('git', ['rev-parse', '--show-toplevel'], { cwd });
+  if (!top.ok) return { top: null, main: null };
+  const common = exec('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  const main = common.ok && basename(common.stdout) === '.git' ? dirname(common.stdout) : top.stdout;
+  return { top: top.stdout, main };
+}
+
+/** @param {string} path */
+function real(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The registered vaults that belong to the repo around the working directory, or that hold it.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string | undefined} given  A vault name or path.
+ */
+function where(ctx, given) {
+  const cwd = real(ctx.cwd);
+  const { top, main } = existsSync(cwd) ? repoOf(cwd) : { top: null, main: null };
+  const repos = new Set([top, main].filter(Boolean).map((p) => real(/** @type {string} */ (p))));
+  /** @param {string} parent @param {string} child */
+  const holds = (parent, child) => child === parent || child.startsWith(`${parent}/`);
+  const vaults = registeredVaults()
+    .map((entry) => ({ ...entry, path: real(entry.path) }))
+    .filter((entry) => (entry.repo && repos.has(real(entry.repo))) || holds(entry.path, cwd))
+    .map((entry) => ({
+      name: basename(entry.path),
+      path: entry.path,
+      repo: entry.repo,
+      bundle: existsSync(join(entry.path, '.bundleignore')),
+      readme: existsSync(join(entry.path, 'README.md')) ? join(entry.path, 'README.md') : null,
+    }));
+  let picked = vaults.filter((entry) => entry.bundle);
+  if (given) {
+    const path = real(isAbsolute(given) ? given : resolve(ctx.cwd, given));
+    picked = picked.filter((entry) => entry.path === path || entry.name === given);
+  }
+  return {
+    subcommand: 'where',
+    cwd,
+    repo: main ?? top,
+    given: given ?? null,
+    vaults,
+    vault: picked.length === 1 ? picked[0].path : null,
+    ambiguous: picked.length > 1,
+  };
 }
 
 /**
@@ -1428,21 +1637,24 @@ async function serveVaults(ctx, given) {
  */
 export function run(ctx) {
   const [sub, given, ...rest] = ctx.positionals;
-  const known = ['init', 'sync-ignore', 'new', 'ls', 'gap', 'gc', 'serve'];
+  const known = ['init', 'sync-ignore', 'where', 'new', 'save', 'ls', 'search', 'gap', 'gc', 'serve'];
   if (!sub || !known.includes(sub)) {
     throw new UsageError(`unknown subcommand ${JSON.stringify(sub ?? '')} — expected ${known.join(', ')}`, {
       subcommand: String(sub ?? ''),
     });
   }
-  // The UI serves every registered vault, so it is the one subverb with no required path.
+  // These two read the registry rather than one vault, so neither requires a path.
   if (sub === 'serve') return serveVaults(ctx, given);
+  if (sub === 'where') return where(ctx, given);
   if (!given) throw new UsageError(`bundle ${sub} needs the vault <path>, such as ./tmp`, { subcommand: sub });
   const vault = isAbsolute(given) ? resolve(given) : resolve(ctx.cwd, given);
 
   if (sub === 'init') return init(ctx, vault);
   if (sub === 'sync-ignore') return syncIgnore(vault);
   if (sub === 'new') return create(ctx, vault, rest);
+  if (sub === 'save') return save(ctx, vault, rest);
   if (sub === 'ls') return ls(ctx, vault);
+  if (sub === 'search') return search(ctx, vault, rest);
   if (sub === 'gap') return gap(vault, rest);
   return gc(ctx, vault);
 }

@@ -29,7 +29,7 @@ Parse leading flags and the optional path out of the `<command-args>` block.
 
 - `<path>` — the folder to bundle. Default `./tmp`. The repo around it has to gitignore it.
 - `--apply` — write the vault. Without it the run prints the plan and changes nothing.
-- `--layout <preset|file>` — the kinds this vault files entries under. `default` is the only preset: `research`, `plans`, `artifacts`, `demos`, `prompts`, `setup`, `archive`. A file is a YAML with one line, `kinds: [a, b, c]`. A vault that already has a `layout.yaml` keeps it unless this flag is given.
+- `--layout <preset|file>` — the kinds this vault files entries under. `default` is the only preset: `context`, `research`, `plans`, `artifacts`, `demos`, `prompts`, `setup`, `archive`. A file is a YAML with one line, `kinds: [a, b, c]`. A vault that already has a `layout.yaml` keeps it unless this flag is given.
 - `--no-git` — skip the nested git repo. Agent writes then have no history and no undo, so say that in the report.
 - `--target obsidian|app` — which UI the run hands over. Both write the same files, so a vault made for one opens in the other with nothing to migrate. `obsidian`, the default, ends by telling the person how to open the folder in Obsidian. `app` ends by starting the browser UI (Step 4).
 
@@ -83,11 +83,7 @@ Report, in this order:
 2. **How to open it.**
    - `--target obsidian`: in Obsidian, "Open folder as vault" on that path. Bases and Templates are switched on, `_index.base` lists entries by kind, and `_templates/` holds one template per kind.
    - `--target app`: start the browser UI as a background Bash call that keeps running, `my-command-tools bundle serve <path> --open`, then read its first output line for the URL, which is `http://127.0.0.1:4317` unless that port was taken. Give that URL. It serves this vault and every other one the device registry records, read-only, and stops on Ctrl-C. Say how to start it again later: the same command, or `pnpm bundle:ui` inside the MyCommand repo.
-3. **The agent contract line**, for the repo's agent instructions (`AGENTS.md` or its equivalent). Print it for the person to add. Offer to add it, and edit that file only on a yes:
-
-   > `<path>` is a local scratch vault, not a source of truth unless a person cites a path in it.
-   > Write session artifacts with `my-command-tools bundle new <path> <kind> "<title>"`.
-
+3. **How agents use it.** `/use-bundle <request>` loads the vault's README, its `context/` entries and its pinned ones, plus what the request needs, then does the request. The vault's own `README.md` carries its agent conventions. Never write or offer to write a line into the repo's `AGENTS.md` or `CLAUDE.md`, and never create one inside the vault: a repo can hold several bundles, and every one of them is gitignored.
 4. **What the vault does not cover**, in one or two lines: Obsidian's excluded files hide a path from search, the graph and link suggestions rather than from every view; the browser UI hides it everywhere but cannot edit; and edits made in Obsidian are not committed to the nested repo. Friction beyond that goes in the gap log.
 
 ## Notes
@@ -95,7 +91,8 @@ Report, in this order:
 - **The folder has to be gitignored by the repo around it.** The verb enforces this on every write. A vault holds scratch and sits beside secrets, and the nested repo inside it is local history that belongs in no parent commit.
 - **`.bundleignore` is the one hard-exclude list.** The nested `.gitignore` and Obsidian's excluded files are generated from it. After editing it, run `my-command-tools bundle sync-ignore <path>`. Never hand-edit the two generated files.
 - **Never open, print or commit a `.env`**, a key file, or anything else `.bundleignore` matches, in the plan or anywhere else. Sizes and paths of ignored directories are fine. Contents are not.
-- **Working in a vault afterwards uses the same verb:** `my-command-tools bundle new <path> <kind> "<title>"` creates `<kind>/<slug>/index.md` from the kind's template and commits it; `bundle ls <path>` lists entries with their frontmatter, filtered by `--kind`, `--status`, `--tag` or `--stale <days>`; `bundle gap <path> "<text>"` appends a dated row to `_gaps.md`; `bundle gc <path>` reports the heaviest ignored paths and stale entries and deletes nothing.
+- **Working in a vault afterwards uses the same verb:** `my-command-tools bundle new <path> <kind> "<title>" [--body-file <file>]` creates `<kind>/<slug>/index.md` from the kind's template and commits it; `bundle save <path> <entry>` commits an edit to one entry and stamps its `updated`; `bundle ls <path>` lists entries with their frontmatter, filtered by `--kind`, `--status`, `--tag`, `--pinned` or `--stale <days>`; `bundle search <path> "<words>"` searches their text; `bundle where` finds this repo's vaults; `bundle gap <path> "<text>"` appends a dated row to `_gaps.md`; `bundle gc <path>` reports the heaviest ignored paths and stale entries and deletes nothing.
+- **A vault made before the `context` kind existed** gets it with `my-command-tools bundle init <path> --layout default`, which adds the folder and its template and keeps everything else.
 - **Log a gap when the vault falls short** — a file type that does not render, an edit the browser UI cannot make, a question the git log could answer and nothing showed. A gap that keeps recurring is the evidence for the next change to the UI.
 - **The nested repo has no remote, and none is added here.** Do not push it, and do not register it as a submodule of the parent.
 

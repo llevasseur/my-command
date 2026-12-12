@@ -25,7 +25,8 @@ the panels the reader wants.
   `--drop`. `references/player.md` holds its rules.
 - `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
   `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
-  `7d`, `2w`; default `7d`). **The default when neither `--throwaway` nor `--out` is given.** The
+  `7d`, `2w`; default `7d`). **The default when neither `--throwaway` nor `--out` is given**, and the
+  verified page is also filed in the repository's bundle when it has one (step 1). The
   page opens with a banner naming its expiry date and the command that keeps it.
 - `--out <path>` — a durable file with no expiry. A path ending in `.html` is the file; anything
   else is a directory that receives `index.html`. Exclusive with `--throwaway`.
@@ -73,6 +74,10 @@ refs add `compare`.
    Its `path` is where step 4 writes; its `expires` and `keep` fill the banner. State the panel
    set, the path and the expiry in the first message, before gathering anything, so a wrong guess
    costs one correction instead of a rebuild.
+   Without `--out`, also run `my-command-tools bundle where` once: when it reports one `vault`,
+   the verified page is filed there as an `artifacts` entry (step 5), with `EXPIRES = null` in the
+   filed copy; when it reports `ambiguous`, name the matching vaults in the report. Never create
+   or edit an `AGENTS.md` to point at the vault.
 2. **Gather, as one batched pass.** Enumerate every path first, issue those reads together
    instead of one per turn, and read each file once. Read every `--from` source, then the code
    the subject runs through. Read the repository's own docs for the subject first — contracts,
@@ -107,7 +112,10 @@ refs add `compare`.
    any console error but a missing favicon, a `marker not found:` warning, or any step at 375px
    where `document.documentElement.scrollWidth` exceeds the viewport width or a card's code
    scrolls sideways, fails. Without the tool, say the page was checked rather than
-   rendered, and do not install a browser for it.
+   rendered, and do not install a browser for it. When step 1 chose a vault, file the verified
+   page there: write a short Markdown body naming the subject, the panel set and the step count,
+   then run `my-command-tools bundle new <vault> artifacts "<title>" --body-file <body> --attach
+   <page>`, which commits both in the vault's own repository. Report the entry's `path`.
 
 ## Rules
 

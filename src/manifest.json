@@ -61,7 +61,7 @@
         "--template",
         "--throwaway"
       ],
-      "verbs": ["artifact"],
+      "verbs": ["artifact", "bundle"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -298,6 +298,12 @@
     "truncate": {
       "flags": ["--all", "--base", "--bundle", "--dry-run", "--here", "--yes"],
       "verbs": [],
+      "stores": [],
+      "claudeProxy": "none"
+    },
+    "use-bundle": {
+      "flags": ["--budget", "--vault"],
+      "verbs": ["bundle"],
       "stores": [],
       "claudeProxy": "none"
     },

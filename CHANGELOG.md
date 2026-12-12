@@ -9,6 +9,8 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Added
 
+- **`/use-bundle` does a request with the repo's bundle as context.** It finds the vault with the new `bundle where`, reads its README, loads its `context/` and pinned entries plus what `bundle search` finds for the request under a token budget, and lists what it loaded with stale entries flagged. Findings go back through `bundle new --body-file`, fixes through `bundle save`, and missing context through `bundle gap`. See [use-bundle](docs/features/use-bundle.md).
+- **`/artifact` files its page into the repo's bundle** when `bundle where` finds exactly one, as an `artifacts` entry committed in the vault. The throwaway store copy still expires as usual.
 - **`/artifact --template command-run` walks one run of a command.** The panels are fixed to flow, code and what the user sees, and the flow draws only the command, its `my-command-tools` verbs, `git`/`gh` calls and subagents, with a legend. The guide pages for `task`, `god`, `manage`, `dev` and `work` now link to a step-by-step walkthrough built with it. See [artifact](docs/features/artifact.md).
 - **The guide covers every command, generated from its sources.** `pnpm build:guide` writes each command's description, steps and flags from its source and feature doc, and the hand-written parts live in `docs/guide/curated.js`. `pnpm check:guide` reports a stale page or a command missing from the guide.
 - **CI fails when the guide is stale.** `check-commands.sh` runs the same check as `pnpm check:guide`, so a command change that skips `pnpm build:guide` fails the PR.

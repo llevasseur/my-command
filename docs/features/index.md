@@ -44,6 +44,7 @@ Add one with `okq new feature "<title>"`.
 | ticket | [ticket.md](ticket.md) |
 | trim | [trim.md](trim.md) |
 | truncate | [truncate.md](truncate.md) |
+| use-bundle | [use-bundle.md](use-bundle.md) |
 | verify | [verify.md](verify.md) |
 | warm | [warm.md](warm.md) |
 | wayfinder | [wayfinder.md](wayfinder.md) |

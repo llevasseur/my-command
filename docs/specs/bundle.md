@@ -75,8 +75,8 @@ JSON.
   heavy ignored paths. Nothing changes.
 - With `--apply`, it runs the plan. For unmapped folders it **proposes** a folder → kind
   mapping and asks before it moves anything.
-- It closes with the vault path, how to open it in Obsidian, and the agent contract line
-  to add to the repo's agent instructions (see [Agent contract](#agent-contract)).
+- It closes with the vault path and how to open it in Obsidian. It writes nothing into the
+  repo's agent instructions (see [Agent contract](#agent-contract)).
 
 `--target` accepts only `obsidian` in phase 1. Reserve `app` for phase 2 and reject it with
 a clear message.
@@ -109,7 +109,7 @@ like every other verb.
 | `_templates/<kind>.md` | Frontmatter skeleton per kind. |
 | `_index.base` | Bases view: entries grouped by `kind`, filtered by `status`, sorted by `updated`. |
 | `_gaps.md` | Gap log, with frontmatter and an empty table. |
-| `README.md` | What this folder is and the agent contract. |
+| `README.md` | What this folder is and how agents read and write it. |
 | `.git/` | Nested repo, unless `--no-git`. Not a submodule. No remote. |
 
 It also adds a device-wide registry entry `{ repo, path, createdAt }`, so a later cross-repo
@@ -170,12 +170,13 @@ reports. It never changes a file's body. Non-Markdown files get no sidecar in ph
 
 ## Agent contract
 
-Add one line to each repo's agent instructions (`AGENTS.md` or its equivalent):
+The vault's own `README.md` carries the contract. Nothing is added to the repo's `AGENTS.md`
+or `CLAUDE.md`, and no `AGENTS.md` is created inside the vault: a repo can hold several
+bundles, all gitignored, so a line in the repo's instructions would name one of them and go
+stale.
 
-> `./tmp` is a local scratch vault, not a source of truth unless a person cites a path in it.
-> Write session artifacts with `my-command-tools bundle new ./tmp <kind> "<title>"`.
-
-Agents keep reading `tmp/` only when cited. Only *where* they write changes.
+Agents read a vault only when a person cites a path in it or runs `/use-bundle`. See
+[Reading a vault as context](#reading-a-vault-as-context).
 
 ## Gaps Obsidian is expected to leave
 
@@ -270,6 +271,32 @@ Where the build differs from the text above:
   the PR that built it, to be confirmed in `_gaps.md` as they recur.
 - **`--target app` scaffolds the same files as `obsidian`** and then starts the UI, so
   criterion 9 is replaced: an unknown target is refused before any write.
+
+## Reading a vault as context
+
+`/use-bundle <request>` means "given this bundle's context, do my request". It feeds the
+business context a request needs before the work starts. See [use-bundle](../features/use-bundle.md).
+
+1. `bundle where` finds the vault from the device registry: the vaults registered for the
+   current repo (from a linked worktree too), or the one holding the current directory. Several
+   can match; the command takes `--vault` or asks.
+2. The vault's `README.md` is read first. It is the vault's own conventions doc.
+3. Standing context loads on every run: entries of the `context` kind, added to the default
+   layout for this, and any entry with `pinned: true`.
+4. Request-relevant entries come from `bundle ls` filters and `bundle search`, the CLI form of
+   the browser UI's full-text search. Both apply `.bundleignore`. Loading stops at a token
+   budget; the whole vault is never read.
+5. The run lists what it loaded with each entry's `updated` date and flags entries 30 or more
+   days old.
+6. It does the request.
+7. It writes back: `bundle new --body-file` for a finding, `bundle save` for an edit to an
+   entry, `bundle gap` for missing context.
+
+Scope: a run reads only its own vault, never the repo's `docs/` or another folder as context.
+Reading across bundles is out of scope for now.
+
+Commands that produce scratch output file it into the vault when `bundle where` finds exactly
+one, through a shared snippet; `/artifact` does, with `--attach` for its HTML page.
 
 ## Open questions
 
