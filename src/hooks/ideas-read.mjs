@@ -28,9 +28,24 @@ guard('not read', async () => {
   const result = await request(store, `/api/ideas${query.size ? `?${query}` : ''}`);
   if (!result.ok) return say(`not read: ${result.reason}`);
 
-  const rows = Array.isArray(result.data) ? result.data : (result.data?.ideas ?? []);
-  say(`read: ${result.status} (${rows.length} ${rows.length === 1 ? 'idea' : 'ideas'})`, JSON.stringify(result.data));
+  const rows = rowsOf(result.data);
+  const count = rows ? `${rows.length} ${rows.length === 1 ? 'idea' : 'ideas'}` : 'count unknown';
+  say(`read: ${result.status} (${count})`, JSON.stringify(result.data));
 });
+
+/**
+ * The ledger rows in a response, or undefined for a shape this hook does not know. The Worker
+ * answers `{ rows, counts, areas, total }`. An unknown shape reports no count rather than 0,
+ * because a false "0 ideas" reads as an empty ledger and skips the dedupe.
+ * @param {unknown} data @returns {unknown[] | undefined}
+ */
+function rowsOf(data) {
+  if (Array.isArray(data)) return data;
+  const body = /** @type {{ rows?: unknown, ideas?: unknown } | null} */ (data);
+  if (Array.isArray(body?.rows)) return body.rows;
+  if (Array.isArray(body?.ideas)) return body.ideas;
+  return undefined;
+}
 
 /** The value following `--<name>`, or undefined. @param {string} name @returns {string | undefined} */
 function flagValue(name) {
