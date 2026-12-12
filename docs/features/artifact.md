@@ -121,6 +121,11 @@ it also leaves evidence `/pr` can publish:** it asks `my-command-tools shots dir
 screenshots of the first step, the last step and the 375px view, reads each back into a `saw:`
 line, and records them with `my-command-tools shots record --tier playwright`.
 
+In this repo, `pnpm check:guide` holds each command-run walkthrough in `docs/guide/walkthroughs/` to
+its command: an excerpt line or marker the command no longer has fails the check, and so does a
+change to the command, its Codex skill or its feature doc that nobody re-stamped in
+`docs/guide/links.json`.
+
 No secrets, `.env` values or customer data go in the file, and labels use real class, route and
 config names.
 

@@ -14,6 +14,7 @@ import {
   parseSteps,
   parseSummary,
 } from './build-guide.mjs';
+import { fixClaims, LINKS_PATH, linkHashes, renderLinks } from './guide-links.mjs';
 
 const COMMAND = `---
 description: Do the thing, then report it
@@ -65,6 +66,27 @@ Second paragraph.
 Not part of the summary.
 `;
 
+const MARKER = '## Step 1 — Resolve the target';
+const markerLine = COMMAND.split('\n').indexOf(MARKER) + 1;
+
+// A walkthrough that quotes one heading of its command, with the claim on that heading's line.
+const walkthrough = (name, { line = markerLine, quote = MARKER, step = '' } = {}) => `<!doctype html>
+<script type="text/plain" id="src-md">
+${quote}
+…
+</script>
+<script>
+const STEPS = [
+  {"t":"Resolve","b":"It resolves.${step}","code":{"f":"md","m":["${MARKER}"]},"claim":{"kind":"code","ref":"src/commands/${name}.md:${line}"}},
+];
+</script>
+`;
+
+const stampAll = (root, names) => {
+  const links = Object.fromEntries(names.map((name) => [name, linkHashes(root, name)]));
+  writeFileSync(join(root, LINKS_PATH), renderLinks(links));
+};
+
 const curatedFile = (curated) => `window.MC_GUIDE_CURATED = ${JSON.stringify(curated)};\n`;
 
 const fixture = (commands, curated) => {
@@ -75,9 +97,12 @@ const fixture = (commands, curated) => {
   for (const name of commands) {
     writeFileSync(join(root, 'src', 'commands', `${name}.md`), COMMAND);
     writeFileSync(join(root, 'docs', 'features', `${name}.md`), FEATURE);
-    writeFileSync(join(root, 'docs', 'guide', 'walkthroughs', `${name}.html`), '<!doctype html>\n');
+    writeFileSync(join(root, 'docs', 'guide', 'walkthroughs', `${name}.html`), walkthrough(name));
+    mkdirSync(join(root, 'skills', name), { recursive: true });
+    writeFileSync(join(root, 'skills', name, 'SKILL.md'), `# ${name}\n`);
   }
   writeFileSync(join(root, CURATED_PATH), curatedFile(curated));
+  stampAll(root, commands);
   return root;
 };
 
@@ -202,8 +227,130 @@ test('--check fails when a command has no walkthrough page', () => {
     rmSync(join(root, 'docs', 'guide', 'walkthroughs', 'beta.html'));
     const result = buildGuide(root);
     assert.equal(result.ok, false);
-    assert.deepEqual(result.problems, ['/beta has no walkthrough at docs/guide/walkthroughs/beta.html']);
+    assert.deepEqual(result.problems, [
+      '/beta has no walkthrough at docs/guide/walkthroughs/beta.html',
+      '/beta: docs/guide/walkthroughs/beta.html changed since its last stamp. Bring src/commands/beta.md, skills/beta/SKILL.md, docs/features/beta.md in line with it, then run `node scripts/build-guide.mjs --stamp beta`',
+    ]);
     assert.match(readFileSync(join(root, GENERATED_PATH), 'utf8'), /"walkthrough": null/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--check fails when a walkthrough quotes a line or marker its command no longer has', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    buildGuide(root);
+    writeFileSync(join(root, 'src', 'commands', 'alpha.md'), COMMAND.replace(MARKER, '## Step 1 — Find the target'));
+    const { problems } = buildGuide(root, { check: true });
+    assert.ok(
+      problems.includes(
+        `docs/guide/walkthroughs/alpha.html quotes a line src/commands/alpha.md no longer has: "${MARKER}"`,
+      ),
+    );
+    assert.ok(problems.some((p) => p.startsWith('docs/guide/walkthroughs/alpha.html step 1 marks "## Step 1')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a build moves a stale claim to its marker line, and --check reports it until then', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
+    writeFileSync(page, walkthrough('alpha', { line: 3 }));
+    stampAll(root, ['alpha']);
+    const checked = buildGuide(root, { check: true });
+    assert.ok(
+      checked.problems.includes(
+        `docs/guide/walkthroughs/alpha.html step 1 claims src/commands/alpha.md:3, but its marker is at src/commands/alpha.md:${markerLine}`,
+      ),
+    );
+    assert.deepEqual(buildGuide(root).problems, []);
+    assert.match(readFileSync(page, 'utf8'), new RegExp(`"ref":"src/commands/alpha.md:${markerLine}"`));
+    assert.equal(fixClaims(root, readFileSync(page, 'utf8')), readFileSync(page, 'utf8'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--check fails on a STEP number the command does not have', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    writeFileSync(
+      join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html'),
+      walkthrough('alpha', { step: ' STEP 3/3' }),
+    );
+    stampAll(root, ['alpha']);
+    buildGuide(root);
+    assert.deepEqual(buildGuide(root, { check: true }).problems, [
+      'docs/guide/walkthroughs/alpha.html shows STEP 3/3, but /alpha has steps 1, 1.5, 2',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('changing any of the four linked files fails --check until it is stamped again', () => {
+  for (const changed of ['skills/alpha/SKILL.md', 'docs/features/alpha.md', 'src/commands/alpha.md']) {
+    const root = fixture(['alpha'], nav('alpha'));
+    try {
+      buildGuide(root);
+      writeFileSync(join(root, changed), `${readFileSync(join(root, changed), 'utf8')}\nOne more line.\n`);
+      buildGuide(root);
+      const { problems } = buildGuide(root, { check: true });
+      assert.equal(problems.length, 1, changed);
+      assert.match(
+        problems[0],
+        new RegExp(`^/alpha: ${changed.replace(/\./g, '\\.')} changed since its last stamp\\.`),
+      );
+      assert.match(problems[0], /--stamp alpha`$/);
+      buildGuide(root, { stamp: ['alpha'] });
+      assert.deepEqual(buildGuide(root, { check: true }).problems, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('shared-snippet text and claim line numbers do not count as a linked change', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    const before = linkHashes(root, 'alpha');
+    const cmd = join(root, 'src', 'commands', 'alpha.md');
+    writeFileSync(cmd, readFileSync(cmd, 'utf8').replace('### Mark each step', '### Mark every step, reworded'));
+    const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
+    writeFileSync(page, walkthrough('alpha', { line: 99 }));
+    assert.deepEqual(linkHashes(root, 'alpha'), before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--check names a command with no stamp, and a stamp for a command that is gone', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    buildGuide(root);
+    writeFileSync(join(root, LINKS_PATH), renderLinks({ ghost: linkHashes(root, 'alpha') }));
+    assert.deepEqual(buildGuide(root, { check: true }).problems, [
+      '/alpha has no entry in docs/guide/links.json; check its four files agree, then run `node scripts/build-guide.mjs --stamp alpha`',
+      'docs/guide/links.json stamps /ghost, which is not in src/commands/',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--check fails on a marker its own excerpt does not quote', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
+    writeFileSync(page, walkthrough('alpha', { quote: '## Step 1.5 — Bootstrap `it`' }));
+    stampAll(root, ['alpha']);
+    buildGuide(root);
+    assert.deepEqual(buildGuide(root, { check: true }).problems, [
+      `docs/guide/walkthroughs/alpha.html step 1 marks "${MARKER}", which its excerpt does not quote`,
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

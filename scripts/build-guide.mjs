@@ -6,13 +6,27 @@
 // which the command page embeds. The guide's curated content (NAV, STAGES, COVER, CHOOSE, IDEAS,
 // GLOSSARY and the per-command PAGES extras) stays hand-written in docs/guide/curated.js.
 //
+// It also keeps each command's walkthrough, Codex skill and feature doc linked to its source
+// (scripts/guide-links.mjs): a build moves every walkthrough claim to its marker's line, and
+// `--stamp <name>...` (or `--stamp-all`) records the four files as reviewed together.
+//
 // `--check` writes nothing and exits 1 when a command is missing from the guide or has no
-// walkthrough, a curated entry names a command that does not exist, or the generated file is out
-// of date.
+// walkthrough, a curated entry names a command that does not exist, the generated file is out
+// of date, a walkthrough quotes text its source no longer has, or one of a command's four files
+// changed since its stamp.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import {
+  fixClaims,
+  LINKS_PATH,
+  linkHashes,
+  linkProblems,
+  readLinks,
+  renderLinks,
+  walkthroughProblems,
+} from './guide-links.mjs';
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -222,13 +236,30 @@ export const curatedProblems = (curated, commands) => {
 };
 
 /** Build or check the guide under `root`. Returns `{ ok, problems, wrote }`. */
-export const buildGuide = (root, { check = false } = {}) => {
+export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
   const commands = listCommands(root);
   const problems = curatedProblems(loadCurated(root), commands);
   const data = collect(root);
   for (const [name, c] of Object.entries(data)) {
-    if (!c.walkthrough) problems.push(`/${name} has no walkthrough at docs/guide/${walkthroughHref(name)}`);
+    if (!c.walkthrough) {
+      problems.push(`/${name} has no walkthrough at docs/guide/${walkthroughHref(name)}`);
+      continue;
+    }
+    const pagePath = join(root, 'docs', 'guide', c.walkthrough);
+    let html = readFileSync(pagePath, 'utf8');
+    if (!check) {
+      const fixed = fixClaims(root, html);
+      if (fixed !== html) writeFileSync(pagePath, fixed);
+      html = fixed;
+    }
+    problems.push(...walkthroughProblems(root, name, html));
   }
+  const links = readLinks(root);
+  for (const name of stamp) {
+    if (!commands.includes(name)) throw new Error(`--stamp ${name}: no src/commands/${name}.md`);
+    links[name] = linkHashes(root, name);
+  }
+  if (stamp.length) writeFileSync(join(root, LINKS_PATH), renderLinks(links));
   const text = render(data);
   const target = join(root, GENERATED_PATH);
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
@@ -239,13 +270,20 @@ export const buildGuide = (root, { check = false } = {}) => {
     writeFileSync(target, text);
     wrote = true;
   }
+  problems.push(...linkProblems(root, commands, links));
   return { ok: problems.length === 0, problems, wrote };
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const check = process.argv.includes('--check');
+  const args = process.argv.slice(2);
+  const check = args.includes('--check');
+  const stamp = args.includes('--stamp-all')
+    ? listCommands(REPO_ROOT)
+    : args.includes('--stamp')
+      ? args.slice(args.indexOf('--stamp') + 1).filter((a) => !a.startsWith('--'))
+      : [];
   try {
-    const { ok, problems, wrote } = buildGuide(REPO_ROOT, { check });
+    const { ok, problems, wrote } = buildGuide(REPO_ROOT, { check, stamp });
     for (const p of problems) console.error(`build-guide: ${p}`);
     if (!check)
       console.log(wrote ? `build-guide: wrote ${GENERATED_PATH}` : `build-guide: ${GENERATED_PATH} up to date`);

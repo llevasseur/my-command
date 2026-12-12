@@ -126,6 +126,8 @@ the mechanism: they are translations, not copies.
    `docs/guide/commands.generated.js`. Re-run the script after any change to a
    command's `description`, `argument-hint`, `## Step` headings, `## Flags`, or
    its feature doc's Summary, because the generated file reads all of them.
+   Last, stamp the command's four linked files as agreeing with
+   `node scripts/build-guide.mjs --stamp <name>` (see *Four files, one link* below).
 9. **Verify** — run `pnpm run check:commands` (or `./scripts/check-commands.sh`):
    it fails unless the shared includes are unedited (`expand-includes --check`,
    run before the build), `commands/` is byte-identical to a fresh build, Claude
@@ -135,12 +137,46 @@ the mechanism: they are translations, not copies.
    closing-turn directives plus the heading and every skill mirrors them, every
    command carries `shared/step-marker.md` and the closing turn still states the
    return marker, the two density paths keep `shared/rewrite-toward.md`, and the
-   guide lists every command, each with a walkthrough, and has up-to-date
-   generated data (`build-guide.mjs --check`). Also
+   guide lists every command, each with a walkthrough that still quotes its source and a
+   current link stamp, and has up-to-date generated data (`build-guide.mjs --check`). Also
    confirm `okq --bundle docs validate` passes. This check runs in PR CI, so a
    missed step blocks the merge rather than shipping silently.
 
 ## Keeping docs in sync
+
+### Four files, one link
+
+Each command has four faces, and they describe one thing:
+
+- `src/commands/<name>.md`, the Claude command, which the other three follow.
+- `skills/<name>/SKILL.md`, its Codex translation.
+- `docs/features/<name>.md`, its feature doc.
+- `docs/guide/walkthroughs/<name>.html`, its guide walkthrough, built by
+  `/artifact --template command-run`.
+
+`docs/guide/links.json` records a hash of each of the four as of the last time someone
+checked they agree. **Changing any one of them fails `build-guide.mjs --check`** (and so
+`check:commands` and PR CI) until you have brought the other three in line and re-stamped:
+
+1. Edit the file that changed.
+2. Bring the other three in line. A behaviour change in the command means the skill, the
+   feature doc and any walkthrough step that narrates it. A doc-only clarification may change
+   nothing else.
+3. Run `node scripts/build-guide.mjs`, which rewrites the generated data and moves each
+   walkthrough claim to its marker's current line.
+4. Run `node scripts/build-guide.mjs --stamp <name>` (or `--stamp-all` after a sweep) and
+   commit `links.json` with the change.
+
+The stamp is a promise that someone looked, not a proof. The walkthrough also gets a check
+that is a proof: `--check` fails when a walkthrough quotes an excerpt line or a code marker
+its source no longer has, when a claim is not on its first marker's line, or when it shows a
+`STEP n/N` the command does not have. A failure names the page, the step and the missing
+text. Fix the excerpt and markers, or rebuild the page with `/artifact --template command-run
+--out docs/guide/walkthroughs/<name>.html <name>` when the command was rewritten.
+
+Shared-snippet text expanded into a command is left out of its hash, so editing a snippet
+every command includes does not ask for a review of every command. The content check still
+catches a walkthrough that quotes the old snippet text.
 
 **Whenever a command's flags or parameters change, update its feature doc in the
 same change.** The feature doc's Flags / Parameters section is the contract for
@@ -167,6 +203,7 @@ hand-edit has to set the flag or it silently misses both workflows. Do not bump
 - [ ] README and CHANGELOG mention the command.
 - [ ] The guide's `NAV` lists the command, `docs/guide/walkthroughs/<name>.html`
       exists, and `docs/guide/commands.generated.js` is regenerated.
+- [ ] `docs/guide/links.json` carries a current stamp for the command.
 - [ ] Any flag/param change is reflected in the matching feature doc.
 - [ ] Every doc written or changed carries `dirty: true`.
 

@@ -74,7 +74,9 @@ skeleton as every other build and only constrains the data:
 - **`code`**: the first tab is `src/commands/<name>.md`. Its blocks are trimmed excerpts of that
   file, and the remaining tabs hold the toolkit verbs that do the work. A Markdown elision is a
   line holding only `…`. A step's claim is `code`, and its `ref` is the `path:line` of its first
-  marker.
+  marker. Write `STEPS` as one JSON object per line, so a script can move each `ref` when the
+  file it cites shifts. The guide checks every excerpt line and marker against its source, so
+  quote lines as they are and mark only text that occurs in them.
 - **`ui`**: `user` is the invocation, and `status` is the step marker the run writes on
   entering that step, such as `STEP 2/8`. `reply` is the closing report ending in
   `RETURN /<name>`. Example values, such as a PR number or a branch name, are marked as
