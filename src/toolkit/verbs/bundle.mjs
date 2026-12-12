@@ -61,6 +61,13 @@ Turn a gitignored scratch folder into an Obsidian vault agents read and write th
   bundle search <path> <query> [--limit <n>]
       Case-insensitive full-text search over the entries \`ls\` lists, one snippet per file.
 
+  bundle search --all <query> [--limit <n>]
+  bundle search --vault <name|path>[,<name|path>...] <query> [--limit <n>]
+      The same search over every registered vault, or the named ones, with no <path>. A name
+      is a vault's label (<repo folder>/<vault folder>), its folder name, or its repo's folder
+      name. Each hit carries \`vault\`, \`vaultPath\` and \`repo\`; --limit applies per vault.
+      A registered vault with no .bundleignore is listed under \`skipped\`, not searched.
+
   bundle gap <path> "<text>"
       Append a dated row to _gaps.md and commit it.
 
@@ -1400,6 +1407,84 @@ function search(ctx, vault, rest) {
 }
 
 /**
+ * How a registered vault is named across repos. Most vaults are a folder called `tmp`, so the
+ * folder name alone says nothing; `<repo folder>/<vault folder>` does.
+ * @param {{path: string, repo: string | null}} entry
+ */
+export function vaultLabel(entry) {
+  return entry.repo ? `${basename(entry.repo)}/${basename(entry.path)}` : basename(entry.path);
+}
+
+/**
+ * Whether a `--vault` selector names this vault: its path, its label, its folder name, or the
+ * folder name of the repo it belongs to.
+ * @param {{path: string, repo: string | null}} entry @param {string} selector @param {string} cwd
+ */
+function selects(entry, selector, cwd) {
+  if (selector === vaultLabel(entry) || selector === basename(entry.path)) return true;
+  if (entry.repo && selector === basename(entry.repo)) return true;
+  return real(isAbsolute(selector) ? selector : resolve(cwd, selector)) === real(entry.path);
+}
+
+/**
+ * `search --all` and `search --vault a,b`: the same per-vault search over several registered
+ * vaults, each hit tagged with where it came from. Opt-in only; a plain `search <path>` never
+ * reaches here. A vault that cannot be searched is reported, never an error, so one stale
+ * registry row cannot fail the rest.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string[]} words
+ */
+function searchAcross(ctx, words) {
+  const all = bool(ctx.flags.all);
+  const selectors = list(ctx.flags.vault)
+    .flatMap((given) => given.split(','))
+    .map((given) => given.trim())
+    .filter(Boolean);
+  if (all && selectors.length > 0) {
+    throw new UsageError('bundle search takes --all or --vault, not both', { subcommand: 'search' });
+  }
+  const query = words.join(' ').trim();
+  if (!query) {
+    throw new UsageError('bundle search --all|--vault needs <query>, with no <path>', { subcommand: 'search' });
+  }
+  const limit = count(str(ctx.flags.limit), 'limit');
+  const registered = registeredVaults();
+  const chosen = all ? registered : registered.filter((entry) => selectors.some((s) => selects(entry, s, ctx.cwd)));
+  const unknown = selectors.filter((s) => !registered.some((entry) => selects(entry, s, ctx.cwd)));
+
+  /** @type {Array<{name: string, path: string, repo: string | null, count: number}>} */
+  const searched = [];
+  /** @type {Array<{name: string, path: string, repo: string | null, reason: string}>} */
+  const skipped = [];
+  /** @type {Array<Record<string, unknown>>} */
+  const hits = [];
+  for (const entry of chosen) {
+    const name = vaultLabel(entry);
+    const reason = !existsSync(entry.path)
+      ? 'missing'
+      : !existsSync(join(entry.path, '.bundleignore'))
+        ? 'no .bundleignore'
+        : null;
+    if (reason) {
+      skipped.push({ name, path: entry.path, repo: entry.repo, reason });
+      continue;
+    }
+    const found = searchVault(entry.path, query, limit);
+    searched.push({ name, path: entry.path, repo: entry.repo, count: found.hits.length });
+    for (const hit of found.hits) hits.push({ vault: name, vaultPath: entry.path, repo: entry.repo, ...hit });
+  }
+  return {
+    subcommand: 'search',
+    scope: all ? 'all' : 'named',
+    query,
+    vaults: searched,
+    skipped,
+    unknown,
+    hits,
+    count: hits.length,
+  };
+}
+
+/**
  * The main checkout's top level for any worktree of a repo, so a vault registered from the
  * main checkout is found from a linked worktree too.
  * @param {string} cwd
@@ -1646,6 +1731,13 @@ export function run(ctx) {
   // These two read the registry rather than one vault, so neither requires a path.
   if (sub === 'serve') return serveVaults(ctx, given);
   if (sub === 'where') return where(ctx, given);
+  // Across vaults, every positional is the query: there is no one <path> to name.
+  if (sub === 'search' && (bool(ctx.flags.all) || list(ctx.flags.vault).length > 0)) {
+    return searchAcross(
+      ctx,
+      [given, ...rest].filter((word) => word !== undefined),
+    );
+  }
   if (!given) throw new UsageError(`bundle ${sub} needs the vault <path>, such as ./tmp`, { subcommand: sub });
   const vault = isAbsolute(given) ? resolve(given) : resolve(ctx.cwd, given);
 
