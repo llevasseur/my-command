@@ -233,7 +233,8 @@ function record(ctx, cwd) {
   // Reported, never refused: the tier `pr` gates on is already written.
   const undescribed = shots.filter((name) => !noteFor(notes, name));
   const unmatched = notes.filter((note) => !shots.some((name) => noteFor([note], name))).map((note) => note.name);
-  return {
+  /** @type {Record<string, unknown>} */
+  const answer = {
     recorded: file,
     branch,
     run,
@@ -246,12 +247,13 @@ function record(ctx, cwd) {
     // hand back to `resolve` without reading the record off disk to find them.
     failures,
     shotsDir: dir,
-    // The misuse this answers: images saved somewhere of the caller's own, recorded without
-    // `--dir`, count as nothing.
-    ...(shots.length === 0 && notes.length
-      ? { hint: `no image in ${dir}; pass --dir <where they were saved>, or capture into \`shots dir\` first` }
-      : {}),
   };
+  // The misuse this answers: images saved somewhere of the caller's own, recorded without
+  // `--dir`, count as nothing.
+  if (shots.length === 0 && notes.length) {
+    answer.hint = `no image in ${dir}; pass --dir <where they were saved>, or capture into \`shots dir\` first`;
+  }
+  return answer;
 }
 
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */

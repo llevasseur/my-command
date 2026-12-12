@@ -148,7 +148,8 @@ async function startStatic(ctx, root, given) {
   const pages = paths
     .filter((path) => ['.html', '.htm'].includes(extname(path).toLowerCase()))
     .map((path) => `${url}/${relative(served, path).split(sep).map(encodeURIComponent).join('/')}`);
-  return {
+  /** @type {Record<string, unknown>} */
+  const answer = {
     root,
     pid,
     port,
@@ -161,8 +162,9 @@ async function startStatic(ctx, root, given) {
     boot,
     bootSource: 'static',
     record,
-    ...(healthy ? {} : { reason: `the static server did not answer ${url}/ — read ${log}` }),
   };
+  if (!healthy) answer.reason = `the static server did not answer ${url}/ — read ${log}`;
+  return answer;
 }
 
 /** @param {string} root @returns {string} */
