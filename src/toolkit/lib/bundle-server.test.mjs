@@ -104,8 +104,7 @@ test('the page is one self-contained file that loads nothing from anywhere else'
 
 test('the page holds a 375px floor, and its file grid gives way to one column in a narrow main', () => {
   assert.match(PAGE, /body \{ min-width: 375px;/);
-  // The entry body and its provenance share a grid; without the container query a narrow main
-  // squeezed the body column to zero and the provenance card painted over it.
+  // Without the container query a narrow main squeezes the entry body's grid column to zero.
   assert.match(PAGE, /main \{[^}]*container-type: inline-size/);
   assert.match(PAGE, /@container \(max-width: 780px\) \{\s*\.file \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   assert.match(PAGE, /@media \(max-width: 760px\)[\s\S]*body\.nav-open aside \{ display: block; \}/);
