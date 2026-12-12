@@ -27,7 +27,8 @@ The end goal is always an open PR.
   `--cwd <path>` and every file path is absolute beneath it, and teardown is skipped
   so the path is reported as still standing. Set by `/manage` and `/work` when they
   dispatch a unit, so the subagent never has to make a worktree from a repo root.
-- `--base <branch>` — branch off `<branch>` instead of `main`. Ignored with `--here`.
+- `--base <branch>` — branch off `<branch>` instead of `main`, and open the PR against
+  it. Ignored with `--here`.
 - `--mc-worktree` — inside T3 Code, make the worktree with `my-command-tools worktree begin`
   instead of moving the thread into a T3 worktree. See [Running inside T3 Code](../specs/t3-host.md).
 - `--spec <dir>` — build from a spec folder the team's spec tooling wrote. Its
@@ -155,8 +156,8 @@ each side of the boundary records its own standing, since a run split across two
 is two runs to the record. A reply to another session is not the closing turn either: a
 message-sending call is a tool call, so a run whose whole job was answering another agent
 still owes a text-only turn of its own.
-Both halves are shared snippets (`src/shared/closing-turn-anchor.md` and
-`src/shared/closing-turn.md`) that every command carries. "Complete" is still reserved for an
+Both halves live in one shared snippet, `src/shared/closing-turn.md`, that every command
+carries, and the Stop hook asks once for a missing `RETURN /<command>` line. "Complete" is still reserved for an
 existing PR plus finished worktree teardown; a run that stops earlier reports the stop
 accurately and points to `/revive <thread id>` when its proxy thread id is available.
 

@@ -10,10 +10,10 @@
   "batch": true,
   "batchNote": "The four nouls below go out in ONE call, per the Speculative Fan-Out pattern. They share a state and are independent of each other's answers.",
   "sources": [
-    "src/commands/trim.md:27",
-    "src/commands/trim.md:28",
-    "src/commands/trim.md:30",
-    "src/commands/trim.md:32"
+    "src/commands/trim.md:19",
+    "src/commands/trim.md:20",
+    "src/commands/trim.md:22",
+    "src/commands/trim.md:24"
   ],
   "adrs": [
     "docs/adrs/0007-deterministic-trim-gates-stay-a-facts-verb.md",
@@ -28,22 +28,22 @@
       {
         "id": "C1_CLOSED",
         "half": "the returned-calls half — the last turn's calls all returned, none came back is_error, and no Monitor or backgrounded call is still live",
-        "source": "src/commands/trim.md:27"
+        "source": "src/commands/trim.md:19"
       },
       {
         "id": "C3_PROGRESS",
         "half": "in full — turns since the last compaction boundary carrying a call that is not read-only, plus hasWork and diffStat from state",
-        "source": "src/commands/trim.md:29"
+        "source": "src/commands/trim.md:21"
       },
       {
         "id": "N1_STUCK",
         "half": "the arithmetic half — the repeat-identical-probe and repeat-error counts the existing gates already derive",
-        "source": "src/commands/trim.md:30"
+        "source": "src/commands/trim.md:22"
       },
       {
         "id": "N2_LIVE",
         "half": "in full — an unreturned Agent dispatch, a live watch, or an unmerged path from git diff --diff-filter=U",
-        "source": "src/commands/trim.md:31"
+        "source": "src/commands/trim.md:23"
       }
     ]
   },
@@ -65,7 +65,7 @@
       "clause": "mid-tool sequence",
       "answerMeans": "1.0 means the work is closed; 0.0 means it is mid-sequence.",
       "why": "Every call returning cleanly is compatible with being halfway through a sequence the agent intends to finish, so the extractor's returned-calls half cannot answer this clause.",
-      "source": "src/commands/trim.md:27"
+      "source": "src/commands/trim.md:19"
     },
     {
       "id": "C2_RECOVERABLE",
@@ -74,7 +74,7 @@
       "clause": "in full",
       "answerMeans": "1.0 means a replacement summary preserves all of it; 0.0 means compaction would lose something on that list.",
       "why": "No extractor reads a summary that does not exist yet and judges what it would preserve.",
-      "source": "src/commands/trim.md:28"
+      "source": "src/commands/trim.md:20"
     },
     {
       "id": "N1_NEGATIVE_EVIDENCE",
@@ -83,7 +83,7 @@
       "clause": "would hide useful negative evidence",
       "answerMeans": "1.0 means compressing would hide evidence worth keeping; 0.0 means it would not. This gate is safe when the answer is low.",
       "why": "The repeat count is arithmetic and the worth of the evidence is not.",
-      "source": "src/commands/trim.md:30"
+      "source": "src/commands/trim.md:22"
     },
     {
       "id": "N3_VERIFIED",
@@ -92,7 +92,7 @@
       "clause": "in full",
       "answerMeans": "1.0 means everything treated as done was verified; 0.0 means verification is outstanding or its result is unknown.",
       "why": "Whether a given verification was the relevant one for a given piece of work is a comparison no extractor makes.",
-      "source": "src/commands/trim.md:32"
+      "source": "src/commands/trim.md:24"
     }
   ]
 }

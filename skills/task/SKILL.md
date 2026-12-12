@@ -5,303 +5,185 @@ description: Take a plain-language task from criteria through implementation, ve
 
 # Task to Pull Request
 
-Parse `--here`, `--worktree <path>`, `--base <branch>`, `--spec <dir>`, `--draft`, `--sub`, `--no-verify`, `--no-implement`, `--jev`, and `--add <skill prompt,...>`; remaining text is the task criteria.
+Take a task from a plain-language description all the way to an open pull request — feature, bug fix, update, refactor, anything. The end goal is always a pull request, and `$clean` always runs before `$pr`.
 
-`--jev` asks an optional judgement layer a question set at two fixed points in the
-run and writes what came back into the closing report beside what the run actually
-did. **It is record-only: no answer changes anything.** It is off unless typed, and
-off again unless `TYPESAFE_API_KEY` is set in the environment — with no key the run
-says nothing at all about it, not an error, not a warning, and not a line in the
-report, so a run on a device without a key is indistinguishable from one before the
-flag existed. Neither gate alone sends anything.
+Parse leading flags; everything else is the **task criteria**.
 
-The flag also implies recording, because an answer nobody wrote down is not worth
-asking for: the run opens a recorder session through the repository helper, routes
-every call through it, and closes it at the end. A run that cannot open one asks
-nothing and reports that rather than asking without recording. Its spend is capped
-per run rather than per process, since one process can carry many runs and the
-number a person authorises is a run's. Adding `--dry-run` prints the exact request
-body for each site and the hosts it would reach, then sends nothing; that printing
-is deliberately ungated, because requiring the opt-in to read what the opt-in would
-send would invert the point of it.
+The git plumbing runs through `my-command-tools`, whose verbs print JSON: read its fields instead of re-deriving them with `git`. If the bare call answers `command not found`, reach the helper at the device install path under the Codex home, run its `doctor` verb through that path, and report the fix it prints. Do not fall back to hand-rolled shell.
 
-Two sites are wired and neither acts. Before step 6 boots anything, one `noul` per
-changed file asks whether that change is involved enough to warrant a rework pass
-before verification — no such pass is scheduled or withheld either way. At step 6's
-second skip condition, one `noul` asks whether the diff reaches a surface the
-application serves, beside the glob match that already decides it; the glob still
-decides. On any failure — a refused key, a rejected body, a timeout, an answer below
-the floor — report it and carry on unchanged. No failure here alters an outcome.
+Open the first message of each step with `STEP <n>/<N>`: `<n>` copied from the
+step heading as written (`1.5` stays `1.5`), `<N>` the number of step headings.
+Write it once per entry, a re-entry after a correction included, and still name
+the step in prose.
 
-The state both sites are asked about is an object carrying `changedFiles`, this run's
-changed paths as an array of strings, plus a bounded shape-only digest of what the
-diff changed in each of them. **`changedFiles` is not optional for the per-file
-site**: without it that site expands to no questions and asks nothing, reporting a
-reason indistinguishable from an empty diff. The expansion is capped at a fixed
-number of files per run, because a run's token budget is charged from a reply and
-therefore cannot bound the first request; an uncapped one would be refused whole and
-lose every answer in it. Keep the state path-shaped and diff-shaped — no goal, no
-prose, no transcript.
+## Flags
 
-`--no-implement` mirrors `--no-verify`: skip step 4's implementation entirely and
-run every other step over the work the branch already carries. The criteria then
-name what the verifier should prove rather than what to build, and they are
-optional — with none given, the verifier infers intent from the diff and the pull
-request body. Step 7's has-work check stays the only guard against an empty pull
-request; the verification loop may still commit repairs. It is normally reached
-through the feedback workflow rather than typed here, because this workflow can
-only cut a new branch or stay on the current one, and verifying existing work
-means checking an existing branch out into a worktree, which the feedback
-workflow's `--target` does. With `--no-verify` as well, the run does nothing but
-cleanup and pull request — legal, but say so. Teardown ownership is unchanged.
+- `--here` — no worktree; work on the current branch as it is.
+- `--worktree <path>` — the invoking workflow already made the workspace. Work by absolute path under `<path>`; create and tear down nothing. Set by a dispatcher, not typed. Wins over `--base`; `--here` wins over it.
+- `--base <branch>` — branch off `<branch>` instead of the default branch, and target the pull request at it. Ignored with `--here`.
+- `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`). Read `references/spec.md` in this skill's directory and follow it.
+- `--draft` — open the pull request as a draft (passed to `$pr`). Step 3 still removes the worktree.
+- `--sub` — run step 3's `$clean` + `$pr` in one fresh subagent instead of inline. Without it this workflow spawns no subagents of its own beyond step 2.6's verifier.
+- `--no-verify` — skip step 2.6. The step also skips itself where there is no app or the diff serves nothing.
+- `--no-implement` — skip step 2; every other step runs over the work the branch already carries. The criteria become what step 2.6's verifier should prove, and are optional (without them it infers intent from the diff and pull request body). Step 3's `hasWork` check still guards an empty branch, and step 2.6 may still commit repairs. Usually reached through `$fb --no-implement`, since verifying an existing branch needs `$fb --target`'s checkout. With `--no-verify` too the run is just `$clean` + `$pr`; say so in the report. Teardown ownership is unchanged: `$fb` owns it for `--target`, nobody for `--here`.
+- `--add <list>` — weave installed workflows into this run, each with a guiding prompt. Read `references/add.md` in this skill's directory and follow it.
+- `--jev` — record the judgement layer's answers at fixed points into the closing report. Record-only, default off, and off without `TYPESAFE_API_KEY`. `--dry-run` with it prints each body and destination and sends nothing. Read `references/jev.md` in this skill's directory and follow it.
+- Anything not a recognized flag is part of the task criteria.
 
-`--spec <dir>` builds from a spec folder the team's own spec tooling wrote, such
-as `specs/001-language-preference`. A repository states how it wants that run
-shaped in a workflow contract, which `my-command-tools workflow` prints: read
-from a file inside the git common dir (`localPath`, shared by every worktree of
-the clone and never committed), else from the repository's
-`scripts/bootstrap-worktree.sh --print-workflow-contract`. A null contract keeps
-the default shape, and a developer who follows a team's workflow alone writes the
-local file, so nothing about it lands in the team's repository. Before the
-workspace exists, run `my-command-tools workflow --spec <dir>`:
-- A missing folder stops the run; never write a spec to fill it.
-- Open `[NEEDS CLARIFICATION]` markers (`spec.clarifications` above zero) stop
-  the run. Name the count and leave them to the team's clarify step; an answer
-  guessed here reads as a decision the spec's owner made.
-- `branches.model: stacked` makes the spec branch (`spec.branch`, named by
-  `spec.md`'s `**Feature Branch**:` line or else the folder) the base, unless
-  `--base` was typed. It stops the run when origin does not have that branch.
-  Name this run's branch `feat/<folder name>`.
-- The spec's acceptance scenarios and functional requirements are the criteria
-  to build and to verify; criteria typed after the flags narrow them, never widen
-  them. `tasks.md` is the plan: work its open tasks in dependency order and tick
-  each checkbox in the commit that finishes it.
-- Spec edits found during implementation stay on this branch; never push to the
-  spec branch.
-- The pull-request step receives `--spec <dir>`, and under `stacked` also
-  `--base <spec branch>`, so the PR targets the spec branch. Merging the spec PR
-  and deleting its branch retargets this one to the default branch, so the
-  implementation cannot land first.
+## Step 0 — Incorporate added workflows
 
-Before the first tool call, record this pipeline as a task list whose **last item
-is step 9's closing turn**, kept as its own item and left open until nothing else
-remains. A compaction carries that list forward; it does not carry these
-instructions, so the item is the only surviving record that the run owes an
-outcome. Resolve it in the same tool-call turn as the run's last piece of real
-work — the teardown, the final verification, the closing PR call — so the list
-is already clean when that turn returns and the only thing left to do is speak.
-Never leave marking it as a call of its own after the work ends: a run whose
-last scheduled action is a bookkeeping tool call ends on that call, the mark
-lands every time, and the message meant to follow it never arrives.
+Only with `--add`, before step 1: follow `references/add.md`.
 
-1. Resolve requested add-on skills from the skills installed on this device, read their complete instructions, and place them in the pipeline according to their prompts.
-2. Set up the workspace before editing. `--worktree <path>` means the checkout is
-   already there and belongs to whoever dispatched this run: read its state, work
-   through absolute paths beneath it, pass that path as the working directory to
-   every helper verb, and make no worktree of your own — no `worktree begin`, no
-   session-level move into it, and skip step 3, which the dispatcher already ran.
-   Report the path as still standing at the end instead of removing it. Otherwise,
-   unless `--here`, use
-   `my-command-tools worktree begin --bootstrap` when available to fetch and
-   create a dedicated `.codex/worktrees/<type>/<summary>` worktree from the
-   latest requested base. Verify the branch, worktree, and base; never implement
-   on the default branch. **The path the helper reports is this run's working
-   root: resolve every read, edit, commit and working-directory flag beneath it
-   as an absolute path, whether or not the session itself ever moves.** That is
-   the normal mode, not a recovery from something refused. A session-level move
-   into the checkout is optional and belongs to one kind of run only — one the
-   user invoked directly, in the repo the session started in; a dispatched run
-   starts at a repository root, where that tool refuses outright, so it does not
-   call it at all. Where it is called, address the checkout by the absolute path
-   just reported, copied byte for byte, entering the existing checkout rather
-   than asking for a new one by name. Teardown is the repository helper's
-   `worktree end` from outside the path, after stepping the session back out
-   without removing anything.
-3. Run repository bootstrap when available. Otherwise link only ignored environment files, install dependencies separately, and regenerate touched artifacts in the worktree.
-4. State the criteria, inspect existing targets, follow `AGENTS.md`, plan
-   non-trivial work, reproduce bugs, implement completely, and run
-   `my-command-tools verify` when available. **Wait for it with one call, never
-   by polling:** start it with `--background`, then send the
-   `my-command-tools verify --wait <verdict>` command it reports under
-   `wait.blocking` as a plain foreground shell call with a 600-second timeout. It
-   blocks until the gates finish and prints that run's whole report. Do not read
-   the report while the run is going — it is written atomically at exit, so until
-   then it does not exist and every early read returns the same nothing. Use
-   Codex-native tools in the
-   session, including shell/filesystem tools, installed skills, browser or
-   computer-use tools for required visual proof, and subagents only when the user
-   or repository instructions allow delegation.
-5. Run the repository's anti-slop lint before any cleanup or pull-request step,
-   when the repository defines a `lint:anti-slop` script at its root. Read the
-   root manifest for that script; if it is absent, skip this step and record it
-   as skipped in the run's report and pull-request description, never adding the
-   script, installing a plugin, or editing lint configuration to make it
-   runnable. When it is present, run it from the repository root and fix what it
-   reports on this run's own changes — code, structure, and naming are all in
-   scope here, unlike the comment-only cleanup skill, which is why the check
-   lives in this pipeline rather than there. A finding on a line this run never
-   touched is pre-existing: name it in the report instead of widening the diff.
-   Because the fixes are code changes, re-run the repository's verification gates
-   afterwards as a **fresh** run, blocking on the wait command that new run
-   reports rather than re-sending the earlier one — the earlier verdict is
-   already written, so re-waiting on it returns the pre-fix report at once and
-   verifies nothing. Treat a failing verdict as this step being unfinished. The lint's output is input, not a gate:
-   a finding deliberately left standing is reported with its reason, never
-   silenced by editing lint configuration.
-6. Verify the change against the running application before any cleanup or
-   pull-request step, unless the invocation asked to skip it. Skip and record the
-   skip when the repository declares no run contract — its bootstrap script
-   printing none, and no dev, start, or preview script to detect — and skip and
-   record it when the diff touches nothing the application serves. Never write a
-   bootstrap or add a script to make this step runnable; a repository with no
-   application has not opted in. Otherwise boot the application through the
-   repository helper on an ephemeral port, sweep the stale browser daemons
-   through that same helper before any browser starts — it closes only the ones
-   older than an hour whose session name matches this repository's own scheme,
-   so a round that died before its own teardown is cleaned up by the next run
-   rather than by nobody — read this round's session name from the helper, which
-   derives it from the branch and the round number so a later sweep recognises
-   it, then spawn the verification agent once with
-   the task criteria — under `--no-implement`, the intent to prove, or none, in
-   which case the agent infers it from the diff and pull request body — the
-   changed files, the run contract, and that session name with its closing
-   command — the agent closes the session it opened, by that exact name, before
-   it replies, on every ending including the failed ones — plus the newest
-   earlier run's shots as a baseline when the screenshot helper reports one,
-   stated as for comparison only: the agent describes what changed in its
-   observation lines, never copies a baseline image into this run's screenshot
-   directory or records one, and captures a before/after pair in this run, the
-   before on the base branch, or omits it — and continue that
-   same agent by message each round against that same booted server, carrying
-   that round's own session name. Repair in
-   this run's own context, which holds the criteria; the agent observes and never
-   edits code. Loop to at most twelve rounds, then stop the application through
-   the repository helper on every exit path, including a refusal or an early
-   stop. Green means the criteria are demonstrably true in the running
-   application, not that nothing crashed: an agent that cannot name the route,
-   the interaction, and the observed result reports `unverified` instead. An
-   API-only change runs at the HTTP tier: the agent runs the contract's `api`
-   suite when it declares one, else ad hoc requests, records every exchange into
-   an evidence HTML page, photographs it with the device's `playwright-cli`, and
-   reads each image back like a browser screenshot, recording a gap and no image
-   when that tool is absent. Record the loop's tier, verdict, rounds, read-backs
-   and gaps beside the screenshots; the pull-request workflow publishes them for
-   a browser tier, or for the HTTP tier when they carry read-backs. The
-   verdict is advisory — the pull request opens either way, the verdict and round
-   count go into its description, and no downstream workflow treats a red result
-   as a reason not to merge, because a check that can block shipping is one people
-   switch off. Repository-wide smoke scenarios are optional and off by default,
-   and persisted browser specification files are out of scope. A browser session
-   is a persistent daemon owning a tree of about ten processes that outlives the
-   agent which started it, so it is closed by the round that opened it and swept
-   by the next run; nothing ever closes every session on the device, which would
-   take a browser a person is driving.
-7. Add changelog work when the repository tracks it, in the repository's own
-   convention: its written guidance, then a changelog skill or command it ships,
-   then the shape of its newest entries. Only when it states none, write one
-   bullet per user-visible change with a short bold lead and a sentence or two,
-   at most one "because" clause, no nested lists, and no internal wiring that
-   changes nothing someone sees. Commit logical scoped
-   changes with explicit paths through `my-command-tools commit` when available;
-   never sweep in unrelated work. For a multi-line message, write it to a file and
-   pass `--message-file <absolute path>` rather than piping a heredoc on stdin — a
-   heredoc is refused wholesale inside an isolated worktree, which is where this
-   step runs. `1Password: failed to fill whole buffer` with
-   `fatal: failed to write commit object` is an unapproved signing prompt, not a
-   repository problem: the commit did not happen and the tree is untouched. Retry
-   the same commit once after the prompt is approved. Never rewrite the commit,
-   pass `--no-gpg-sign`, or change the repo's signing configuration to get
-   around it.
-8. Use `my-command-tools state` when available for the no-change gate. If the run
-   produced no relevant commits or edits, report that the criteria already hold
-   and safely remove any worktree.
-9. Otherwise run `$clean`, commit any cleanup, then run `$pr`. Run that pair in
-   this session by default and delegate it to a single subagent only when `--sub`
-   was requested; the order, cleanup commit, and PR result are identical either
-   way. After the PR exists, confirm the worktree is clean and its HEAD is on the
-   remote branch, remove it from outside the worktree, and report branch, checks,
-   commits, PR, and teardown.
-   - Remove a worktree through the same mechanism that created it. One created by
-     `git worktree add` or a repository helper is not owned by a session worktree
-     tool merely because the session later entered it. If a tool reports the
-     session does not own it, do not retry that tool: step back out and remove it
-     through the repository helper from outside the worktree, which re-verifies
-     the branch reached origin. If another live session still holds it, stop and
-     report the path as left in place.
-10. Close the run in a text-only turn: one final message carrying text and zero
-   tool calls, sent after the last tool call returns rather than alongside it. A
-   run's outcome is recorded only from a message with no tool call in it, so
-   ending on one — or bundling the report into one — records no outcome at all.
-   This step is never skipped and never delegated. Every exit routes through it:
-   PR opened, nothing to do, verification still failing, blocked, refused,
-   abandoned, or waiting on an answer. Lead with one self-contained line naming
-   what shipped and the PR, or what stopped the run and where the work sits. Under
-   `--sub` the subagent's report is not this turn; close the run in this session
-   after its result returns. If a compaction dropped the task list, close the run
-   anyway.
+## Step 1 — Set up the workspace
 
-   Which turn that is depends on how this run was invoked, and there are exactly
-   three cases. Invoked directly by the user, this is the outermost run and it
-   closes in a text-only turn as above. Invoked inline by another command in the
-   same session, as a step of that invoker's own pipeline, it hands back without
-   spending a text-only turn: the report and the return marker go out as text in
-   the same message that carries the invoker's next tool call, so the turn
-   continues into the invoker's next step instead of returning control to the
-   user. A text-only turn there ends the whole assistant turn and strands every
-   step the invoker still owes, which is how a live pipeline comes to read as
-   abandoned. Dispatched as a subagent, it closes in its own text-only turn like
-   an outermost run, because its final message is a report to the parent session
-   rather than a turn in the parent's conversation. The return marker is written
-   exactly once in all three cases, alone on the last line of the message that
-   hands control back — never weakened, deferred to a later message, or dropped
-   because the turn continues.
+Before any tool call, put this run's steps in the todo list, ending with step 4's anchor as its own item, never folded into "open the pull request" or "tear down the worktree".
 
-   Anchor that turn before the first tool call: put "close the run in a
-   text-only turn" in the todo list as its own final item, because the todo
-   list is live session state that a compaction carries forward and this prompt
-   is not. Resolve it in the same tool-call turn as the run's last piece of
-   real work, so the list is already clean when that turn returns and the only
-   thing left to do is speak; never leave marking it as a call of its own after
-   the work ends, because a run whose last scheduled action is bookkeeping ends
-   on that call and the message meant to follow it never arrives. A compaction
-   boundary is a checkpoint, not an ending — a recap prompt, a background-task
-   notification, or a session-continuation preamble each mean the run is still
-   owed its turn, so answer in text alone, say where the run stands, and
-   restore the todo item if it did not survive. Each side of a boundary records
-   its own standing, because a run split across two transcripts is two runs to
-   the record. Every message from the user opens a task in the same transcript,
-   and only a reply carrying text and no tool call closes it, so answer a
-   mid-run question, correction, or recap in text before returning to tool
-   calls. A reply to another session is not that turn either: a message-sending
-   call is still a tool call, so send the reply, let it return, then close in
-   text alone.
+Decide where the work happens before touching code, from live `my-command-tools state` (`branch`, `defaultBranch`, `onDefaultBranch`, `worktree`, `base`), never the session's startup snapshot.
 
-Validation limitations do not stop PR creation when useful in-scope recovery is exhausted; document them in the PR. Never force-remove dirty or unpushed work.
+- **Default:** a fresh worktree off the latest default branch.
+  - Branch name `<type>/<kebab-summary>`, type `feat`, `fix`, `chore`, or `docs` (e.g. `fix/artifact-panel-scroll`).
+  - `my-command-tools worktree begin --branch <name> --bootstrap` fetches first, creates the worktree under `.codex/worktrees/`, and reports the `path` and `base`.
+  - **That `path` is this run's working root:** resolve every read, edit, commit, and `--cwd` under it as an absolute path. That is the normal mode, not a recovery. Never move the session into it; teardown is `my-command-tools worktree end --branch <branch>` from outside the path.
+  - This is an explicit worktree request: create it even when the session defaults to working in place. Working in place needs `--here`.
+- **`--base <branch>`:** add it to the same `worktree begin` call.
+- **`--spec <dir>`:** `references/spec.md` settled the base and branch name; `stacked` passes the spec branch as `--base`.
+- **`--worktree <path>`:** no `worktree begin`, no step 1.5, no step 3 teardown; the caller owns the path. Read `my-command-tools state --cwd <path>` for the branch, work by absolute path under `<path>`, and pass `--cwd <path>` to every verb that takes it.
+- **`--here`:** no worktree. If `onDefaultBranch`, create a feature branch in place (`git checkout -b <type>/<kebab-summary>`) and say so.
 
-## Git call shape
+## Step 1.5 — Bootstrap the worktree
 
-- `gh`'s GraphQL-backed writes (`gh pr create`, `gh pr edit`) authenticate as
-  whichever account is active, and this device is logged in as more than one, so
-  a repo owned by another of them answers `must be a collaborator`. That is the
-  wrong identity, not a permission to request, and the right account is the
-  remote's owner rather than a guess: the repository helper resolves it for its
-  own PR write, and reports and selects it for any other `gh` call. Never wrap a
-  command in a `GH_TOKEN="$(gh auth token --user …)"` assignment — that shape is
-  refused on sight; REST is the remaining fallback.
-- Give a multi-line commit message or PR description to the repository helper as
-  a **file path**, written with the file-writing tool. Piping one in means
-  composing it in the shell, which is a heredoc, which is refused inside an
-  isolated worktree.
-- If the repository helper answers `command not found`, its shim is not linked
-  onto PATH. Reach it at the device install path under the Claude or Codex home
-  and run its `doctor` verb through that path, which prints the exact link
-  command; do not fall back to hand-rolled git.
-- As a narrow exception to the general rule to chain dependent mutations, issue
-  branch-lifecycle operations such as checkout/switch, pull, remote-branch
-  inspection, and local branch deletion as individual shell calls. Put status
-  output, pipes, and follow-up verification in separate read-only calls.
-- A classifier refusal is not evidence that repository protections should be
-  weakened. Inspect the refused command first; when the intended operation is
-  safe and the refusal looks incidental to the command's shape — an over-broad
-  chain, pipe, or extra flag — retry only the smallest exact command, never an
-  allowlisted Bash pattern or a permission-settings change.
+Skip for `--here` (already bootstrapped) and `--worktree <path>` (the dispatcher did it; a second install races its lockfile). A fresh worktree has no `node_modules`, `.env`, or generated code, so bootstrap before implementing. `--bootstrap` already ran the repository's `scripts/bootstrap-worktree.sh` if it has one:
+
+- `bootstrapped.ok: true` → done.
+- `bootstrapped.ok: false` → report `bootstrapped.output` and fix that; no generic fallback.
+- `bootstrapScript: null` → follow a "Worktree Setup" section in `AGENTS.md`, else the fallback below. Hardcode no repository's paths.
+
+Generic fallback:
+
+- **Symlink each gitignored `.env`** that exists in the main checkout to the same relative path. Never copy, read, or edit one; the user manages the values.
+- **Install dependencies** at the worktree root (`pnpm install`, `npm ci`, …), as its own call.
+- **Regenerate only what the task touches** (Prisma clients, GraphQL `__generated__`, route trees) with the repository's `package.json` scripts. Never symlink or copy generated code in: it reflects the wrong branch or goes stale. Docs-only tasks skip this.
+
+"Cannot find generated module" or a missing `*.gen.ts` is environment setup, not a code bug: bootstrap, then re-typecheck.
+
+## Step 2 — Implement the task
+
+**`--no-implement` skips this step.** Restate the criteria in one line as what the verifier will prove (or say none were given) and go to step 2.5.
+
+**Discovery runs as one batched pass.** Enumerate every path, pattern, and probe, then issue them as parallel read-only calls in one turn: read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. Never join them with `&&`, `;`, or `echo` separators. End an individual read-only probe that may miss with `|| true`; never suppress a state-changing command's failure. After a compaction or hand-off, re-read the files the next edit pass will write, in one batch, before editing.
+
+- Restate the criteria in one line, then implement.
+- **Keep path context live.** Resolve paths from the latest `state` or `worktree begin` result. A path that existed and is now missing means cwd drift: re-resolve once rather than retrying the same relative command.
+- **Bound long-running processes.** Start servers and watchers detached with a log file, wait with a bounded wait, then read the log for the port or failure. Never busy-spin or sleep-poll.
+- For "create/initialize X", inspect the target first; X may exist and need extending.
+- The work lives under the worktree path. Scratch (backups, notes, throwaway scripts) goes in a temporary directory outside the repository.
+- Follow `AGENTS.md` and the surrounding code's conventions; plan non-trivial work and reproduce a bug before fixing it.
+- **If the criteria are already satisfied, change nothing.** Report what you inspected and fall through to step 3's no-change check.
+- **Verify before claiming done** with `my-command-tools verify` (the repository's own gates, fastest-failing first; `--only <script,...>` to narrow). Report which gates ran; `pass: false` means not done. **Wait with one call, never by polling:** start it with `--background`, then send the `my-command-tools verify --wait <verdict>` command it reports under `wait.blocking` as a foreground shell call with a 600-second timeout. It blocks until the gates finish and prints that run's whole report. Do not read the report while the run is going; it is written at exit.
+- **Commits are allowed** on this branch, never the default branch, in logical commits without asking again.
+  - `my-command-tools commit --message <text> <path> [<path>...]`, one call per commit. For a multi-line message, write a file with the file-writing tool and pass `--message-file <absolute path>`; a heredoc is refused inside a worktree.
+  - Paths are explicit and only yours: the verb refuses whole-tree staging and lists carried-over untracked files under `remaining`.
+  - `1Password: failed to fill whole buffer` with `fatal: failed to write commit object` is an unapproved signing prompt: the commit did not happen. Retry the same commit once after the prompt is approved. Never rewrite the commit, pass `--no-gpg-sign`, or change signing configuration.
+- **If the repository tracks a changelog, add an entry in its own convention**: its written guidance, then a changelog skill or command it ships, then the shape of its newest entries. Only when it states none: one bullet per user-visible change, a short bold lead and a sentence or two, at most one "because" clause, no nested lists, no internal wiring nobody sees.
+
+## Step 2.5 — Anti-slop lint, while the code is still yours to change
+
+The cleanup workflow only touches comments, so naming, dead-branch, and wrapper findings are fixed here, and this step may change code (ADR 0031).
+
+1. Read the root `package.json` for a `lint:anti-slop` script, batched with this phase's other reads.
+2. **Absent:** skip, and record the skip in the report and pull request description. Never add the script, a plugin, or lint config.
+3. **Present:** run `pnpm lint:anti-slop` from the repository root and read every error and warning.
+4. Fix findings on this run's changes, code and naming included. Leave findings on untouched lines and name them in the report.
+5. Re-run the gates as a fresh run: a new `my-command-tools verify --background`, blocked on with the wait command that new run returns. Step 2's wait would return step 2's stale report instantly. `pass: false` means this step is not done. Commit the fixes like step 2 work.
+
+The lint output is input, not a gate. A finding you leave standing (false positive, or overridden by repository convention) is reported with that reason, never silenced through config or the script.
+
+## Step 2.6 — Verify against the running app, while the code is still yours to change
+
+Step 2.5 asked whether the code reads well; this asks whether it works in the repository's running app. Default-on and self-skipping.
+
+**Skip conditions — check both first, and record whichever fired:**
+
+1. **No run contract and nothing detectable:** `bash scripts/bootstrap-worktree.sh --print-verify-contract` prints nothing usable and `package.json` has no `dev`, `start`, or `preview` script. Skip and record it in the report and pull request description. Never add a bootstrap, script, or install to make it runnable; that is `$task-bootstrap`.
+2. **The diff touches nothing the app serves:** no changed file matches a `routes` glob, no `.html` page changed, and nothing else in the diff reaches a served surface. Skip and record that.
+
+`--no-verify` skips the step outright. A changed `.html` page also keeps condition 1 from firing: a repository with no app still serves its pages.
+
+**A changed `.html` page is served, not skipped.** Collect every `.html` file the diff adds or modifies that no `routes` glob matches and run `my-command-tools app start --static <file> --static <file> …`. It serves their deepest common directory read-only on an ephemeral `127.0.0.1` port, needs no run contract, runs beside a booted app, and prints one URL per page under `pages`. A diff of static pages alone boots nothing else; `my-command-tools app stop` stops it with the app.
+
+**Otherwise:**
+
+1. **Boot** with `my-command-tools app start` (ephemeral port, health-waited, pid recorded). Never background a dev server by hand. A diff of static pages alone skips the boot and uses `app start --static`.
+2. **Sweep, then spawn once.** When `my-command-tools doctor` reports `playwright.installed`, run `my-command-tools browser sweep` before any browser starts (it closes this repository's stale `playwright-cli` daemons and nothing else). Get the round's name from `my-command-tools browser session --round 1`. Spawn the verification agent once, handing it the task criteria, the changed-file list, the run contract (or detected boot), the `pages` URLs from `app start --static`, the `playwright-cli` command, that session name and its close command (the round closes it before replying, on every path), and step 1's `shotsDir` (under `--here` there is none: ask `my-command-tools shots dir`). When `my-command-tools shots read` reports a baseline, pass it as one line per shot, `<absolute path> | <label> | <sentence>`, stated as **for comparison only**: the agent describes what changed in its `saw:` sentences, never copies a baseline image into this run's `shotsDir` or records one, and captures a before/after pair in this run (the before on the base branch) or omits it. `baseline: null` passes nothing. Later rounds message the same agent against the same server. Under `--no-implement`, the criteria are intent to demonstrate; with none, say so and let it infer from the diff and pull request body.
+3. **Read the verdict, not the logs:** `green`, `red`, `unverified`, or `skipped`, plus a driver tier, an `exercised` line, an evidence path, saved screenshots, one `saw:` line per shot (`<file> | <label> | <sentence>`), and `gap:` lines. A shot that contradicts the criteria makes it `red`. Shots on a `playwright` or `http` tier with no `saw:` lines means it has not looked at its evidence: message it back. **The `http` tier photographs its exchanges, not the app:** it writes every exchange it ran into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back like a browser shot; it runs the contract's `api.suite` when one is declared, and with no `playwright-cli` it records a `gap:` and saves no image.
+4. **Repair here;** the verifier never edits code. Fix, commit, then message it to re-check with that round's name from `my-command-tools browser session --round <n>`. One session per round, closed by that round.
+5. **At most 12 rounds.** Only `red` earns another.
+6. **`my-command-tools app stop` on every exit path**, including refusals and early stops. Never close every browser session on the device; it would take a browser a person is driving.
+
+**`green` means the criteria are demonstrably true in the running app.** A verifier that cannot name the route, the interaction, and the observed result reports `unverified`; a `green` without `exercised`, or on a `playwright`/image-saving `http` round without read-back screenshots, is not green.
+
+**The verdict is advisory.** Green or red, step 3 runs and the pull request opens with the verdict and round count in its description. Nothing here blocks a merge.
+
+Repository-wide smoke scenarios are off by default; persisted browser specs are out of scope, and the verifier's specs and logs are scratch. Screenshots land in `shotsDir` under `~/.my-command/shots/<repo>/<branch>/`, outside the workspace. When the loop ends, whatever the verdict, run `my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n>` with one `--shot "<file> | <label> | <sentence>"` per screenshot (its latest `saw:`) and one `--gap "<text>"` per gap, plus `--dir <path>` when the screenshots landed outside `shotsDir`. `$pr` publishes screenshots only from that record: for a browser tier, or `http` with at least one `--shot`. A shot without `--shot` publishes unlabelled; `<view>-before.png` and `<view>-after.png` become one before/after row.
+
+## Step 3 — Clean, then pull request (inline by default; one fresh subagent with `--sub`)
+
+First confirm there is something to ship: `my-command-tools state`, with `--base <ref>` when this run did not branch off the default (the `--base` used, or under `--here` the commit the branch started at).
+
+- **`hasWork: false`** (no `commits` since the base and no `changes.tracked`; untracked strays do not count): run neither `$clean` nor `$pr` and do not push. Go to teardown (2), then say the criteria were already satisfied, what established that, and that no pull request was opened. Under `--here`, leave any older unpushed commits alone and mention them.
+- **`hasWork: true`:** carry on.
+
+Run `$clean` then `$pr` on this branch. `--sub` changes only where:
+
+- **Default:** both inline in this session, one after the other.
+- **`--sub`:** one subagent (the finisher agent where installed) runs both, never one each (shared context lets `$pr` see what `$clean` touched). The prompt holds only the branch, worktree path, and any `--draft`.
+
+A step 0 workflow scheduled here runs in the same place as the pair.
+
+1. **Clean, then pull request.** Run `$clean` and commit any edits it makes, then `$pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <branch>` whenever this run branched off something other than the default (the `--base` given, or the spec branch under `stacked`), and any title or context the user supplied. Under `--sub`, tell the subagent not to tear down the worktree.
+2. **Teardown,** after `$pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`. Remove it even for a draft pull request. Skip teardown for `--here` and for `--worktree <path>` (the caller's), and report the path as still standing.
+   - `worktree end` checks that `HEAD` matches `origin/<branch>` and stops the processes rooted in the worktree first. If it refuses, push and re-run. Never `--force`. If another live session holds the worktree, stop and report the path as left in place.
+
+## Step 4 — Close the run in a text-only turn
+
+Close the run in a text-only turn: one final message with text and zero tool
+calls, sent after the last tool call returns. Only such a message records an
+outcome. How the run ends depends on how it was invoked:
+
+- Invoked directly by the user, or dispatched as a subagent: close in a
+  text-only turn.
+- Invoked inline by another workflow in the same session: this run hands back
+  without spending a text-only turn. Write the report and the return marker as
+  text in the same message as the invoker's next tool call; a text-only turn
+  there would strand the invoker's remaining steps.
+
+In every case:
+
+- Anchor the ending before the first tool call: add "close the run in a
+  text-only turn" (inline: "hand back to the invoking workflow in its next
+  turn") to the todo list as its own last item. Mark it done in the same turn as
+  the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing,
+  blocked, refused, or waiting for an answer. A run that stopped early says
+  where it stopped and what is on the branch.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN` and the name this
+  run was invoked under.
+- User messages, and recap prompts or notices after a compaction, get a
+  text-only reply before any more tool calls. A compaction boundary is a
+  checkpoint, not an ending: say where the run stands, and restore the anchor
+  if it was lost.
+- After a message to another agent or a subagent's result returns, close in a
+  message of your own. Their output is not this turn.
+
+Here the run is not over when the pull request opens or the worktree goes. Lead with what shipped, the branch, and the pull request, or what stopped the run. Under `--sub` the subagent's report is not this turn. Close even if the anchor was lost to a compaction.
+
+## Notes
+
+- Never implement or commit on the default branch.
+- If the criteria are too vague to act on, ask one focused question before making a worktree.
+- Validation limitations do not stop pull request creation when useful in-scope recovery is exhausted; document them in the pull request. Never force-remove dirty or unpushed work.
+- Issue a command that may need approval (`git fetch`, `git config`, branch checkout, pull, remote-branch inspection, local branch deletion) as its own shell call, never inside an `&&` chain. Put status output, pipes, and follow-up verification in separate read-only calls.
+- A classifier refusal is not evidence that repository protections should be weakened. Retry only the smallest exact command, never an allowlisted pattern or a permission change. A probe naming a `.env` file is refused because of the file: never work around it; ask the user to run the command themselves.
+- Where more than one GitHub account is logged in, `gh`'s GraphQL-backed writes answer `must be a collaborator` when the active account does not own the remote. That is the wrong identity: `my-command-tools pr` resolves it itself, and `my-command-tools identity --select` selects the owner for any other `gh` write. Never wrap a command in a `GH_TOKEN="$(gh auth token --user …)"` assignment.
+- Completion means the pull request exists and any dedicated worktree is removed. Report the branch up front and the pull request at the end, or why none was opened.

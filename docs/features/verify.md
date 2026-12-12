@@ -54,18 +54,30 @@ tradeoff](#the-advisory-tradeoff).
    bootstrap does not carry the flag falls through to **detection** — a `dev`,
    `start`, or `preview` script, with the real bound port read out of the startup
    log rather than assumed from `PORT`. `/task-bootstrap` is what writes a
-   contract; see [task-bootstrap](task-bootstrap.md).
+   contract; see [task-bootstrap](task-bootstrap.md). **A changed `.html` page
+   that no `routes` glob matches is served, not skipped**, because people open it
+   in a browser. Such a page needs no contract and no repo config, so a repo whose
+   contract routes only its app still verifies its static docs pages.
 3. **Boot.** `my-command-tools app start` picks an ephemeral port, health-waits,
    and records the pid. A contract `health` URL is probed on the requested port
    from the first try, keeping its path, and moves again only if the startup log
-   names a different port. An explicit `--health` is probed as given.
+   names a different port. An explicit `--health` is probed as given. Changed
+   static pages are served by `my-command-tools app start --static <file>`,
+   which serves their deepest common directory read-only on an ephemeral
+   `127.0.0.1` port beside the app and prints one URL per page under `pages`.
+   The verifier opens those like any route. A diff of static pages alone boots
+   nothing else.
 4. **Spawn the verifier once.** One `mycommand-verifier` agent, continued with a
    message per round. The boot, the driver, and its repo context are paid for
    once rather than re-derived twelve times.
 5. **Repair in the caller's context.** The verifier observes and never edits
    code; the caller holds the criteria and does the fixing, then messages the
    same live agent to re-check.
-6. **Stop the app, always.** `my-command-tools app stop`, on every exit path.
+6. **Stop the app, always.** `my-command-tools app stop`, on every exit path. It
+   stops a static server too. Then `shots record` writes the verdict beside the
+   screenshots. A run with no `shotsDir` from `worktree begin` asks
+   `my-command-tools shots dir` for it before capturing, and screenshots saved
+   anywhere else are passed with `--dir`, which copies them into the run.
 
 ## Verdicts
 
@@ -76,7 +88,7 @@ Four, flat, no sub-states:
 | `green` | The criteria are demonstrably true in the running app. |
 | `red` | Exercised, and wrong or broken. |
 | `unverified` | Could not be exercised — boot failed, tier too low, route unreachable. |
-| `skipped` | Nothing in the diff is served by the app. |
+| `skipped` | Nothing in the diff is served by the app, and no `.html` page changed. |
 
 `green` is only expressible alongside a filled `exercised` field naming the
 route, the interaction, and the observed result. A verifier that cannot fill all

@@ -35,7 +35,7 @@
     },
     "shots": {
       "description": "Per-run screenshot records under ~/.my-command/shots/<repo>/<branch>/.",
-      "recordedBy": ["task", "verify"],
+      "recordedBy": ["artifact", "task", "verify"],
       "readBy": ["task", "verify", "ticket"],
       "verb": "shots"
     }
@@ -61,8 +61,8 @@
         "--template",
         "--throwaway"
       ],
-      "verbs": ["artifact", "bundle"],
-      "stores": [],
+      "verbs": ["app", "artifact", "bundle", "shots", "state"],
+      "stores": ["shots"],
       "claudeProxy": "none"
     },
     "bundle": {
@@ -111,7 +111,7 @@
     },
     "fb": {
       "flags": ["--no-implement", "--target", "--worktree"],
-      "verbs": ["pr", "scope", "worktree"],
+      "verbs": ["pr", "scope", "section", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -129,7 +129,7 @@
         "--rebase",
         "--squash"
       ],
-      "verbs": ["cleanup", "doctor", "pr", "prs", "state", "verify", "worktree"],
+      "verbs": ["cleanup", "doctor", "pr", "prs", "section", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none",
       "baseBranch": "defaultBranch"
@@ -149,7 +149,7 @@
     },
     "improve": {
       "flags": ["--add", "--base", "--draft", "--dry-run", "--here", "--range", "--regressed"],
-      "verbs": ["pr", "worktree"],
+      "verbs": ["pr", "section", "worktree"],
       "stores": ["suggestions"],
       "claudeProxy": "required"
     },
@@ -187,7 +187,7 @@
         "--sequential",
         "--sub"
       ],
-      "verbs": ["pr", "state", "worktree"],
+      "verbs": ["pr", "section", "state", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -205,7 +205,7 @@
     },
     "pr": {
       "flags": ["--base", "--draft", "--spec"],
-      "verbs": ["identity", "pr", "state", "workflow", "worktree"],
+      "verbs": ["identity", "pr", "section", "state", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -217,13 +217,13 @@
     },
     "review": {
       "flags": ["--here", "--target"],
-      "verbs": ["pr", "prs", "scope", "state", "verify", "workflow", "worktree"],
+      "verbs": ["pr", "prs", "scope", "section", "state", "verify", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
     "revive": {
       "flags": ["--dry-run", "--source"],
-      "verbs": ["pr", "state", "verify", "worktree"],
+      "verbs": ["pr", "section", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -267,6 +267,7 @@
         "identity",
         "jev-record",
         "pr",
+        "section",
         "shots",
         "state",
         "verify",
@@ -321,7 +322,7 @@
     },
     "wayfinder": {
       "flags": ["--add", "--base", "--draft", "--here", "--integration", "--unattended"],
-      "verbs": ["cleanup", "identity", "pr", "prs", "state", "verify", "worktree"],
+      "verbs": ["cleanup", "identity", "pr", "prs", "section", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -339,7 +340,7 @@
         "--max",
         "--repo"
       ],
-      "verbs": ["concepts", "doctor", "pr", "worktree"],
+      "verbs": ["concepts", "doctor", "pr", "section", "worktree"],
       "stores": ["ideas"],
       "claudeProxy": "optional",
       "claudeProxyFallback": "the ideas_list, ideas_claim and ideas_mark MCP tools"

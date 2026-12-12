@@ -292,13 +292,45 @@ export function turns(line) {
  * `RETURN /<command>` alone on the last line of the message that hands back. Only a real
  * invocation name matches: the angle-bracket placeholder the snippet itself is written with
  * cannot, so a session that merely loaded a command file has not handed anything back.
- * @param {Turn | null | undefined} turn @returns {string | null}
+ * @param {Pick<Turn, 'text'> | null | undefined} turn @returns {string | null}
  */
 export function returnMarker(turn) {
   const lines = String(turn?.text ?? '').split('\n');
   const last = (lines[lines.length - 1] ?? '').trim();
   const match = /^RETURN (\/[A-Za-z0-9_:-]+)$/.exec(last);
   return match ? match[1] : null;
+}
+
+/**
+ * The command a text-only close owes `RETURN /<command>` for, or null. Owed only when the
+ * current prompt is a typed slash command whose loaded body states the marker rule, so a
+ * command from outside this bundle, a follow-up question, or a recap prompt owes nothing.
+ * `prompt` is the typed record's uuid, which keys the once-per-run reminder.
+ * @param {Record<string, any>[]} records
+ * @returns {{command: string, prompt: string} | null}
+ */
+export function owedReturn(records) {
+  const decoded = records.map(entry);
+  let at = -1;
+  for (let i = decoded.length - 1; i >= 0; i--) {
+    const rec = decoded[i];
+    if (rec.role !== 'user' || rec.meta || rec.content === null) continue;
+    if (!rec.content.some((b) => b.kind !== 'toolResult') || harnessNotice(rec.content)) continue;
+    at = i;
+    break;
+  }
+  if (at < 0) return null;
+  const textOf = (/** @type {Entry} */ rec) =>
+    (rec.content ?? []).map((b) => (b.kind === 'text' ? b.text : '')).join('\n');
+  const name = /<command-name>\s*(\/[A-Za-z0-9_:.-]+)\s*<\/command-name>/.exec(textOf(decoded[at]));
+  if (!name) return null;
+  let body = textOf(decoded[at]);
+  for (let i = at + 1; i < decoded.length; i++) {
+    const rec = decoded[i];
+    if (rec.role === 'user' && rec.meta) body += `\n${textOf(rec)}`;
+  }
+  if (!body.includes('RETURN /<command>')) return null;
+  return { command: name[1], prompt: decoded[at].uuid || String(at) };
 }
 
 /**

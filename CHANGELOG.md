@@ -7,6 +7,21 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-12
 
+### Added
+
+- **`/verify` and `/task` verify changed static HTML pages.** A changed `.html` file that no run-contract `routes` glob matches was skipped. It is now served with `my-command-tools app start --static` on an ephemeral local port and opened by the verifier, so docs pages get the same browser check as the app, with no per-repo server config.
+- **`/artifact` leaves screenshots `/pr` can publish.** On a branch, Step 5 saves the first step, the last step and the 375px view to the branch's shots dir, reads each back, and records them with `shots record`.
+- **`shots record --dir` and `shots dir`.** Screenshots saved outside the run directory were recorded as 0 shots. `--dir <path>` copies them in before recording, and `shots dir` reports where to capture before you start.
+- **`my-command-tools section <name>` prints rarely needed instructions on demand.** `/task`'s `--spec`, `--add` and `--jev` sections and the T3 Code host rules now load only when a run needs them, instead of in every command that mentions them.
+- **The Stop hook asks once for a missing `RETURN /<command>` line.** A command's text-only close without its return marker is blocked once with the exact line to add, and never again for the same invocation.
+
+### Changed
+
+- **Stacked PRs target their parent branch.** `/task --base <branch>` opens its PR against that branch instead of the default, and `/pr` without `--base` targets the open PR a branch was cut from, so a stacked PR shows only its own commits.
+- **Every command loads less end-of-run text.** The closing turn, its todo anchor and the step marker now state their rules in about a quarter of the length, and `/task` drops repeated rationale and generic advice, so each run spends fewer tokens on instructions.
+- **`/task`, `/work`, `/wayfinder`, `/manage`, `/ideate` and `/improve` are 45% to 66% shorter.** Each keeps its rules and drops the restated reasons, so a run loads fewer tokens before its first step.
+- **The Codex skills follow the shorter commands.** `task`, `work`, `wayfinder`, `manage`, `ideate` and `improve` match their condensed commands, every skill's closing turn and step marker are shortened to the new rules, and `task` keeps its `--spec`, `--add` and `--jev` instructions in reference files it reads only when the flag is set.
+
 ### Fixed
 
 - **`worktree begin` no longer nests a worktree inside another.** It placed the new worktree under whatever checkout it ran from, so a `/task --mc-worktree` run inside a T3 Code thread created it inside that thread's worktree. Removing the thread's worktree then deleted it, with any uncommitted edits. It now always goes under the main checkout's `.claude/worktrees/`.
