@@ -4,7 +4,8 @@ title: Commands as skills
 description: Whether /task, /work and /wayfinder should become Claude skills with supporting files instead of commands — their size, how often each branch runs, what a move costs each install surface, and the recommendation to keep them as commands and move rare branches into reference files.
 tags: [process, commands, skills, install]
 timestamp: 2026-10-05
-updated: 2026-10-05
+updated: 2026-12-12
+dirty: true
 ---
 
 # Commands as skills
@@ -114,6 +115,14 @@ on demand. Each command keeps one line that says when to read its file:
 - **Gated.** `build-plugin.sh` refuses to build a command whose pointer names a missing file.
   `scripts/reference-pointers.test.mjs` checks that every pointer resolves, that no reference
   file is orphaned, and that the built pointer passes `scripts/lint-commands.mjs`.
+
+**A section the Claude command prints with `my-command-tools section` is a reference file on the
+Codex side.** `/task`'s `--spec`, `--add` and `--jev` sections are `skills/task/references/spec.md`,
+`add.md` and `jev.md`. The printed sections speak the Claude harness (Claude step numbers, the
+`Skill` and `Agent` tools), so a Codex skill cannot run them unedited. A reference file holds the
+translated text and costs the same nothing on a run that skips the flag. The Copilot build drops
+`jev.md` with the `--jev` flag. The T3 Code section has no Codex counterpart, because no Codex skill
+carries T3 rules.
 
 The limit is the same one the toolkit has. A plugin installed with `claude plugin install` and no
 wizard run gets no `~/.claude/my-command/`, so its pointers name a file that is not there. The

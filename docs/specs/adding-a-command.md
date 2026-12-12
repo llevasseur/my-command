@@ -4,7 +4,7 @@ title: Adding a command
 description: The checklist an agent follows to add a MyCommand slash command so the suite, the install wizard, and the docs stay in sync.
 tags: [process, commands, wizard]
 timestamp: 2026-07-15
-updated: 2026-12-10
+updated: 2026-12-12
 dirty: true
 ---
 
@@ -167,6 +167,16 @@ hand-edit has to set the flag or it silently misses both workflows. Do not bump
       is regenerated.
 - [ ] Any flag/param change is reflected in the matching feature doc.
 - [ ] Every doc written or changed carries `dirty: true`.
+
+## Open questions
+
+- **Do the condensed Codex skills run as written under Codex?** Not yet tested. `task`,
+  `work`, `wayfinder`, `manage`, `ideate` and `improve` were rewritten to the condensed command
+  rules, the closing turn and step marker were shortened across every skill, and `task` moved
+  `--spec`, `--add` and `--jev` into `skills/task/references/`. `check-commands.sh` and
+  `build-copilot.mjs --check` only test the text. Long-term todo: run each of the six under
+  Codex end to end, including one `task --spec` run that reads its reference file. Record what
+  breaks as a skill fix.
 
 ## Related
 
