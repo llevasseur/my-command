@@ -1,12 +1,12 @@
 ---
 description: Do a request with the repo's bundle loaded as context — its README, its standing context and pinned entries, and only the entries the request needs — then write what was learned back into the bundle
-argument-hint: "[--vault <name|path>] [--budget <kb>] <request>"
+argument-hint: "[--vault <name|path>] [--also <name>[,<name>...]] [--budget <kb>] <request>"
 allowed-tools: Bash(my-command-tools:*), Read, Write, Edit, Glob, Grep, TodoWrite, AskUserQuestion, Skill
 ---
 
 Do the request in the `<command-args>` block above **with the repo's bundle as context**. A bundle is a gitignored scratch folder that `/my-command:bundle` turned into a vault: business context, research, plans and earlier output that never reached the repo. This command loads the part of it that matters, says what it loaded and how old it is, does the request, and files what the work learned back into the vault.
 
-**Context comes from the vault and nowhere else.** This run loads no repo `docs/`, no other folder, and no other bundle as context, even one registered for the same repo. Reading code or files the request itself names is part of doing the request, not context loading.
+**Context comes from the vault and nowhere else.** This run loads no repo `docs/`, no other folder, and no other bundle as context, even one registered for the same repo. Reading code or files the request itself names is part of doing the request, not context loading. **The one exception is opt-in:** `--also` names other registered bundles to search for this request. Without it, no other bundle is read.
 
 **The host repo's agent instructions are not this command's to touch.** Never write, edit, or offer to edit an `AGENTS.md` or `CLAUDE.md`, in the repo or inside the vault. A repo can hold several bundles, all gitignored, and the vault's own `README.md` is where its conventions live.
 
@@ -26,7 +26,8 @@ Do the request in the `<command-args>` block above **with the repo's bundle as c
 ## Flags
 
 - `--vault <name|path>` — which bundle to use when the repo has several. A name is the vault folder's name, such as `tmp`. Without it, the run uses the only one, or asks.
-- `--budget <kb>` — how much entry text to load, in KB of file size. Default 120, about 30,000 tokens. The README and the standing context count against it first.
+- `--also <name>[,<name>...]` — other registered bundles to search for this request, on top of this run's vault. A name is a vault's label (`<repo folder>/<vault folder>`, such as `claude-proxy/tmp`), its repo's folder name, or its path. Only Step 4 reads them: their README, standing context and pinned entries are not loaded, and nothing is ever written to them. Off by default.
+- `--budget <kb>` — how much entry text to load, in KB of file size. Default 120, about 30,000 tokens. The README and the standing context count against it first. `--also` entries share the same budget.
 - The rest is the **request**. With no request, stop at Step 1 and ask what to do.
 
 ## Step 1 — Find the vault
@@ -80,7 +81,15 @@ my-command-tools bundle ls <vault> --kind <kind>
 
 One `search` per keyword: it matches the phrase as written, case-insensitive. Use `ls` filters where the request names a kind (`plans`, `research`), a tag, or a status. Every result carries `bytes`, `updated` and `days`.
 
-**Rank, then read under the budget.** Score each candidate by how many searches hit it, then by how recent it is. Read from the top until the next file would cross `--budget`, in one batched read. Never read the whole vault, and never read a file the CLI did not list: the CLI applies `.bundleignore`, and a path it hides stays hidden.
+**With `--also`, add one cross-vault search per keyword to the same batch:**
+
+```bash
+my-command-tools bundle search --vault <also names> "<keyword>" --limit 20
+```
+
+Drop any hit whose `vaultPath` is this run's vault; the searches above already cover it. Each remaining hit carries `vault`, `vaultPath` and `repo`, and its `path` is relative to `vaultPath`. Name every `unknown` and `skipped` vault in Step 5.
+
+**Rank, then read under the budget.** Score each candidate by how many searches hit it, then by how recent it is. **This run's vault always ranks ahead of an `--also` vault**, so other bundles only fill budget the home vault left unspent. Read from the top until the next file would cross `--budget`, in one batched read. Never read the whole vault, and never read a file the CLI did not list: the CLI applies `.bundleignore`, and a path it hides stays hidden.
 
 A candidate that is not text, such as an image or an HTML page, is named in Step 5 rather than read, unless the request is about it.
 
@@ -88,17 +97,19 @@ A candidate that is not text, such as an image or an HTML page, is named in Step
 
 Before doing any of the work, show one list, grouped as **README**, **Standing context**, and **For this request**. One line per entry: its title, its vault-relative path, and its `updated` date. **Flag every entry whose `days` is 30 or more** as stale, with its age in days. Then one line each for what was found but skipped for budget, and for anything you looked for and did not find.
 
+With `--also`, split **For this request** by vault: this run's vault first, then one sub-list per `--also` vault, headed by its label. Mark every entry from another vault **from `<label>` — not checked against this repo**.
+
 A stale entry is still loaded. The flag is there so a claim it makes is checked before the work rests on it.
 
 ## Step 6 — Do the request
 
-Do what the request asks, with the loaded entries as context. Cite an entry by its vault-relative path where a decision rests on it. Where an entry and the repo disagree, the repo is the current state and the entry is history: say which one you followed and why.
+Do what the request asks, with the loaded entries as context. Cite an entry by its vault-relative path where a decision rests on it. Where an entry and the repo disagree, the repo is the current state and the entry is history: say which one you followed and why. That rule covers this run's vault. An `--also` entry describes another repo, so it cannot be checked against this one: treat it as background, and say so wherever a decision rests on it.
 
 If the request is another command, such as `/my-command:task` or `/my-command:artifact`, invoke it with the `Skill` tool and hand it the request plus a short summary of the loaded context with paths. That command's own rules then apply in full.
 
 ## Step 7 — Write back
 
-Write to the vault only through the CLI, so every write is committed in the vault's own repo:
+Write to the vault only through the CLI, so every write is committed in the vault's own repo. **Every write goes to this run's vault, never an `--also` vault**, including a fix to an entry loaded from one: log that as a `bundle gap` in this run's vault instead.
 
 - **Something new was learned** — a finding, a decision, a plan, a summary a later run would want. Write it to a scratch file, then:
 

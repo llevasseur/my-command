@@ -7,6 +7,10 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-11
 
+### Added
+
+- **Opt-in reads across bundles.** `bundle search --all <query>` or `--vault <name>,<name> <query>` searches every registered vault, or the named ones, and tags each hit with its vault and repo. `/use-bundle --also <name>` pulls matches from those vaults into a run. The home vault still ranks first and is the only one written to. Without these flags, nothing reads across vaults. See [use-bundle](docs/features/use-bundle.md).
+
 ### Fixed
 
 - **The `bundle serve` UI reads on any screen from 375px up.** An entry's body no longer collapses to one word per line under its provenance card. On a narrow screen the sidebar folds behind a ☰ button and long paths wrap.
