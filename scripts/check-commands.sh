@@ -31,6 +31,8 @@
 #      escape for a genuinely hook-less environment.
 #  15. every command carries the step marker rules, so a run states the step it enters
 #      instead of leaving the record to infer it (docs/specs/run-markers.md).
+# 15b. every `my-command-tools section <name>` a command or skill names exists in
+#      src/toolkit/sections/, and the t3-host section still carries the shared T3 rules.
 #  18. every fenced shell snippet the docs tell an agent to run is a shape the gates accept —
 #      the repo may not prescribe a command its own harness refuses.
 # 18b. every CHANGELOG.md bullet in the newest two dated sections is under 80 words, so one
@@ -481,6 +483,19 @@ for f in src/commands/*.md; do
     fail=1
   fi
 done
+
+# 15b. A command that keeps a section out of its text names it with `my-command-tools section <name>`.
+# Every name it prints must exist in src/toolkit/sections/, or the run follows a pointer to nothing.
+for named in $(grep -rhoE 'my-command-tools section [a-z0-9][a-z0-9-]*' src/commands/ skills/ | awk '{print $3}' | sort -u); do
+  if [ ! -f "src/toolkit/sections/$named.md" ]; then
+    echo "::error::a command runs 'my-command-tools section $named' but src/toolkit/sections/$named.md does not exist; that run would follow a pointer to nothing."
+    fail=1
+  fi
+done
+if ! grep -Fq 'include-block: shared/t3-host.md' src/toolkit/sections/t3-host.md; then
+  echo "::error::src/toolkit/sections/t3-host.md no longer includes shared/t3-host.md; the T3 rules every pointer names would be missing."
+  fail=1
+fi
 
 # The return marker ships inside the closing turn rather than as an include of its own, so this
 # asserts its text rather than a directive check 6 already makes.

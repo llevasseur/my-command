@@ -638,15 +638,15 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--range <spec>` / `-r <spec>`",
-        "which session buckets to read."
+        "session buckets to read: `9`, `2,3,9`, `2-9`, or a mix."
       ],
       [
         "`--regressed` / `-g`",
-        "narrow the run to the **regression track only**: suggestions whose rule already shipped a dated fix and tripped again anyway."
+        "the regression track only."
       ],
       [
         "`--dry-run` / `-n`",
-        "report the suggestions and the task criteria they compose into, then stop."
+        "judge, report the suggestions and composed criteria, then stop: no subagent, branch, PR, or mark."
       ]
     ]
   },
@@ -822,31 +822,31 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--delegate <command>` / `-D <command>`",
-        "which command each unit is handed to: `task` (default), `god`, `fb`, `work`, or `work:god`."
+        "`task` (default: it stops at an open PR and leaves the merge to a human), `god`, `fb`, `work`, or `work:god`."
       ],
       [
         "`--parallel <n>` / `-p <n>`",
-        "how many units may be in flight at once."
+        "units in flight at once."
       ],
       [
         "`--sequential`",
-        "dispatch one unit at a time regardless of independence."
+        "one unit at a time."
       ],
       [
         "`--dry-run` / `-n`",
-        "print the routing plan (the units, the waves, the dependencies, the branch names, each unit's base and its merge target, the forwarded flags each unit carries and the ones dropped for it, and the chosen delegate) and **spawn nothing**."
+        "print the Step 3 plan and spawn nothing: no task list, subagent, or branch."
       ],
       [
         "`--mesh`",
-        "opt into peer-to-peer messaging between the workers."
+        "peer messaging between workers."
       ],
       [
         "`--add <list>` / `-a <list>`",
-        "forwarded to every `task`, `god` and `work` unit, in the same comma-separated `<command> <prompt>` shape `/god` forwards it in."
+        "forwarded to every `task`, `god`, and `work` unit, in `/god`'s `<command> <prompt>` shape."
       ],
       [
         "`--into <branch>`",
-        "the **merge target** every merging unit's PR is merged into, forwarded verbatim to each of them."
+        "the merge target for every merging unit, forwarded verbatim."
       ]
     ]
   },
@@ -1116,7 +1116,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--spec <dir>`",
-        "build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`); see below."
+        "build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`)."
       ],
       [
         "`--draft` / `-d`",
@@ -1136,7 +1136,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--add` / `-a`",
-        "weave user-available commands into this run, each with a guiding prompt; see Step 0."
+        "weave user-available commands into this run, each with a guiding prompt."
       ],
       [
         "`--jev`",

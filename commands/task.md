@@ -14,22 +14,7 @@ The git plumbing runs through `my-command-tools`, whose verbs print JSON: read i
 Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
 <!-- /include-block -->
 
-<!-- include-block: shared/t3-host.md -->
-### Running inside T3 Code
-
-**This section applies only when this session can call `mcp__t3-code__*` tools**, which means the agent is hosted by the T3 Code app. With no such tool, skip it: every other step runs exactly as written. T3 runs the same harness and adds tools to it, so the rest of this command still holds. The rules below change only the steps where T3 has a better mechanism. Load a T3 tool with `ToolSearch` (`select:<name>`) before its first call.
-
-- **Who you are decides which rules apply.** Call `t3_worktree_status` once, early. It answers for the *thread*, so it holds for the run the user typed into a T3 thread and for every command that run invokes inline with the `Skill` tool, since they share its session. Below, "the thread's run" means those. A run dispatched with the `Agent` tool, and anything it invokes, is a subagent inside that thread: it uses none of the thread-level tools below (`t3_worktree_handoff`, `watch_pull_request`, `create_threads`) and follows the command as written. Linking a PR is the exception, because it names the thread and is harmless from anywhere.
-- **Link every PR this run opens or updates.** Right after `my-command-tools pr` reports a `url`, call `link_pull_request` with that `url`. The verb publishes over REST, so T3 does not see the PR until it is linked, and the thread's PR panel stays empty without it. A run that touches several PRs calls `link_pull_requests` once with all of them.
-- **Wait on a PR with `watch_pull_request`, then end the turn.** The thread's run, where it would otherwise block on `gh pr checks --watch`, or on `Monitor`, calls `watch_pull_request` (`until: "checks"` to hand the PR back, `until: "merged"` when this run merges it), and ends its turn with a line saying what it is waiting for. T3 wakes the thread on failed checks, passed required checks, new reviews, and conflicts. Treat that wake as the wait returning and continue from the same step. Do not call `watch_pull_request` again on a wake, and call `unwatch_pull_request` before the run's closing turn. A subagent cannot be woken, so it keeps `gh pr checks --watch`.
-- **Dispatch stays on the `Agent` tool.** A wave of `Agent` calls issued together in one turn is a foreground wait, which T3 accepts for same-provider children. `subagent_type` is also what carries each definition's tool boundary and model tier. Use `delegate_task` only when the user asks for a unit on a different provider, or asks for a unit to run in the background. Then pass `isolation: "worktree"` and restate the definition's role in the task, since a delegated child loads no definition.
-- **Worktrees: T3's by default, MyCommand's with `--mc-worktree`.** T3's diff panel, PR panel and terminal follow the thread's own worktree. A checkout made by `my-command-tools worktree begin` is invisible to them, and T3 cannot move an existing thread into one: `t3_worktree_handoff` refuses a branch that is already checked out. So the thread's run takes T3's worktree when it needs a fresh one:
-  - **The thread is already in one** (`attached: true`), and this run would cut a new branch or works on the branch that worktree holds: that worktree is this run's working root. Do not cut another. Run `my-command-tools worktree begin --branch <its branch> --existing --adopt --bootstrap`, which creates nothing and reports the same `path`, `shotsDir` and bootstrap result a fresh worktree would. T3 owns this checkout, so teardown leaves it in place and the report says so.
-  - **The thread is not in one** (`attached: false`) and the command would cut a *new* branch into a worktree: as the last call of this turn, call `t3_worktree_handoff` with the branch name the command would have used, `startFromOrigin: true` (or `baseRef: <base>` with `startFromOrigin: false` for a stacked base), and a `continuationPrompt` holding the invocation the user typed, the outermost command with its flags and criteria, so a nested `/my-command:task` resumes inside the `/my-command:god` or `/my-command:dev` that called it. The thread resumes inside the new worktree and takes the bullet above. Do no work before the handoff that the next turn would need, because the live session ends there.
-  - **An existing branch** (`/my-command:fb --target`, `/my-command:review`, `/my-command:revive`, `--existing`) cannot take a handoff, which only ever cuts a new branch. Check it out with MyCommand's flow below.
-  - **`--mc-worktree`**, or any subagent run, keeps MyCommand's flow unchanged: `worktree begin`, work by absolute path, `worktree end`. Say in the report that T3's diff panel does not show that checkout. To give it a thread of its own, `t3_thread_launch` with `workspaceStrategy: {type: "existing_worktree", worktreePath: <path>}` binds a new thread to it.
-- **Keep the closing-turn rules.** A turn that ends on `t3_worktree_handoff` or `watch_pull_request` is a pause, not this run's close. Its text says where the run stands and what wakes it, and it writes no `RETURN` marker. The run closes once, in the turn that finishes the work.
-<!-- /include-block -->
+Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before Step 1 and follow it alongside this command.
 
 ## Flags
 
@@ -37,63 +22,18 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 - `--worktree <path>` — the invoking command already made the workspace. Work by absolute path under `<path>`; create, enter, and tear down nothing. Set by a dispatcher, not typed. Wins over `--base`; `--here` wins over it.
 - `--base <branch>` — branch off `<branch>` instead of the default branch. Ignored with `--here`.
 - `--mc-worktree` — inside T3 Code, use `my-command-tools worktree begin` instead of a T3 worktree. Ignored outside T3 Code.
-- `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`); see below.
+- `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`). Run `my-command-tools section task-spec` and follow it.
 - `--draft` / `-d` — open the PR as a draft (passed to `/my-command:pr`). Step 3 still removes the worktree.
 - `--sub` / `-s` — run Step 3's `/my-command:clean` + `/my-command:pr` in one fresh subagent instead of inline. Without it this command spawns no subagents of its own.
 - `--no-verify` — skip Step 2.6. The step also skips itself where there is no app or the diff serves nothing.
 - `--no-implement` — skip Step 2; every other step runs over the work the branch already carries. The criteria become what Step 2.6's verifier should prove, and are optional (without them it infers intent from the diff and PR body). Step 3's `hasWork` check still guards an empty branch, and Step 2.6 may still commit repairs. Usually reached through `/my-command:fb --no-implement`, since verifying an existing branch needs `/my-command:fb --target`'s checkout. With `--no-verify` too the run is just `/my-command:clean` + `/my-command:pr`; say so in the report. Teardown ownership is unchanged: `/my-command:fb` owns it for `--target`, nobody for `--here`.
-- `--add` / `-a` — weave user-available commands into this run, each with a guiding prompt; see Step 0.
-- `--jev` — record the judgement layer's answers at fixed points into the closing report. Record-only, default off, and off without `TYPESAFE_API_KEY`. `--dry-run` with it prints each body and destination and sends nothing. See below.
+- `--add` / `-a` — weave user-available commands into this run, each with a guiding prompt. Run `my-command-tools section task-add` and follow it.
+- `--jev` — record the judgement layer's answers at fixed points into the closing report. Record-only, default off, and off without `TYPESAFE_API_KEY`. `--dry-run` with it prints each body and destination and sends nothing. Run `my-command-tools section task-jev` and follow it.
 - Anything not a recognized flag is part of the task criteria.
-
-### Parsing `--add`
-
-A comma-separated list. Each entry is a command token (leading `/` optional) followed by a prompt saying how it relates to this run; the agent decides whether and when to invoke it. A comma starts a new entry only when a command follows it.
-
-### `--spec`: building from a spec folder
-
-<!-- include-block: shared/workflow-contract.md -->
-### The workflow contract
-
-**A repository can ask for a different shape of run, and `my-command-tools workflow` is where it says so.** It prints `contract`, read from `localPath` — a file inside the git common dir, shared by every worktree of the clone and never committed — and otherwise from the repository's own `scripts/bootstrap-worktree.sh --print-workflow-contract`. **A null `contract` means none of this applies** and the run keeps its default shape. A developer who follows a team's workflow alone writes the local file, so nothing about it lands in the team's repository. The fields:
-
-- `spec.dir` — where feature spec folders live, `specs` when unset. A folder is `<spec.dir>/NNN-slug/` holding `spec.md`, usually with `plan.md` and `tasks.md`, written by the team's own spec tooling. These commands read those files; they never generate a spec of their own.
-- `branches.model` — `stacked` puts the spec folder on its own branch and cuts the implementation branch from it, with the implementation PR targeting that spec branch. The spec branch is the one `spec.md` names on its `**Feature Branch**:` line, else the folder's name. Merging the spec PR and deleting its branch retargets the implementation PR to the default branch, so implementation can never land first. `single`, or unset, keeps the default.
-- `review.format` — `buckets` adds the spec pass to `/my-command:review`.
-
-`my-command-tools workflow --spec <dir>` also reports one folder: `clarifications` counts the open `[NEEDS CLARIFICATION]` markers, `tasks` counts `tasks.md` checkboxes, and `branch` with `branchOnOrigin` names the spec branch and whether origin has it.
-<!-- /include-block -->
-
-With `--spec <dir>`, run `my-command-tools workflow --spec <dir>` in Step 1, after the todo list and before `worktree begin`:
-
-1. **`spec.exists: false` stops the run.** Name the missing path; never write a spec to fill it.
-2. **`spec.clarifications` above zero stops the run.** Name the count and send me to the team's clarify step. Never answer an open clarification yourself.
-3. **Under `branches.model: stacked`, the spec branch is the base:** `spec.branch` as `--base` unless `--base` was typed. `branchOnOrigin: false` stops the run. Name this branch `feat/<folder name>`.
-4. **The spec is the criteria.** Step 2 builds and Step 2.6 verifies its acceptance scenarios and functional requirements. Typed criteria narrow that scope, never widen it.
-5. **`tasks.md` is the plan.** Work open tasks in dependency order; tick each `- [ ]` to `- [x]` in the commit that finishes it.
-6. **Spec edits stay on this branch.** Never push to the spec branch.
-7. **Step 3 passes `--spec <dir>` to `/my-command:pr`**, plus `--base <spec branch>` under `stacked`.
-
-### The `--jev` record-only pass
-
-This run sees the outcome (which gate failed, what review found, the verdict), so recording the answers beside it builds the outcome-labelled corpus the proxy store lacks (ADR 0014). **Nothing acts on an answer** (ADR 0008; promotion is per question set, and none is promoted here). Two sites are wired, `step-2.5/complexity` and `step-2.6/surface`, both `acts: false`. The runtime is the toolkit's `judge-run` library.
-
-1. **Both gates or nothing:** `TYPESAFE_API_KEY` set and `--jev` passed. With no key, say nothing at all, not even a report line (`gate()`'s `silent` contract).
-2. **`--dry-run` is ungated and comes first:** print each wired site's exact body (from the same `buildRequest` the live path posts) and host, then send nothing.
-3. **Open the recorder first:** `my-command-tools jev-record start` prints a `url`; pass it as every call's `endpoint`. No recorder means ask nothing and report `not-recorded`. End with `my-command-tools jev-record stop --session <name>`.
-4. **Cap spend per run** with `MY_COMMAND_TASK_JUDGE_TOKEN_CAP` (conservative when unset), not the process-wide `MY_COMMAND_JUDGE_TOKEN_CAP`.
-5. **State is path- and diff-shaped only:** `changedFiles` (array of paths) plus a bounded shape-only digest per file; Step 2.6's site adds whether each path matched a `routes` glob. Without `changedFiles` the per-file site asks nothing and reports `no-questions`. No goal, prose, or transcript.
-6. **Write the answers into Step 4's report** under a `jev:` line that ends by saying nothing acted. Any failure (refused key, rejected body, timeout, answer below the floor) is reported and changes nothing else.
 
 ## Step 0 — Incorporate added commands
 
-Only with `--add`, before Step 1.
-
-1. Resolve each named command against what is actually installed (user, project, plugin); never infer it from the name. Skip any that is not found; that does not block the task.
-2. Load each found command's instructions without invoking it, and combine them with its entry's prompt to decide whether, when, and how it belongs in this run.
-3. Interleave the added commands with the built-in steps (never replacing one), keeping list order where several land at the same point. Report the updated pipeline, then follow it from Step 1.
-
-At each added command's point: if the prompt's condition does not hold, skip it and say why; if the prompt is too vague to use safely, ask one focused question first; if the command fails, stop and surface the failure.
+Only with `--add`, before Step 1: run `my-command-tools section task-add` and follow it.
 
 ## Step 1 — Set up the workspace
 
@@ -107,9 +47,9 @@ Decide where the work happens before touching code, from live `my-command-tools 
   - <!-- include: shared/enter-worktree.md -->**The `path` `worktree begin` printed is this run's working root: resolve every read, edit, commit and `--cwd` under it as an absolute path, whether or not the session itself ever moves.** That is the documented mode rather than a recovery from something refused. **`EnterWorktree` only moves the session, and only a run you invoked directly, in the repo this session started in, has any reason to call it.** A run dispatched with the `Agent` tool starts with its cwd already *at* a repository root, where the tool refuses — "the current working directory … is the repository root" — so a dispatched run does not call it at all and works by absolute path from its first call (ADR 0023). Where it is called, the form is `EnterWorktree({path: "<absolute path>"})` with the path copied byte for byte from the `path` field — never `name`, which asks for a *new* worktree and is refused for a session that already made one another way, and never a relative or reassembled path, which is not in `git worktree list`. **Decide teardown with entry, because it is not `ExitWorktree({action: "remove"})`:** a worktree `my-command-tools worktree begin` created is not the session tool's to remove, so step out with `ExitWorktree({action: "keep"})` and then run `my-command-tools worktree end --branch <branch>` from outside the path.<!-- /include -->
   - This is an explicit worktree request: create it even under `worktree.bgIsolation: "none"`. Working in place needs `--here`.
 - **`--base <branch>`:** add it to the same `worktree begin` call.
-- **`--spec <dir>`:** the spec section settled the base and branch name; `stacked` passes the spec branch as `--base`.
+- **`--spec <dir>`:** the `task-spec` section settled the base and branch name; `stacked` passes the spec branch as `--base`.
 - **`--worktree <path>`:** no `worktree begin`, no `EnterWorktree`, no Step 1.5, no Step 3 teardown; the caller owns the path. Read `my-command-tools state --cwd <path>` for the branch, work by absolute path under `<path>`, and pass `--cwd <path>` to every verb that takes it.
-- **Inside T3 Code, without `--here`, `--worktree`, or `--mc-worktree`:** the thread's worktree replaces `worktree begin` (see "Running inside T3 Code"). Attached: `my-command-tools worktree begin --branch <its branch> --existing --adopt --bootstrap`, which also covers Step 1.5. Unattached: hand off to a T3 worktree named for the branch above and resume there.
+- **Inside T3 Code, without `--here`, `--worktree`, or `--mc-worktree`:** the thread's worktree replaces `worktree begin` (see the `t3-host` section). Attached: `my-command-tools worktree begin --branch <its branch> --existing --adopt --bootstrap`, which also covers Step 1.5. Unattached: hand off to a T3 worktree named for the branch above and resume there.
 - **`--here`:** no worktree. If `onDefaultBranch`, create a feature branch in place (`git checkout -b <type>/<kebab-summary>`) and tell me.
 
 ## Step 1.5 — Bootstrap the worktree
