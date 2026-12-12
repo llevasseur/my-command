@@ -75,8 +75,9 @@ different player. The panel cards, the player code and the verify checks are sha
 skeleton file is kept in two places instead of four.
 
 Every command has a walkthrough built with it, kept at `docs/guide/walkthroughs/<name>.html`.
-Each command's guide page embeds its walkthrough in a frame, with a link to open it full screen,
-and `pnpm check:guide` fails when a command has none.
+Each command's guide page embeds its walkthrough in a frame, with a link that opens it full
+screen in the same tab. The full-screen page has a "Back to guide" link, also on Escape, that
+returns to the command's Walkthrough tab. `pnpm check:guide` fails when a command has none.
 
 ## Behavior
 
@@ -106,11 +107,15 @@ Every step carries a claim tagged `code` (with `path:line`), `measured` (with it
 never illustrative: it is sourced or cut.
 
 Render starts from a player skeleton shipped as a reference file and replaces only its data.
-The page is one file with no CDN, font, fetch or server. It holds a 375px minimum width so it
-fits most phones, and code, wire frames and evidence values wrap inside their card rather than
-scrolling sideways. Verify runs `node --check` on each inline script, checks every code marker
+The page is one file with no CDN, font, fetch or server. From 700×600px up it fits the screen:
+every panel shows at once in a CSS grid with the dataflow in the largest cell, the text scales
+with the viewport, and the page does not scroll. A smaller screen, or a frame, gets a scrolling
+page that holds a 375px minimum width so it fits most phones. Code, wire frames and evidence
+values wrap inside their card rather than scrolling sideways. The page has a light and a dark
+theme and shares the guide's saved choice. Verify runs `node --check` on each inline script, checks every code marker
 and node/edge id, and steps through the page headless with `playwright-cli` when it is
-installed, once at desktop width and once at 375px, failing on any horizontal overflow.
+installed, once at 1440×900 and once at 375px wide, failing on a page that scrolls at the first size or
+overflows sideways at the second.
 
 No secrets, `.env` values or customer data go in the file, and labels use real class, route and
 config names.

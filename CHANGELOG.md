@@ -13,6 +13,9 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **The guide fills in every command.** Each command page now shows an example, an "Ends with" line, and what it runs and is run by. The Pick a command table lists every command.
 - **The guide has a new look, in light and dark.** On a wide screen each command page is two columns: the command's name, example and related commands stay pinned on the left, and tabs on the right hold its steps, walkthrough and flags. The theme follows your browser's preference until you pick one with the sun or moon button, which stays reachable on the collapsed rail and in the mobile top bar.
 - **Playing a walkthrough keeps the dataflow in view.** Stepping used to scroll the whole page down to the highlighted code line. Now only the code panel scrolls. `/artifact` builds new walkthroughs the same way.
+- **A full-screen walkthrough fits the screen.** On a tablet or larger, the dataflow, the step narration, what the user sees and the code all show at once, so pressing Play never needs a scroll. The dataflow gets the largest area and the page scales up to fill a big monitor. `/artifact` builds new pages the same way.
+- **Walkthroughs have a dark theme.** A walkthrough follows the guide's theme, embedded or full screen, and the full-screen page has its own Light/Dark button. The embedded frame is no longer colour-inverted in dark mode.
+- **"Open full screen" stays in the same tab.** The full-screen walkthrough has a "Back to guide" link, also on Escape, that returns to the command's Walkthrough tab.
 - **The guide's menu folds.** Each group in the sidebar has a button that folds it, and the group holding the page you are on stays open. On a wide screen the sidebar shrinks to a narrow rail and back. The guide remembers both across reloads.
 
 ## 2026-12-11

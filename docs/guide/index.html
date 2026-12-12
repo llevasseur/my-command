@@ -129,8 +129,7 @@
   .rel dd.stack p { margin: 0 0 4px; }
   .rel dd.stack p:last-child { margin: 0; }
 
-  .walk-frame { display: block; width: 100%; height: min(820px, 80vh); min-height: 540px; border: 1px solid var(--line); border-radius: var(--radius); background: #f6f5f1; }
-  [data-theme="dark"] .walk-frame { filter: invert(0.9) hue-rotate(180deg); border-color: #cfcbc2; }
+  .walk-frame { display: block; width: 100%; height: min(820px, 80vh); min-height: 540px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 
   .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 56px; }
   .pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; background: var(--surface); }
@@ -394,6 +393,8 @@
           window.scrollTo(0, 0);
           main.focus({ preventScroll: true });
         }
+        // A walkthrough page takes the theme from storage where it can; the message covers browsers that give each file its own.
+        for (const frame of main.querySelectorAll(".walk-frame")) frame.addEventListener("load", () => sendTheme(frame));
         if (known) page.after?.(main, id, h);
       };
       window.addEventListener("hashchange", () => render(true));
@@ -420,9 +421,11 @@
 
       const THEME_KEY = "mc-guide-theme";
       const themeButtons = document.querySelectorAll(".theme-btn");
+      const sendTheme = (frame) => frame.contentWindow?.postMessage({ mcTheme: root.dataset.theme }, "*");
       const paintTheme = () => {
         const dark = root.dataset.theme === "dark";
         root.classList.toggle("sl-theme-dark", dark);
+        for (const frame of document.querySelectorAll(".walk-frame")) sendTheme(frame);
         const word = dark ? "Switch to light theme" : "Switch to dark theme";
         for (const button of themeButtons) {
           button.title = word;
@@ -499,6 +502,18 @@
       ),
   };
 
+  // Set when "Open full screen" is followed, so coming back from the walkthrough reopens the tab it was opened from.
+  const RETURN_KEY = "mc-guide-return";
+  const takeReturn = (id) => {
+    try {
+      const back = sessionStorage.getItem(RETURN_KEY) === id;
+      sessionStorage.removeItem(RETURN_KEY);
+      return back;
+    } catch {
+      return false;
+    }
+  };
+
   const command = (h, id) => {
     const k = h.commandParts(id);
     const left = `${k.title}${k.lede}${h.run(h.esc(k.example), k.ends ? `<p class="run-out">${k.ends}</p>` : "")}${k.summary ? `<p class="when">${h.fmt(k.summary)}</p>` : ""}${k.rel}`;
@@ -508,7 +523,7 @@
         ${k.walkFrame ? tab("walk", "Walkthrough") : ""}
         ${k.c.flags.length ? tab("flags", "Flags", k.c.flags.length) : ""}
         <sl-tab-panel name="steps">${k.steps}${k.note}</sl-tab-panel>
-        ${k.walkFrame ? `<sl-tab-panel name="walk"><div class="walk-head"><p class="intro">One run of /${id}, step by step. Use the player at the bottom of the frame.</p><a class="intro" href="${k.walkHref}" target="_blank" rel="noopener">Open full screen</a></div>${k.walkFrame}</sl-tab-panel>` : ""}
+        ${k.walkFrame ? `<sl-tab-panel name="walk"><div class="walk-head"><p class="intro">One run of /${id}, step by step. Use the player at the bottom of the frame.</p><a class="intro" href="${k.walkHref}" data-full="${id}">Open full screen</a></div>${k.walkFrame}</sl-tab-panel>` : ""}
         ${k.c.flags.length ? `<sl-tab-panel name="flags">${h.defs(k.c.flags)}</sl-tab-panel>` : ""}
       </sl-tab-group>`;
     return split(left, right, h, id);
@@ -521,12 +536,24 @@
 
   MCV.mount({
     render: (id, h) => (pages[id] ?? command)(h, id),
-    after: (main) => {
+    after: (main, id) => {
+      const tabs = main.querySelector("sl-tab-group");
+      main.querySelector("[data-full]")?.addEventListener("click", (event) => {
+        try {
+          sessionStorage.setItem(RETURN_KEY, event.currentTarget.dataset.full);
+        } catch {}
+      });
       rise(main.querySelectorAll(".a-id > *"));
       rise(main.querySelectorAll(".steps li, .links li, .pick tbody tr, .crow"), 120);
-      main.querySelector("sl-tab-group")?.addEventListener("sl-tab-show", (event) => {
+      tabs?.addEventListener("sl-tab-show", (event) => {
         rise(main.querySelectorAll(`sl-tab-panel[name="${event.detail.name}"] :is(.steps li, .defs > div, .walk-frame)`));
       });
+      if (tabs && takeReturn(id)) {
+        // The autoloader defines the three elements one by one, and show() only reaches panels that are already upgraded.
+        Promise.all(["sl-tab-group", "sl-tab", "sl-tab-panel"].map((tag) => customElements.whenDefined(tag)))
+          .then(() => tabs.updateComplete)
+          .then(() => tabs.show("walk"));
+      }
     },
   });
 </script>
