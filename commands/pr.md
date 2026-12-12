@@ -18,12 +18,21 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 Parse these off the front of the `<command-args>` block above; everything else is the title/extra context.
 
 - `--draft` / `-d` — mark the PR as a draft. Default is **not** draft.
-- `--base <branch>` — the branch the PR targets, passed to `my-command-tools pr`. Default is the repo's default branch. `/my-command:task` passes the spec branch here when the repo's workflow contract stacks implementation on its spec.
+- `--base <branch>` — the branch a new PR targets, passed to `my-command-tools pr`. Without it the verb targets the repo's default branch. Step 1 settles it.
 - `--spec <dir>` — the spec folder this branch implements. Step 3 adds a `## Spec` section for it.
 
 ## Step 1 — Read the state
 
 Read the state: `my-command-tools state`. If `onDefaultBranch` is true, stop and tell me to switch to a feature branch first. Note `worktree` — step 5 needs it.
+
+**Settle the base before writing anything.** A PR aimed at the wrong branch shows every commit of the branch it was cut from. Take the first that applies:
+
+1. **`--base` was given** (`/my-command:task --base`, or the spec branch under a `stacked` contract): use it.
+2. **The branch already has an open PR** (`gh pr view --json number,baseRefName`): pass no `--base`. The verb updates body and title only and leaves the PR's base alone; retarget with `gh pr edit <n> --base <branch>` only when I ask.
+3. **The branch is stacked on another open PR:** list heads with `gh pr list --state open --json headRefName`, then run `git merge-base --is-ancestor origin/<head> HEAD` for each, in parallel. A head that is an ancestor is the branch this one was cut from; when several are, take the one the others are ancestors of. Pass it as `--base`.
+4. **None of those:** the default branch, so pass no `--base`.
+
+When the base is not the default, re-read `my-command-tools state --base origin/<base>` so Step 2's `commits` and `diffStat` cover this branch's work only.
 
 ## Step 2 — Review what changed
 

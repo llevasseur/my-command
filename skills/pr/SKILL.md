@@ -7,8 +7,17 @@ description: Create or update the current branch's pull request with a concise, 
 
 Parse `--draft` / `-d`, `--base <branch>`, and `--spec <dir>`; treat remaining text as optional title or context.
 
-`--base` is the branch the PR targets, handed to `my-command-tools pr`, and the
-repository's default branch without it. `--spec` names the spec folder the branch
+`--base` is the branch a new PR targets, handed to `my-command-tools pr`, and the
+repository's default branch without it. Settle it before writing the body, taking
+the first that applies: a `--base` the caller gave; no `--base` when the branch
+already has an open PR, since the verb leaves an existing PR's base alone
+(retarget with `gh pr edit <n> --base <branch>` only on request); the head of an
+open PR that is an ancestor of `HEAD` (`gh pr list --state open --json
+headRefName`, then `git merge-base --is-ancestor origin/<head> HEAD` for each,
+taking the nearest when several match), since the branch is stacked on it;
+otherwise the default branch. With a non-default base, read
+`my-command-tools state --base origin/<base>` so the commits and diff describe
+this branch's work only. `--spec` names the spec folder the branch
 implements: add a `## Spec` section of at most two bullets, whatever shape the
 repository uses otherwise — a link to `<dir>/spec.md`, and the `tasks.md`
 progress `my-command-tools workflow --spec <dir>` reports as done of done plus
