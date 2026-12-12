@@ -151,8 +151,7 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}d
 #tabs button.on{color:var(--ink);border-color:var(--accent)}
 @media (max-width:860px){.grid{grid-template-columns:1fr}}
 @media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
-/* Fit: a page that is not in a frame, on a tablet-sized screen or larger, shows every panel at once and never scrolls.
-   The text scales with the screen, the dataflow takes the largest cell, and a panel that overflows scrolls inside its card. */
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
 @media (min-width:700px) and (min-height:600px){
 html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
 html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
@@ -177,7 +176,7 @@ html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
 html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
 html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
 }
-/* A short, wide screen limits the dataflow by height, so the side column takes the width the dataflow cannot use. */
+/* Short, wide screens: a wider side column. */
 @media (min-width:700px) and (min-height:600px) and (max-height:720px){
 html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
