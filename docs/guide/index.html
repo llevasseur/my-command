@@ -44,8 +44,8 @@
     --scrim: rgb(20 26 36 / 0.45);
     --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --col: 760px;
-    --wide: 1080px;
+    --col: 900px;
+    --measure: 680px;
     --gutter: clamp(20px, 4vw, 56px);
     color-scheme: light;
   }
@@ -145,20 +145,19 @@
   .topbar, .scrim { display: none; }
   main:focus-visible { outline: none; }
 
-  /* The page is one centered reading column; .wide children break out of it. */
+  /* The page is one centered column. Blocks fill it; running text stops at --measure. */
   main {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--col)) minmax(0, 1fr);
     align-content: start; padding: 72px var(--gutter) 96px; outline: none;
   }
   main > * { grid-column: 2; min-width: 0; }
-  main > .wide { grid-column: 1 / -1; width: 100%; max-width: var(--wide); margin-inline: auto; }
 
   .title { margin: 0; font-weight: 600; font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); line-height: 1.12; letter-spacing: -0.022em; text-wrap: balance; }
   .title.is-cmd { font-family: var(--mono); letter-spacing: -0.03em; }
   .title.is-cmd span { color: var(--track); }
-  .lede { margin: 18px 0 0; font-size: 1.1875rem; line-height: 1.5; text-wrap: pretty; }
-  .when { margin: 12px 0 0; color: var(--soft); text-wrap: pretty; }
-  .prose p { margin: 0 0 14px; }
+  .lede { margin: 18px 0 0; max-width: calc(var(--measure) * 1.15); font-size: 1.1875rem; line-height: 1.5; text-wrap: pretty; }
+  .when { margin: 12px 0 0; max-width: var(--measure); color: var(--soft); text-wrap: pretty; }
+  .prose p { margin: 0 0 14px; max-width: var(--measure); }
   .prose p:last-child { margin-bottom: 0; }
 
   /* The invocation and what it ends with, drawn as one terminal exchange. */
@@ -178,7 +177,7 @@
 
   .block { margin-top: 60px; }
   .block h2 { margin: 0 0 14px; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.012em; }
-  .intro { margin: -6px 0 16px; color: var(--soft); font-size: 0.9375rem; }
+  .intro { margin: -6px 0 16px; max-width: var(--measure); color: var(--soft); font-size: 0.9375rem; }
 
   a.cmd {
     font-family: var(--mono); font-size: 0.85em; text-decoration: none; white-space: nowrap;
@@ -203,12 +202,11 @@
 
   .note { margin-top: 28px; padding: 16px 20px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--accent-line); }
   .note h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
-  .note p { margin: 0; }
+  .note p { margin: 0; max-width: var(--measure); }
 
   .walk-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
   .walk-head a { font-size: 0.9375rem; color: var(--soft); }
   .walk-head a:hover { color: var(--ink); }
-  .walk .intro { max-width: var(--col); }
   .walk iframe {
     display: block; width: 100%; height: min(860px, 84vh); min-height: 560px;
     border: 1px solid var(--line); border-radius: 12px; background: #f6f5f1;
@@ -253,7 +251,7 @@
   .barnote.left { text-align: right; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 0; font-size: 0.8125rem; color: var(--soft); }
   .legend .dot { margin-right: 7px; }
-  .after { margin: 22px auto 0; max-width: var(--col); }
+  .after { margin: 22px 0 0; max-width: var(--measure); }
 
   .links { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   .links li { padding: 13px 0; border-bottom: 1px solid var(--line); }
@@ -374,16 +372,14 @@
 
   const overview = () => `
     <header>
-      <h1 class="title">One sentence in, one pull request out</h1>
+      <h1 class="title">Your Wish is MyCommand</h1>
       <p class="lede">MyCommand is a set of slash commands for coding agents. You type a request, and the command carries it through branching, building, checking and opening the pull request.</p>
       <p class="when">Each command is a written procedure the agent follows, not a program. This guide covers all ${Object.keys(COMMANDS).length} of them, grouped in the menu by what they are for.</p>
       ${run(`/task add a dark-mode toggle to the settings page<span class="caret" aria-hidden="true"></span>`)}
     </header>
-    <section class="block wide">
-      <div class="after" style="margin-top:0">
-        <h2>How far each command carries a change</h2>
-        <p style="margin:0">A change moves left to right through these stages. Each bar covers the stages one command handles, so ${cmdLink("task")} stops at an open PR and ${cmdLink("god")} keeps going until it is merged.</p>
-      </div>
+    <section class="block">
+      <h2>How far each command carries a change</h2>
+      <p class="after" style="margin-top:0">A change moves left to right through these stages. Each bar covers the stages one command handles, so ${cmdLink("task")} stops at an open PR and ${cmdLink("god")} keeps going until it is merged.</p>
       ${chart()}
       <p class="after">The rest sit off this track: ${cmdLink("artifact")} writes an explainer page, ${cmdLink("cp")} hands a request to another agent, and the menu lists the others.</p>
     </section>
@@ -435,7 +431,7 @@
       : `<p class="intro" style="margin:0">This command has no numbered steps. The full reference below describes its behavior.</p>`;
     const flags = c.flags.length ? `<section class="block"><h2>Flags</h2>${defs(c.flags)}</section>` : "";
     const walk = c.walkthrough
-      ? `<section class="block wide walk">
+      ? `<section class="block walk">
           <div class="walk-head"><h2>Walkthrough</h2><a href="${esc(c.walkthrough)}" target="_blank" rel="noopener">Open full screen</a></div>
           <p class="intro">One run of /${id}, step by step: the dataflow, the command text behind each step, and what you see. Use the player at the bottom of the frame, or click into it and press the arrow keys.</p>
           <iframe src="${esc(c.walkthrough)}" title="Walkthrough of one /${id} run" loading="lazy"></iframe>

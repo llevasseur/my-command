@@ -11,7 +11,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 - **Every command page in the guide plays a walkthrough of one run.** Each of the 37 commands has an `/artifact --template command-run` page that steps through its dataflow, the command text behind each step, and what you see. The page is embedded in a frame on the command's guide page, with a link to open it full screen. `pnpm check:guide` fails when a command has no walkthrough.
 - **The guide fills in every command.** Each command page now shows an example, an "Ends with" line, and what it runs and is run by. The Pick a command table lists every command.
-- **The guide has a new look, in light and dark.** Pages read as one centered column, with the coverage chart and the walkthrough set wider. The theme follows your browser's preference until you pick one with the sun or moon button, which stays reachable on the collapsed rail and in the mobile top bar. Command pages now run steps, walkthrough, flags, then related commands.
+- **The guide has a new look, in light and dark.** Every page sits in one centered column, so text, the coverage chart and the walkthrough share the same edges. The theme follows your browser's preference until you pick one with the sun or moon button, which stays reachable on the collapsed rail and in the mobile top bar. Command pages now run steps, walkthrough, flags, then related commands.
 - **The guide's menu folds.** Each group in the sidebar has a button that folds it, and the group holding the page you are on stays open. On a wide screen the sidebar shrinks to a narrow rail and back. The guide remembers both across reloads.
 
 ## 2026-12-11
