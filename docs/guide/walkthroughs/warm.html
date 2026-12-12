@@ -202,7 +202,9 @@ function drawCode(s) {
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
   const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
   $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
-  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const box = $('code'), hl = box.querySelector('.hl');
+  if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
 function go(k) {
