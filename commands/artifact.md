@@ -150,9 +150,10 @@ config or code that bounds it.
 ## Step 4 — Render
 
 Start from the skeleton in the reference. Replace everything under its `Data` marker — title,
-`EXPIRES`, `KEEP`, `PANELS`, `FILES`, `NODES`, `EDGES`, `STEPS` — and the `src-*` source
-blocks; keep the `Player` code. `EXPIRES` and `KEEP` are Step 1's `expires` and `keep`, and a
-durable page sets `EXPIRES = null`. Drop the cards for panels not chosen and let the remaining
+`EXPIRES`, `KEEP`, `BACK`, `PANELS`, `FILES`, `NODES`, `EDGES`, `STEPS` — and the `src-*`
+source blocks; keep the `Player` code. `EXPIRES` and `KEEP` are Step 1's `expires` and `keep`,
+and a durable page sets `EXPIRES = null`. `BACK` stays `null` unless the reference gives the
+page somewhere to return to. Drop the cards for panels not chosen and let the remaining
 ones take the space. Under `--template command-run`, set every node's `kind` and follow the
 template's rules for steps, code tabs and `ui` strings.
 
@@ -165,6 +166,11 @@ wrap every code excerpt, wire frame and evidence value inside its card with
 `white-space:pre-wrap` and `overflow-wrap:anywhere`. Never let a long line, URL or token scroll a
 card sideways or push it past the screen edge.
 
+**Keep the fit layout and both themes.** From 700×600px up the skeleton shows every panel at
+once and the page does not scroll, with the dataflow in the largest cell. Keep each step body
+near 400 characters so narration fits its card, and give any colour you add a light and a dark
+value as the reference describes.
+
 ## Step 5 — Verify
 
 Repeat until every check passes:
@@ -174,12 +180,13 @@ Repeat until every check passes:
 3. Check that every node and edge id a step names exists in `NODES` or `EDGES`. Under
    `--template command-run`, also check that every node has one of the four kinds.
 4. When `playwright-cli` is on PATH, serve the page with `my-command-tools app start --static
-   <page>` (browsers block `file:` there) and open the URL it prints under `pages`. Step from
+   <page>` (browsers block `file:` there) and open the URL it prints under `pages` at 1440×900. Step from
    the first step to the last, read the console, then resize the viewport to 375px wide and
    step through again, then close the session and run `my-command-tools app stop`. A console
    error other than a missing favicon, a `marker not found:` warning, or any step at 375px where
    `document.documentElement.scrollWidth` exceeds the viewport width or a card's code scrolls
-   sideways, is a failure. When the tool is absent, say the page was checked rather than
+   sideways, or any step at 1440×900 where `document.documentElement.scrollHeight` exceeds the
+   viewport height, is a failure. When the tool is absent, say the page was checked rather than
    rendered. **Do not install a browser to satisfy this step.**
 5. **On a branch, leave evidence `/my-command:pr` can publish.** This applies when the run sits in a git
    checkout and `my-command-tools state` reports `onDefaultBranch: false`, and item 4 rendered

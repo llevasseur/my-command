@@ -1,0 +1,219 @@
+// Keep each command's four faces in step: the Claude command (src/commands/<name>.md), the
+// Codex skill (skills/<name>/SKILL.md), the feature doc (docs/features/<name>.md) and the guide
+// walkthrough (docs/guide/walkthroughs/<name>.html). build-guide.mjs calls these.
+//
+// Two kinds of check:
+// - Content: a walkthrough quotes its sources, so every excerpt line and code marker must still
+//   occur in the file its steps cite, every claim must point at the line of its first marker,
+//   and every `STEP n/N` must name a real step of the command. Claim lines are mechanical and
+//   `build-guide` rewrites them; the rest needs the walkthrough rebuilt.
+// - Links: docs/guide/links.json holds a hash of each of the four files. Changing any one of
+//   them fails the check until someone has reviewed the other three and re-stamped with
+//   `node scripts/build-guide.mjs --stamp <name>`.
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+
+export const LINKS_PATH = join('docs', 'guide', 'links.json');
+
+/** The four files that describe one command, relative to the repo root. */
+export const linkedPaths = (name) => ({
+  command: join('src', 'commands', `${name}.md`),
+  skill: join('skills', name, 'SKILL.md'),
+  doc: join('docs', 'features', `${name}.md`),
+  walkthrough: join('docs', 'guide', 'walkthroughs', `${name}.html`),
+});
+
+const unescapeHtml = (text) =>
+  text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+
+const STEPS_RE = /const STEPS = (\[[\s\S]*?\n\]);/;
+
+/** A walkthrough's STEPS array and its `src-<key>` excerpt blocks, unescaped. */
+export const parseWalkthrough = (html) => {
+  const match = html.match(STEPS_RE);
+  const steps = match ? runInNewContext(`(${match[1]})`) : [];
+  const blocks = {};
+  for (const [, key, body] of html.matchAll(
+    /^<script type="text\/plain" id="src-([\w-]+)">\n?([\s\S]*?)<\/script>/gm,
+  )) {
+    blocks[key] = unescapeHtml(body);
+  }
+  return { steps, blocks };
+};
+
+/** Which repo file each code key quotes, read off the claims of the steps that show it. */
+const keyPaths = (steps) => {
+  const paths = {};
+  for (const s of steps) {
+    const ref = s.claim?.ref;
+    if (s.code?.f && ref && !paths[s.code.f]) paths[s.code.f] = ref.replace(/:\d+$/, '');
+  }
+  return paths;
+};
+
+// An excerpt line, with the `…` that marks a cut at either end removed; elision lines are dropped.
+const excerptLines = (block) =>
+  block
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/\s*[…\uFFFD]+\s*$/, '')
+        .replace(/^…\s+/, '')
+        .trim(),
+    )
+    .filter((line) => line && line !== '…' && !/^(\/\/|#|<!--)\s*…/.test(line));
+
+const lineOf = (source, marker) => source.split('\n').findIndex((line) => line.includes(marker)) + 1;
+
+/** Content problems with one walkthrough against the files it quotes. */
+export const walkthroughProblems = (root, name, html) => {
+  const where = `docs/guide/walkthroughs/${name}.html`;
+  const { steps, blocks } = parseWalkthrough(html);
+  if (!steps.length) return [`${where} has no STEPS array`];
+  const problems = [];
+  const sources = {};
+  for (const [key, path] of Object.entries(keyPaths(steps))) {
+    if (!existsSync(join(root, path))) {
+      problems.push(`${where} quotes ${path}, which does not exist`);
+      continue;
+    }
+    const source = readFileSync(join(root, path), 'utf8');
+    sources[key] = { path, source };
+    // An excerpt shows what a reader sees, so an expanded snippet reads without its include tags.
+    const shown = source.replace(/<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g, '');
+    const gone = excerptLines(blocks[key] ?? '').filter((line) => !source.includes(line) && !shown.includes(line));
+    for (const line of gone) problems.push(`${where} quotes a line ${path} no longer has: "${line.slice(0, 80)}"`);
+  }
+  steps.forEach((s, i) => {
+    const src = s.code && sources[s.code.f];
+    if (!src) return;
+    for (const marker of s.code.m ?? []) {
+      if (!src.source.includes(marker))
+        problems.push(`${where} step ${i + 1} marks "${marker.slice(0, 60)}", not in ${src.path}`);
+      // The player lights a marker in the page's own excerpt, so it must be quoted there too.
+      else if (!(blocks[s.code.f] ?? '').includes(marker))
+        problems.push(`${where} step ${i + 1} marks "${marker.slice(0, 60)}", which its excerpt does not quote`);
+    }
+    const first = s.code.m?.[0];
+    const line = first ? lineOf(src.source, first) : 0;
+    if (line && s.claim?.ref !== `${src.path}:${line}`) {
+      problems.push(`${where} step ${i + 1} claims ${s.claim?.ref}, but its marker is at ${src.path}:${line}`);
+    }
+  });
+  const commandPath = join(root, linkedPaths(name).command);
+  if (existsSync(commandPath)) {
+    const numbers = [...readFileSync(commandPath, 'utf8').matchAll(/^## Step (\d+(?:\.\d+)?)/gm)].map((m) => m[1]);
+    for (const [, n, total] of html.matchAll(/STEP ([\d.]+)\/(\d+)/g)) {
+      if (+total !== numbers.length || !numbers.includes(n)) {
+        problems.push(`${where} shows STEP ${n}/${total}, but /${name} has steps ${numbers.join(', ')}`);
+      }
+    }
+  }
+  return [...new Set(problems)];
+};
+
+/** The walkthrough with every claim line moved to its first marker's line. */
+export const fixClaims = (root, html) => {
+  const { steps } = parseWalkthrough(html);
+  const paths = keyPaths(steps);
+  const cache = {};
+  const read = (path) => {
+    if (!(path in cache)) cache[path] = existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null;
+    return cache[path];
+  };
+  // One step per line, as /artifact writes them; a line that is not one parses as nothing.
+  return html.replace(STEPS_RE, (whole) =>
+    whole
+      .split('\n')
+      .map((text) => {
+        let step;
+        try {
+          step = JSON.parse(text.trim().replace(/,$/, ''));
+        } catch {
+          return text;
+        }
+        const path = step?.code && paths[step.code.f];
+        const source = path && read(path);
+        const line = source && step.code.m?.[0] ? lineOf(source, step.code.m[0]) : 0;
+        if (!line || !step.claim?.ref) return text;
+        return text.replace(`"ref":"${step.claim.ref}"`, `"ref":"${path}:${line}"`);
+      })
+      .join('\n'),
+  );
+};
+
+// What a link hash covers. Shared-snippet text expanded into a command is left out, so editing
+// a snippet that every command includes does not ask for 37 reviews; claim line numbers are left
+// out of a walkthrough, so a line shift that `build-guide` repairs does not either.
+const normalise = {
+  command: (text) => text.replace(/(<!-- include(?:-block)?: [^>]+ -->)[\s\S]*?<!-- \/include(?:-block)? -->/g, '$1'),
+  skill: (text) => text,
+  doc: (text) => text,
+  walkthrough: (text) => text.replace(/("ref":"[^":]+):\d+"/g, '$1"'),
+};
+
+/** The current hash of each of a command's four files, or null for one that is missing. */
+export const linkHashes = (root, name) => {
+  const out = {};
+  for (const [kind, path] of Object.entries(linkedPaths(name))) {
+    const full = join(root, path);
+    out[kind] = existsSync(full)
+      ? createHash('sha256')
+          .update(normalise[kind](readFileSync(full, 'utf8')))
+          .digest('hex')
+          .slice(0, 12)
+      : null;
+  }
+  return out;
+};
+
+export const readLinks = (root) => {
+  const path = join(root, LINKS_PATH);
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+};
+
+export const renderLinks = (links) =>
+  `${JSON.stringify(
+    Object.fromEntries(
+      Object.keys(links)
+        .sort()
+        .map((k) => [k, links[k]]),
+    ),
+    null,
+    2,
+  )}\n`;
+
+/** Link problems: a command never stamped, a stamp for a command that is gone, or a changed file. */
+export const linkProblems = (root, commands, links) => {
+  const problems = [];
+  for (const name of commands) {
+    const stamp = links[name];
+    if (!stamp) {
+      problems.push(
+        `/${name} has no entry in ${LINKS_PATH}; check its four files agree, then run \`node scripts/build-guide.mjs --stamp ${name}\``,
+      );
+      continue;
+    }
+    const now = linkHashes(root, name);
+    const changed = Object.keys(now).filter((kind) => now[kind] !== stamp[kind]);
+    if (!changed.length) continue;
+    const paths = linkedPaths(name);
+    const others = Object.keys(paths).filter((kind) => !changed.includes(kind));
+    problems.push(
+      `/${name}: ${changed.map((k) => paths[k]).join(', ')} changed since its last stamp. ` +
+        `Bring ${others.length ? others.map((k) => paths[k]).join(', ') : 'the four files'} in line with it, ` +
+        `then run \`node scripts/build-guide.mjs --stamp ${name}\``,
+    );
+  }
+  for (const name of Object.keys(links)) {
+    if (!commands.includes(name)) problems.push(`${LINKS_PATH} stamps /${name}, which is not in src/commands/`);
+  }
+  return problems;
+};

@@ -74,8 +74,10 @@ It is a flag rather than a second skeleton because a command run needs different
 different player. The panel cards, the player code and the verify checks are shared, so one
 skeleton file is kept in two places instead of four.
 
-Walkthroughs for `task`, `god`, `manage`, `dev` and `work` are built with it and kept in
-`docs/guide/walkthroughs/`. Each command's guide page links to its walkthrough.
+Every command has a walkthrough built with it, kept at `docs/guide/walkthroughs/<name>.html`.
+Each command's guide page embeds its walkthrough in a frame, with a link that opens it full
+screen in the same tab. The full-screen page has a "Back to guide" link, also on Escape, that
+returns to the command's Walkthrough tab. `pnpm check:guide` fails when a command has none.
 
 ## Behavior
 
@@ -105,15 +107,24 @@ Every step carries a claim tagged `code` (with `path:line`), `measured` (with it
 never illustrative: it is sourced or cut.
 
 Render starts from a player skeleton shipped as a reference file and replaces only its data.
-The page is one file with no CDN, font, fetch or server. It holds a 375px minimum width so it
-fits most phones, and code, wire frames and evidence values wrap inside their card rather than
-scrolling sideways. Verify runs `node --check` on each inline script, checks every code marker
+The page is one file with no CDN, font, fetch or server. From 700×600px up it fits the screen:
+every panel shows at once in a CSS grid with the dataflow in the largest cell, the text scales
+with the viewport, and the page does not scroll. A smaller screen, or a frame, gets a scrolling
+page that holds a 375px minimum width so it fits most phones. Code, wire frames and evidence
+values wrap inside their card rather than scrolling sideways. The page has a light and a dark
+theme and shares the guide's saved choice. Verify runs `node --check` on each inline script, checks every code marker
 and node/edge id, and steps through the page headless with `playwright-cli` when it is
-installed, once at desktop width and once at 375px, failing on any horizontal overflow. It
+installed, once at 1440×900 and once at 375px wide, failing on a page that scrolls at the first size or
+overflows sideways at the second. It
 serves the page with `my-command-tools app start --static`. **On a branch other than the default,
 it also leaves evidence `/pr` can publish:** it asks `my-command-tools shots dir` where to save
 screenshots of the first step, the last step and the 375px view, reads each back into a `saw:`
 line, and records them with `my-command-tools shots record --tier playwright`.
+
+In this repo, `pnpm check:guide` holds each command-run walkthrough in `docs/guide/walkthroughs/` to
+its command: an excerpt line or marker the command no longer has fails the check, and so does a
+change to the command, its Codex skill or its feature doc that nobody re-stamped in
+`docs/guide/links.json`.
 
 No secrets, `.env` values or customer data go in the file, and labels use real class, route and
 config names.
@@ -125,6 +136,6 @@ config names.
 - Store verb: `src/toolkit/verbs/artifact.mjs`
 - Player skeleton: `src/references/artifact.md` (Claude) and
   `skills/artifact/references/player.md` (Codex and Copilot)
-- Walkthroughs: `docs/guide/walkthroughs/<name>.html`, linked from `docs/guide/curated.js`
+- Walkthroughs: `docs/guide/walkthroughs/<name>.html`, one per command, embedded by `docs/guide/index.html`
 - Feature: [diagram](diagram.md) — the static, one-diagram counterpart for a pull request
 - Spec: [Adding a command](../specs/adding-a-command.md)

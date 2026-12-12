@@ -4,55 +4,123 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How a /task run goes from request to open PR</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
 <style>
-:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
-.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
-header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
-.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
-.card[hidden]{display:none}
-#flow{width:100%;height:auto}
-.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
-.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
 .node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
-.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
 .edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
 .edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
 .pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
-.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
-.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
-.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
 .ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
-.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
-.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
-pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
-.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
 #bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
 #bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
-#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
-#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
 #tabs button.on{color:var(--ink);border-color:var(--accent)}
-.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
-dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
 @media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
 </style>
 </head>
 <body>
 <p class="ttl" id="ttl" hidden></p>
-<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
 <main class="grid">
-  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
-  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
-  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
-  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
-  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
-  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
 </main>
 <footer class="player">
   <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
@@ -65,56 +133,43 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:va
 <script type="text/plain" id="src-md">
 ## Step 1 — Set up the workspace
 …
-Decide where the work happens **before** touching any code. Base every workspace decision on **live** git state — `my-command-tools state` — never the session's startup snapshot, which can be stale. I …
-…
-  - `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap`. It fetches first, so the branch lands on the freshest `origin/&lt;default-branch&gt;` rather than a stale local ref, and it reports the `pa …
+Decide where the work happens before touching code, from live `my-command-tools state` (`branch`, `defaultBranch`, `onDefaultBranch`, `worktree`, `base`), never the session's startup snapshot. If the …
 …
 ## Step 1.5 — Bootstrap the worktree
 …
-`--bootstrap` in Step 1 already ran the repo's own `scripts/bootstrap-worktree.sh` if it has one. Read the result off that same JSON:
+- `bootstrapped.ok: false` → report `bootstrapped.output` and fix that; no generic fallback.
 …
 ## Step 2 — Implement the task
 …
-- **Verify before claiming done** — `my-command-tools verify`. It discovers the repo's own gates and runs them fastest-failing first, returning no log for a gate that passed and a bounded tail for one …
+- **Verify before claiming done** with `my-command-tools verify` (the repo's own gates, fastest-failing first; `--only &lt;script,...&gt;` to narrow). Report which gates ran; `pass: false` means not done. W …
 …
-  - `my-command-tools commit --message &lt;text&gt; &lt;path&gt; [&lt;path&gt;...]`, one call per logical commit. **For a multi-line message, `Write` it to a file and pass `--message-file &lt;absolute path&gt;`**; a `PreTool …
+  - `my-command-tools commit --message &lt;text&gt; &lt;path&gt; [&lt;path&gt;...]`, one call per commit. For a multi-line message, `Write` a file and pass `--message-file &lt;absolute path&gt;`.
 …
 ## Step 2.5 — Anti-slop lint, while the code is still yours to change
 …
-Run the repo's own anti-slop lint over what Step 2 produced, before `/clean` and `/pr` ever see the branch. `/clean` only deletes and tightens comments, so a finding about a name, a dead branch, or a  …
-…
-4. **Fix what it reports on this run's own changes.** Code, structure, and naming are all in scope here, unlike in `/clean`. A finding on a line this run never touched is pre-existing: leave it and na …
+3. **Present:** run `pnpm lint:anti-slop` from the repo root and read every error and warning.
+4. Fix findings on this run's changes, code and naming included. Leave findings on untouched lines and name them in the report.
 …
 ## Step 2.6 — Verify against the running app, while the code is still yours to change
 …
-1. **Boot:** `my-command-tools app start`. Ephemeral port, health-waited, pid recorded. Never
-   background a dev server by hand.
-2. **Sweep, then spawn once.** When `my-command-tools doctor` reports `playwright.installed`,
-   run `my-command-tools browser sweep` **before any browser starts**: it closes the
-   `playwright-cli` daemons older than an hour whose session name matches this repo's own
-   scheme, and leaves every other session alone. Teardown cannot be left to the previous round,
-   because the leak happens precisely when a round dies before its own close. Then
-   `my-command-tools browser session --round 1` for the name this round opens under. `Agent`
-   with `subagent_type: "mycommand-verifier"`, handed the **task criteria**, the changed-file
-   list, the run contract (or the detected boot), the `playwright-cli` command, **that session
+1. **Boot** with `my-command-tools app start` (ephemeral port, health-waited, pid recorded). Never background a dev server by hand. A diff of static pages alone skips the boot and uses `app start --st …
+… browser session --round 1`. Dispatch `Agent` with `subagent_type: "mycommand-verifier"`, handing it the task criteria, the changed-file list, the run contract (or detected boot), the `pages` URLs `app start --static` pri …
 …
-4. **Repair here.** This context holds the criteria; the verifier does not and never edits code.
-   Fix, commit on this branch, then `SendMessage` the same verifier to re-check, carrying that
-   round's own name from `my-command-tools browser session --round &lt;n&gt;`. One session per round,
-   each closed by the round that opened it.
-5. **Loop to at most 12 rounds.** `green`, `unverified`, and `skipped` all end it — only `red`
+4. **Repair here;** the verifier never edits code. Fix, commit, then `SendMessage` it to re-check with that round's name from `my-command-tools browser session --round &lt;n&gt;`. One session per round, clo …
+5. **At most 12 rounds.** Only `red` earns another.
 …
 ## Step 3 — Clean, then PR (inline by default; one fresh subagent with `--sub`)
 …
-- **`hasWork: false`** — nothing to ship. It already accounts for both halves: `commits` since the base, and `changes.tracked`. Untracked strays are reported separately under `changes.untracked` and d …
+- **`hasWork: false`** (no `commits` since the base and no `changes.tracked`; untracked strays do not count): run neither `/clean` nor `/pr` and do not push. Go to teardown (2), then say the criteria …
 …
-- **`--sub` / `-s`:** dispatch **one fresh subagent** via the `Agent` tool, with **`subagent_type: "mycommand-finisher"`**, to run both. That definition already carries the finisher's role — the order …
+- **`--sub`:** one `Agent` with `subagent_type: "mycommand-finisher"` runs both, never one each (shared context lets `/pr` see what `/clean` touched). The definition carries the role, so the prompt ho …
 …
-2. **Teardown.** After `/pr` returns — from the subagent under `--sub`, or inline — or straight away on the no-change path above, remove a dedicated worktree. Step 1 created it with `my-command-tools  …
+2. **Teardown,** after `/pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch &lt;branch&gt;` removes it, run from outside its ` …
 …
 ## Step 4 — Close the run in a text-only turn
 …
-For this pipeline: the run is not over when the PR opens or the worktree is removed. Lead with what shipped, the branch, and the PR number/URL — or what stopped the run. `--sub` does not move this ste …
+Here the run is not over when the PR opens or the worktree goes. Lead with what shipped, the branch, and the PR number/URL, or what stopped the run. Under `--sub` the subagent's report is not this tur …
+…
 </script>
 <script type="text/plain" id="src-wt">
 function begin(ctx, cwd) {
@@ -138,6 +193,7 @@ const TITLE = "How a /task run goes from request to open PR";
 const SUB = "A walkthrough of src/commands/task.md, built with /artifact --template command-run. Example values are marked in each step.";
 const EXPIRES = null; // durable page, written with --out
 const KEEP = '';
+const BACK = { href: '../index.html#/task', label: 'Back to guide' };
 const PANELS = ['narration', 'flow', 'code', 'ui'];
 const FILES = {"md":{"tab":"task.md"},"wt":{"tab":"worktree.mjs"}};
 const NODES = [
@@ -166,17 +222,17 @@ const EDGES = [
   {"id":"e_gh","from":"prverb","to":"gh","label":"push, publish"},
 ];
 const STEPS = [
-  {"t":"The run reads live git state","b":"Before any tool call, <code>/task</code> lists its steps in the todo list, with the closing turn as its own last item. Then <code>my-command-tools state</code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. <code>STEP 0/8</code> comes first only when <code>--add</code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:117"}},
+  {"t":"The run reads live git state","b":"Before any tool call, \u003ccode>/task\u003c/code> lists its steps in the todo list, with the closing turn as its own last item. Then \u003ccode>my-command-tools state\u003c/code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. \u003ccode>STEP 0/8\u003c/code> comes first only when \u003ccode>--add\u003c/code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:42"}},
   {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:309"}},
-  {"t":"The repo bootstraps the worktree","b":"<code>--bootstrap</code> already ran the repo’s own <code>scripts/bootstrap-worktree.sh</code>. The run reads <code>bootstrapped.ok</code> from the same JSON and fixes a failed bootstrap before implementing, so tests and type checks run against installed dependencies.","nodes":["task","wt"],"edges":["e_wt"],"ui":{"status":"STEP 1.5/8"},"code":{"f":"md","m":["`--bootstrap` in Step 1 already ran"]},"claim":{"kind":"code","ref":"src/commands/task.md:139"}},
-  {"t":"Implement, then run the repo’s gates","b":"<code>/task</code> restates the criteria in one line and implements them. <code>my-command-tools verify --background</code> then runs the repo’s own gates, fastest first, and the run waits on them in one blocking call. <code>pass: false</code> means the work is not done.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Verify before claiming done**"]},"claim":{"kind":"code","ref":"src/commands/task.md:176"}},
-  {"t":"Each logical change is one commit","b":"Each commit is one <code>my-command-tools commit</code> call that names its paths. The verb refuses whole-tree staging, so only files this run changed are committed, and pre-existing untracked files stay where they are.","nodes":["task","commit","gitcommit"],"edges":["e_commit","e_gitc"],"packets":[{"p":["e_commit","e_gitc"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["`my-command-tools commit --message <text> <path> [<path>...]`"]},"claim":{"kind":"code","ref":"src/commands/task.md:178"}},
-  {"t":"Anti-slop lint, while the code can still change","b":"When <code>package.json</code> has a <code>lint:anti-slop</code> script, <code>/task</code> runs it and fixes what it reports on this run’s own lines. Then it runs the gates again as a fresh <code>verify</code>. Without the script the step is skipped and the report says so.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2.5/8"},"code":{"f":"md","m":["Run the repo's own anti-slop lint","4. **Fix what it reports"]},"claim":{"kind":"code","ref":"src/commands/task.md:216"}},
-  {"t":"The app boots and a verifier drives it","b":"<code>my-command-tools app start</code> boots the app on an ephemeral port. One <code>mycommand-verifier</code> subagent gets the criteria, the changed files and the run contract, drives the app, and replies with a verdict and screenshots. The step skips itself when the repo has no app, or when the diff touches nothing the app serves.","nodes":["task","verifier"],"edges":["e_verifier"],"packets":[{"p":["e_verifier"],"c":"req"}],"ui":{"status":"STEP 2.6/8"},"code":{"f":"md","m":["1. **Boot:** `my-command-tools app start`","with `subagent_type: \"mycommand-verifier\"`"]},"claim":{"kind":"code","ref":"src/commands/task.md:280"}},
-  {"t":"A red round is repaired here","b":"A <code>red</code> verdict comes back to <code>/task</code>, which holds the criteria. It fixes and commits, then sends <code>SendMessage</code> to the same verifier for another round, up to 12 rounds. The verdict is advisory, so the PR opens either way and the verdict goes in its description. The error line is an example.","nodes":["task","verifier"],"edges":["e_verifier"],"packets":[{"p":["-e_verifier"],"c":"err"}],"ui":{"error":"red: the theme resets after a reload","status":"STEP 2.6/8"},"code":{"f":"md","m":["4. **Repair here.**","5. **Loop to at most 12 rounds.**"]},"claim":{"kind":"code","ref":"src/commands/task.md:313"}},
-  {"t":"It checks there is something to ship","b":"<code>my-command-tools state</code> reports <code>hasWork</code>. With no commits and no tracked changes, <code>/task</code> runs neither <code>/clean</code> nor <code>/pr</code>, pushes nothing, and reports that the criteria were already met.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["- **`hasWork: false`**"]},"claim":{"kind":"code","ref":"src/commands/task.md:360"}},
-  {"t":"One subagent cleans and opens the PR","b":"Under <code>--sub</code>, one <code>mycommand-finisher</code> subagent runs <code>/clean</code> and then <code>/pr</code> in one shared context. <code>/pr</code> calls <code>my-command-tools pr</code>, which pushes the branch and publishes the PR through <code>gh api</code>. Without <code>--sub</code>, both run inline.","nodes":["task","finisher","prverb","gh"],"edges":["e_fin","e_pr","e_gh"],"packets":[{"p":["e_fin","e_pr","e_gh"],"c":"req"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["- **`--sub` / `-s`:** dispatch"]},"claim":{"kind":"code","ref":"src/commands/task.md:368"}},
-  {"t":"Tear down, then close in a text-only turn","b":"<code>my-command-tools worktree end</code> checks that the branch reached origin, then removes the worktree. The last message has text and no tool call. It leads with the branch and the PR and ends with <code>RETURN /task</code>. The PR number and verdict in the reply are examples.","nodes":["task","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 4/8","reply":"Opened PR #214 on feat/dark-mode-toggle. Verify: green on playwright after 2 rounds. RETURN /task"},"code":{"f":"md","m":["2. **Teardown.**","For this pipeline: the run is not over"]},"claim":{"kind":"code","ref":"src/commands/task.md:373"}},
+  {"t":"The repo bootstraps the worktree","b":"\u003ccode>--bootstrap\u003c/code> already ran the repo’s own \u003ccode>scripts/bootstrap-worktree.sh\u003c/code>. The run reads \u003ccode>bootstrapped.ok\u003c/code> from the same JSON and fixes a failed bootstrap before implementing, so tests and type checks run against installed dependencies.","nodes":["task","wt"],"edges":["e_wt"],"ui":{"status":"STEP 1.5/8"},"code":{"f":"md","m":["`bootstrapped.ok: false`"]},"claim":{"kind":"code","ref":"src/commands/task.md:60"}},
+  {"t":"Implement, then run the repo’s gates","b":"<code>/task</code> restates the criteria in one line and implements them. <code>my-command-tools verify --background</code> then runs the repo’s own gates, fastest first, and the run waits on them in one blocking call. <code>pass: false</code> means the work is not done.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Verify before claiming done**"]},"claim":{"kind":"code","ref":"src/commands/task.md:92"}},
+  {"t":"Each logical change is one commit","b":"Each commit is one <code>my-command-tools commit</code> call that names its paths. The verb refuses whole-tree staging, so only files this run changed are committed, and pre-existing untracked files stay where they are.","nodes":["task","commit","gitcommit"],"edges":["e_commit","e_gitc"],"packets":[{"p":["e_commit","e_gitc"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["`my-command-tools commit --message <text> <path> [<path>...]`"]},"claim":{"kind":"code","ref":"src/commands/task.md:94"}},
+  {"t":"Anti-slop lint, while the code can still change","b":"When \u003ccode>package.json\u003c/code> has a \u003ccode>lint:anti-slop\u003c/code> script, \u003ccode>/task\u003c/code> runs it and fixes what it reports on this run’s own lines. Then it runs the gates again as a fresh \u003ccode>verify\u003c/code>. Without the script the step is skipped and the report says so.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2.5/8"},"code":{"f":"md","m":["3. **Present:** run `pnpm lint:anti-slop`","4. Fix findings on this run's changes"]},"claim":{"kind":"code","ref":"src/commands/task.md:136"}},
+  {"t":"The app boots and a verifier drives it","b":"\u003ccode>my-command-tools app start\u003c/code> boots the app on an ephemeral port. One \u003ccode>mycommand-verifier\u003c/code> subagent gets the criteria, the changed files and the run contract, drives the app, and replies with a verdict and screenshots. The step skips itself when the repo has no app, or when the diff touches nothing the app serves.","nodes":["task","verifier"],"edges":["e_verifier"],"packets":[{"p":["e_verifier"],"c":"req"}],"ui":{"status":"STEP 2.6/8"},"code":{"f":"md","m":["1. **Boot** with `my-command-tools app start`","with `subagent_type: \"mycommand-verifier\"`"]},"claim":{"kind":"code","ref":"src/commands/task.md:174"}},
+  {"t":"A red round is repaired here","b":"A \u003ccode>red\u003c/code> verdict comes back to \u003ccode>/task\u003c/code>, which holds the criteria. It fixes and commits, then sends \u003ccode>SendMessage\u003c/code> to the same verifier for another round, up to 12 rounds. The verdict is advisory, so the PR opens either way and the verdict goes in its description. The error line is an example.","nodes":["task","verifier"],"edges":["e_verifier"],"packets":[{"p":["-e_verifier"],"c":"err"}],"ui":{"error":"red: the theme resets after a reload","status":"STEP 2.6/8"},"code":{"f":"md","m":["4. **Repair here;**","5. **At most 12 rounds.**"]},"claim":{"kind":"code","ref":"src/commands/task.md:180"}},
+  {"t":"It checks there is something to ship","b":"<code>my-command-tools state</code> reports <code>hasWork</code>. With no commits and no tracked changes, <code>/task</code> runs neither <code>/clean</code> nor <code>/pr</code>, pushes nothing, and reports that the criteria were already met.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["- **`hasWork: false`**"]},"claim":{"kind":"code","ref":"src/commands/task.md:196"}},
+  {"t":"One subagent cleans and opens the PR","b":"Under \u003ccode>--sub\u003c/code>, one \u003ccode>mycommand-finisher\u003c/code> subagent runs \u003ccode>/clean\u003c/code> and then \u003ccode>/pr\u003c/code> in one shared context. \u003ccode>/pr\u003c/code> calls \u003ccode>my-command-tools pr\u003c/code>, which pushes the branch and publishes the PR through \u003ccode>gh api\u003c/code>. Without \u003ccode>--sub\u003c/code>, both run inline.","nodes":["task","finisher","prverb","gh"],"edges":["e_fin","e_pr","e_gh"],"packets":[{"p":["e_fin","e_pr","e_gh"],"c":"req"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["- **`--sub`:** one `Agent` with `subagent_type: \"mycommand-finisher\"`"]},"claim":{"kind":"code","ref":"src/commands/task.md:202"}},
+  {"t":"Tear down, then close in a text-only turn","b":"\u003ccode>my-command-tools worktree end\u003c/code> checks that the branch reached origin, then removes the worktree. The last message has text and no tool call. It leads with the branch and the PR and ends with \u003ccode>RETURN /task\u003c/code>. The PR number and verdict in the reply are examples.","nodes":["task","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 4/8","reply":"Opened PR #214 on feat/dark-mode-toggle. Verify: green on playwright after 2 rounds. RETURN /task"},"code":{"f":"md","m":["2. **Teardown,**","Here the run is not over when the PR opens"]},"claim":{"kind":"code","ref":"src/commands/task.md:207"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────
@@ -195,6 +251,25 @@ if (EXPIRES) {
   $('ttl').hidden = false;
 }
 document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
 const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
 const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
 if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
@@ -241,6 +316,7 @@ function drawUi() {
   }
   const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
   $('ui').innerHTML = out.join('');
+  $('ui').scrollTop = $('ui').scrollHeight;
 }
 
 function lit(lines, marks) {
@@ -267,14 +343,16 @@ function drawCode(s) {
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
   const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
   $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
-  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const box = $('code'), hl = box.querySelector('.hl');
+  if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
 function go(k) {
   i = Math.max(0, Math.min(STEPS.length - 1, k));
   const s = STEPS[i];
   $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
-  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
   const kind = s.claim?.kind ?? 'illustrative';
   $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
     + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
@@ -292,7 +370,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

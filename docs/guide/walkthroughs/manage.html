@@ -4,55 +4,123 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How a /manage run splits one goal into parallel units</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
 <style>
-:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
-.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
-header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
-.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
-.card[hidden]{display:none}
-#flow{width:100%;height:auto}
-.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
-.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
 .node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
-.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
 .edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
 .edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
 .pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
-.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
-.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
-.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
 .ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
-.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
-.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
-pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
-.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
 #bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
 #bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
-#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
-#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
 #tabs button.on{color:var(--ink);border-color:var(--accent)}
-.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
-dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
 @media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
 </style>
 </head>
 <body>
 <p class="ttl" id="ttl" hidden></p>
-<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
 <main class="grid">
-  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
-  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
-  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
-  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
-  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
-  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
 </main>
 <footer class="player">
   <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
@@ -65,52 +133,44 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:va
 <script type="text/plain" id="src-md">
 ## Step 1 — Read the goal and settle the preconditions
 …
-1. `my-command-tools state` — one call gives `branch`, `defaultBranch`, `root`, and `worktree`. That `defaultBranch` is this run's **root base** unless `--base &lt;branch&gt;` was given, in which case the g …
-2. Resolve the delegate named by `--delegate` the way `/task` Step 0 resolves an added command: from what is actually installed on this device, never from the name looking plausible. An unresolvable d …
-3. **Settle the forwarded flags against that resolved delegate before planning anything.** Which of them it accepts, which are dropped for it, and whether any is refused outright — `--draft` / `-d` un …
-4. Confirm the goal is genuinely multi-part. **A goal that decomposes into fewer than three units is not worth an orchestrator** — say so and hand it to the delegate directly as a single run, rather t …
+1. `my-command-tools state` for `branch`, `defaultBranch`, `root`, and `worktree`. The root base is `defaultBranch`, or `--base` when given.
+…
+4. Fewer than three units is not worth orchestrating: hand it to the delegate as one run. For `work on`, fewer than three areas is one `/work --area &lt;list&gt;`.
 …
 ## Step 2 — Decompose the goal into units
 …
-Read the repo enough to know what each unit touches, then write the plan down. Every unit gets five facts, and all five are decided **here**, before anything is spawned:
+Read the repo enough to know what each unit touches, then decide five facts per unit before spawning anything:
 …
-**Three to eight units.** Below three there is nothing to orchestrate. Above eight the plan stops being holdable — the failure is not the spawning, it is that nothing left in the run can still say wha …
+Three to eight units. More than eight is planned in full and dispatched in successive waves.
 …
 ## Step 3 — Batch the units into waves
 …
-- **File-scope overlap.** Units whose file scopes intersect are **sequenced, however independent they look**. Two branches editing the same file buy a conflict per unit, and the conflict is paid later …
+- **File-scope overlap.** Intersecting units are sequenced however independent they look. A clean textual merge is not independence.
 …
-Give every unit in a wave an explicit **lane**: the paths it owns and the paths it must not touch. The lane goes into that unit's prompt, because the subagent cannot see its siblings' plans.
-…
-**Record the graph in the harness task list, not in a file.** One `TaskCreate` per unit, then `TaskUpdate` with `addBlockedBy` to link the dependencies — **after** every task exists, since the link ne …
-…
-Under `--dry-run` / `-n`, print the plan and **stop here** — before `TaskCreate`, before any spawn.
+Everything else goes out together. **Dispatching independent units one after another is the failure this command exists to prevent.** Give each unit a lane (paths it owns, paths it must not touch) in …
 …
 ## Step 4 — Dispatch each wave
 …
-Send a wave as **multiple `Agent` calls in a single assistant turn**, each with **`subagent_type: "mycommand-delegate"`**. One subagent per unit. Star topology: every worker talks to this session and  …
+Send a wave as multiple `Agent` calls in one turn, each `subagent_type: "mycommand-delegate"`, one per unit, star topology. A unit's model goes in that call's `model` parameter, never in the prompt.
 …
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist  …
+- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist …
 …
 Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
-Branch: &lt;type&gt;/&lt;kebab-summary&gt;, cut from &lt;base&gt;. Own &lt;paths&gt;; do not touch &lt;paths&gt;.
-Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 …
 ## Step 5 — Collect the wave, isolate the failures
 …
-Wait for the whole wave, then read every result. **One failed unit must not cancel its siblings or end the run.**
+Wait for the whole wave and read every result. One failed unit never cancels its siblings or ends the run.
 …
-**The replanning loop is bounded at one round.** If a unit fails and its retry fails, it is reported as failed and the run moves on. Do not decompose it again, do not route it to a different delegate, …
+- Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
 …
-Where that holds, call `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;` yourself, once per edge, here — **not** through the units' `--add` lists, where `/ticket` runs adopt-only and could not link a  …
+Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;`, called here, never through `--add`. Mint no key, invent no …
 …
 ## Step 6 — Synthesize the run
 …
-**Synthesis is mandatory, and raw subagent reports are not the deliverable.** A subagent's report is never visible to me and is never the run's outcome — the outcome belongs to this session. So end wi …
+A subagent's report is never the outcome; end with one summary naming, per unit:
 …
-**Never batch-merge the resulting branches onto `main`.** If the run was meant to land as one thing, the way to do that is an integration branch: merge the unit branches there, verify there, and open  …
+**Never batch-merge the resulting branches onto `main`.** To land them as one thing, merge them into an integration branch, verify there, and open one PR.
 …
-## Step 7 — Close the run in a text-only turn
 </script>
 
 <script>
@@ -120,6 +180,7 @@ const TITLE = "How a /manage run splits one goal into parallel units";
 const SUB = "A walkthrough of src/commands/manage.md, built with /artifact --template command-run. The goal, the units and the PR numbers are examples.";
 const EXPIRES = null; // durable page, written with --out
 const KEEP = '';
+const BACK = { href: '../index.html#/manage', label: 'Back to guide' };
 const PANELS = ['narration', 'flow', 'code', 'ui'];
 const FILES = {"md":{"tab":"manage.md"}};
 const NODES = [
@@ -144,15 +205,15 @@ const EDGES = [
   {"id":"e_ticket","from":"manage","to":"ticket","label":"link A blocks B"},
 ];
 const STEPS = [
-  {"t":"The goal and the delegate are settled first","b":"<code>my-command-tools state</code> gives the default branch, which is the root base unless <code>--base</code> names another. The delegate named by <code>--delegate</code> (<code>/task</code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Confirm the goal is genuinely multi-part."]},"claim":{"kind":"code","ref":"src/commands/manage.md:100"}},
-  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","**Three to eight units.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:116"}},
-  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. <code>--dry-run</code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give every unit in a wave an explicit **lane**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:130"}},
-  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `worktree begin` **here**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:164"}},
-  {"t":"A whole wave goes out in one turn","b":"The wave is several <code>Agent</code> calls in one assistant turn, each with <code>subagent_type: \"mycommand-delegate\"</code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as **multiple `Agent` calls","Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:147"}},
-  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:175"}},
-  {"t":"A failed unit does not sink its siblings","b":"<code>/manage</code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave, then read every result.","**The replanning loop is bounded at one round.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:205"}},
-  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a <code>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;</code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["Where that holds, call `/ticket link"]},"claim":{"kind":"code","ref":"src/commands/manage.md:215"}},
-  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. <code>/manage</code> never batch-merges the branches onto <code>main</code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["**Synthesis is mandatory","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:221"}},
+  {"t":"The goal and the delegate are settled first","b":"\u003ccode>my-command-tools state\u003c/code> gives the default branch, which is the root base unless \u003ccode>--base\u003c/code> names another. The delegate named by \u003ccode>--delegate\u003c/code> (\u003ccode>/task\u003c/code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Fewer than three units is not worth orchestrating"]},"claim":{"kind":"code","ref":"src/commands/manage.md:63"}},
+  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","Three to eight units."]},"claim":{"kind":"code","ref":"src/commands/manage.md:79"}},
+  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. \u003ccode>--dry-run\u003c/code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give each unit a lane"]},"claim":{"kind":"code","ref":"src/commands/manage.md:93"}},
+  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `worktree begin` **here**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:121"}},
+  {"t":"A whole wave goes out in one turn","b":"The wave is several \u003ccode>Agent\u003c/code> calls in one assistant turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as multiple `Agent` calls in one turn","Run /\u003cdelegate> --worktree \u003cpath>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:106"}},
+  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:132"}},
+  {"t":"A failed unit does not sink its siblings","b":"\u003ccode>/manage\u003c/code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave and read every result.","- Retry at most once"]},"claim":{"kind":"code","ref":"src/commands/manage.md:160"}},
+  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a \u003ccode>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;\u003c/code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["`/ticket link \u003cblocker key> blocks \u003cblocked key>`"]},"claim":{"kind":"code","ref":"src/commands/manage.md:166"}},
+  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. \u003ccode>/manage\u003c/code> never batch-merges the branches onto \u003ccode>main\u003c/code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["A subagent's report is never the outcome","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:172"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────
@@ -171,6 +232,25 @@ if (EXPIRES) {
   $('ttl').hidden = false;
 }
 document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
 const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
 const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
 if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
@@ -217,6 +297,7 @@ function drawUi() {
   }
   const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
   $('ui').innerHTML = out.join('');
+  $('ui').scrollTop = $('ui').scrollHeight;
 }
 
 function lit(lines, marks) {
@@ -243,14 +324,16 @@ function drawCode(s) {
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
   const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
   $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
-  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const box = $('code'), hl = box.querySelector('.hl');
+  if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
 function go(k) {
   i = Math.max(0, Math.min(STEPS.length - 1, k));
   const s = STEPS[i];
   $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
-  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
   const kind = s.claim?.kind ?? 'illustrative';
   $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
     + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
@@ -268,7 +351,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>
