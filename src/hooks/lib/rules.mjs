@@ -93,7 +93,7 @@ export const RULES = [
   ...Object.entries(PROSE).map(([name, summary]) => ({
     id: `prose/${name}`,
     kind: /** @type {const} */ ('prose'),
-    // The anchor rule moved into the closing-turn snippet; its id stays so its history does.
+    // The anchor rule lives in the closing-turn snippet; the id is kept for its fire history.
     source: `src/shared/${name === 'closing-turn-anchor' ? 'closing-turn' : name}.md`,
     summary,
   })),
