@@ -21,8 +21,10 @@ worktree at the end only when this session created it **and** no command that in
 
 - `--draft` / `-d` — mark the PR as a draft (converts an existing non-draft PR to
   draft too). Default is **not** draft.
-- `--base <branch>` — the branch the PR targets. Default is the repo's default branch.
-  `/task --spec` passes the spec branch here under a `stacked` workflow contract.
+- `--base <branch>` — the branch a new PR targets. Without it, `/pr` keeps an existing
+  PR's base, targets the open PR a stacked branch was cut from (its head is an ancestor
+  of `HEAD`), and otherwise targets the repo's default branch. `/task` passes its own
+  `--base`, or the spec branch under a `stacked` workflow contract.
 - `--spec <dir>` — the spec folder this branch implements. Adds a `## Spec` section
   linking `spec.md` and the `tasks.md` progress.
 - Everything after the flags is an optional **title / extra context** for the

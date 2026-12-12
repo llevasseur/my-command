@@ -25,6 +25,10 @@
 //   - A run this session set going is still open. `nestedRunOpen()` counts inline `Skill`
 //     calls, `Agent` dispatches, and `claude -p` shell outs.
 //
+// A text-only close is the outcome, but a command from this bundle also owes `RETURN /<command>`
+// on its last line. One that leaves it off is asked once per typed invocation to resend the close
+// with it — once, so a run that disagrees is never refused on the same subject again.
+//
 // What survives all of that is refused in two shapes, and both are read off the turn rather
 // than off any one tool name: a last message with **no text at all**, and a last message whose
 // every call was a closing chore — a row of the task list moved, or the workspace torn down
@@ -36,7 +40,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { block, guard, readEvent, warn } from './lib/io.mjs';
 import { alreadyDenied, logPath, timesDenied } from './lib/state.mjs';
-import { entries, nestedRunOpen, returnMarker, timeline, turns } from './lib/transcript.mjs';
+import { entries, nestedRunOpen, owedReturn, returnMarker, timeline, turns } from './lib/transcript.mjs';
 
 /**
  * How long to keep re-reading a transcript whose closing message has not landed. The hook can run
@@ -108,7 +112,11 @@ guard(() => {
   // for exactly the delegated runs the misses were recorded in.
   if (nonInteractive()) return;
   // The final message's text, from the harness's memory: it spoke, whatever the file holds yet.
-  if (event.lastAssistantMessage?.trim()) return;
+  const said = event.lastAssistantMessage?.trim();
+  if (said) {
+    remindReturn(path, session, said);
+    return;
+  }
   let call = judge(entries(path));
   // Only re-read when about to say something, so the pause is paid on the rare stop rather
   // than on every one. Bounded: a closing message that never lands is let through, not refused.
@@ -118,7 +126,10 @@ guard(() => {
     pause(FLUSH_STEP_MS);
     call = judge(entries(path));
   }
-  if (call.verdict === 'silent') return;
+  if (call.verdict === 'silent') {
+    if (call.last && !call.endsOnToolCall && call.last.hasText) remindReturn(path, session, call.last.text);
+    return;
+  }
 
   // Keyed to the turn, so one turn is spoken to at most once however many times the harness
   // retries the stop. Without this the run cannot end at all.
@@ -380,6 +391,26 @@ function unclosedPrompts(line) {
     if (open && item.hasText && item.toolUses.length === 0) open = false;
   }
   return unclosed + (open ? 1 : 0);
+}
+
+/**
+ * Ask a text-only close that left off its return marker to resend with it, once per typed
+ * invocation. Silent when the marker is there, when the prompt was not one of this bundle's
+ * commands, and on every later close of the same invocation.
+ * @param {string} path
+ * @param {string} session
+ * @param {string} said The closing message's text.
+ */
+function remindReturn(path, session, said) {
+  if (returnMarker({ text: said })) return;
+  const owed = owedReturn(entries(path));
+  if (!owed) return;
+  if (alreadyDenied(session, 'returnmarker', owed.prompt)) return;
+  block(
+    `This closing message has no return marker. If ${owed.command} is finished or stopped here, send the ` +
+      `closing message again with \`RETURN ${owed.command}\` alone on its last line, and make no tool call. ` +
+      `If the run is not over, say so in one line. This reminder is not repeated for this run.`,
+  );
 }
 
 /**

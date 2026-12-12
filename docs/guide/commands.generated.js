@@ -128,6 +128,55 @@ window.MC_GUIDE_COMMANDS = {
       ]
     ]
   },
+  "bundle": {
+    "description": "Turn a repo's gitignored scratch folder (such as ./tmp) into an Obsidian vault that agents read and write through my-command-tools bundle — plan by default, write with --apply",
+    "argumentHint": "[<path>] [--target obsidian|app] [--layout <preset|file>] [--no-git] [--apply]",
+    "summary": "Turns a gitignored scratch folder, such as `./tmp`, into a vault with two human UIs and an agent-facing CLI. People use Obsidian or the browser UI that `my-command-tools bundle serve` runs. Agents use the `my-command-tools bundle` verb. All three read the same files, so the folder works with none of them running. The folder stays local scratch: not a source of truth unless a person cites a path in it. The command changes where agents write, never when they read. `/bundle` plans by default and writes only with `--apply`.",
+    "steps": [
+      {
+        "n": "1",
+        "title": "Plan, and check the folder is ignored"
+      },
+      {
+        "n": "2",
+        "title": "Present the plan"
+      },
+      {
+        "n": "3",
+        "title": "Apply"
+      },
+      {
+        "n": "4",
+        "title": "Hand the vault over"
+      },
+      {
+        "n": "5",
+        "title": "Close the run in a text-only turn"
+      }
+    ],
+    "flags": [
+      [
+        "`<path>`",
+        "the folder to bundle."
+      ],
+      [
+        "`--apply`",
+        "write the vault."
+      ],
+      [
+        "`--layout <preset|file>`",
+        "the kinds this vault files entries under."
+      ],
+      [
+        "`--no-git`",
+        "skip the nested git repo."
+      ],
+      [
+        "`--target obsidian|app`",
+        "which UI the run hands over."
+      ]
+    ]
+  },
   "changelog": {
     "description": "Add a concise changelog entry to CHANGELOG.md for the work done in this session",
     "argumentHint": "[optional summary or area to record]",
@@ -544,15 +593,15 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--range <spec>` / `-r <spec>`",
-        "the bucket window for **evidence source 2 (judge notes) only**."
+        "the bucket window for **evidence source 2 (judge notes) only**: `9`, `2,3,9`, `2-9`, or `2-4,9`."
       ],
       [
         "`--dry-run` / `-n`",
-        "report the proposals and **write nothing at all**, not even the `proposed` rows."
+        "report the proposals and **write nothing at all**: no `proposed` rows and no scratch file."
       ],
       [
         "`--area <area>`",
-        "the kebab-case area to survey for."
+        "the kebab-case area, spelled exactly as the store spells it, no short alias."
       ]
     ]
   },
@@ -589,15 +638,15 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--range <spec>` / `-r <spec>`",
-        "which session buckets to read."
+        "session buckets to read: `9`, `2,3,9`, `2-9`, or a mix."
       ],
       [
         "`--regressed` / `-g`",
-        "narrow the run to the **regression track only**: suggestions whose rule already shipped a dated fix and tripped again anyway."
+        "the regression track only."
       ],
       [
         "`--dry-run` / `-n`",
-        "report the suggestions and the task criteria they compose into, then stop."
+        "judge, report the suggestions and composed criteria, then stop: no subagent, branch, PR, or mark."
       ]
     ]
   },
@@ -773,31 +822,31 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--delegate <command>` / `-D <command>`",
-        "which command each unit is handed to: `task` (default), `god`, `fb`, `work`, or `work:god`."
+        "`task` (default: it stops at an open PR and leaves the merge to a human), `god`, `fb`, `work`, or `work:god`."
       ],
       [
         "`--parallel <n>` / `-p <n>`",
-        "how many units may be in flight at once."
+        "units in flight at once."
       ],
       [
         "`--sequential`",
-        "dispatch one unit at a time regardless of independence."
+        "one unit at a time."
       ],
       [
         "`--dry-run` / `-n`",
-        "print the routing plan (the units, the waves, the dependencies, the branch names, each unit's base and its merge target, the forwarded flags each unit carries and the ones dropped for it, and the chosen delegate) and **spawn nothing**."
+        "print the Step 3 plan and spawn nothing: no task list, subagent, or branch."
       ],
       [
         "`--mesh`",
-        "opt into peer-to-peer messaging between the workers."
+        "peer messaging between workers."
       ],
       [
         "`--add <list>` / `-a <list>`",
-        "forwarded to every `task`, `god` and `work` unit, in the same comma-separated `<command> <prompt>` shape `/god` forwards it in."
+        "forwarded to every `task`, `god`, and `work` unit, in `/god`'s `<command> <prompt>` shape."
       ],
       [
         "`--into <branch>`",
-        "the **merge target** every merging unit's PR is merged into, forwarded verbatim to each of them."
+        "the merge target for every merging unit, forwarded verbatim."
       ]
     ]
   },
@@ -1013,47 +1062,47 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--here` / `-h`",
-        "do NOT create a worktree."
+        "no worktree; work on the current branch as it is."
       ],
       [
         "`--worktree <path>`",
-        "the workspace already exists; whoever invoked this run made it."
+        "the invoking command already made the workspace."
       ],
       [
         "`--base <branch>`",
-        "branch off `<branch>` instead of the default branch."
+        "branch off `<branch>` instead of the default branch, and target the PR at it."
       ],
       [
         "`--mc-worktree`",
-        "inside T3 Code, make the worktree with `my-command-tools worktree begin` as everywhere else, instead of moving the thread into a T3 worktree."
+        "inside T3 Code, use `my-command-tools worktree begin` instead of a T3 worktree."
       ],
       [
         "`--spec <dir>`",
-        "build from a spec folder the team's spec tooling wrote, such as `specs/001-language-preference`."
+        "build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`)."
       ],
       [
         "`--draft` / `-d`",
-        "open the resulting PR as a draft."
+        "open the PR as a draft (passed to `/pr`)."
       ],
       [
         "`--sub` / `-s`",
-        "run Step 3's `/clean` + `/pr` stage in **one fresh subagent** instead of inline."
+        "run Step 3's `/clean` + `/pr` in one fresh subagent instead of inline."
       ],
       [
         "`--no-verify`",
-        "skip Step 2.6's closed-loop check against the running app."
+        "skip Step 2.6."
       ],
       [
         "`--no-implement`",
-        "the mirror of `--no-verify`: skip Step 2 and implement nothing."
+        "skip Step 2; every other step runs over the work the branch already carries."
       ],
       [
         "`--add` / `-a`",
-        "register one or more commands available to the user for the agent to weave into this `/task` run, each paired with a prompt that guides its use."
+        "weave user-available commands into this run, each with a guiding prompt."
       ],
       [
         "`--jev`",
-        "ask the judgement layer a question set at chosen points in this run and write the answers into the closing report beside what the run actually did."
+        "record the judgement layer's answers at fixed points into the closing report."
       ]
     ]
   },
@@ -1259,6 +1308,59 @@ window.MC_GUIDE_COMMANDS = {
       ]
     ]
   },
+  "use-bundle": {
+    "description": "Do a request with the repo's bundle loaded as context — its README, its standing context and pinned entries, and only the entries the request needs — then write what was learned back into the bundle",
+    "argumentHint": "[--vault <name|path>] [--also <name>[,<name>...]] [--budget <kb>] <request>",
+    "summary": "`/use-bundle <request>` means \"given this bundle's context, do my request\". A bundle is a gitignored scratch folder that bundle turned into a vault. It holds business context, research and plans that never reached the repo. The command loads the part of the vault that matters, shows what it loaded and how old each entry is, does the request, and writes what the work learned back into the vault. Context comes only from the one vault. The run loads no repo `docs/`, no other folder, and no other bundle, even one registered for the same repo. The one exception is opt-in: `--also` searches other registered bundles for the request, and the home vault stays primary. The command never writes, edits or offers to edit an `AGENTS.md` or `CLAUDE.md`, in the repo or in the vault. A repo can hold several bundles, all gitignored, and each vault's own `README.md` holds its conventions.",
+    "steps": [
+      {
+        "n": "1",
+        "title": "Find the vault"
+      },
+      {
+        "n": "2",
+        "title": "Read the vault's README"
+      },
+      {
+        "n": "3",
+        "title": "Load the standing context"
+      },
+      {
+        "n": "4",
+        "title": "Load what the request needs"
+      },
+      {
+        "n": "5",
+        "title": "Say what was loaded"
+      },
+      {
+        "n": "6",
+        "title": "Do the request"
+      },
+      {
+        "n": "7",
+        "title": "Write back"
+      },
+      {
+        "n": "8",
+        "title": "Close the run in a text-only turn"
+      }
+    ],
+    "flags": [
+      [
+        "`--vault <name|path>`",
+        "which bundle to use when the repo has several."
+      ],
+      [
+        "`--also <name>[,<name>...]`",
+        "other registered bundles to search for this request, on top of this run's vault."
+      ],
+      [
+        "`--budget <kb>`",
+        "how much entry text to load, in KB of file size."
+      ]
+    ]
+  },
   "verify": {
     "description": "Close the loop on a branch — boot the repo's app, have an agent exercise the change in it, repair what it reports, and re-check until the verdict is green or the rounds run out",
     "argumentHint": "[--rounds <n>] [--no-verify] [--smoke] [what the change was supposed to do]",
@@ -1351,31 +1453,31 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [
       [
         "`--idea <slug>[,<slug>...]` / `-i <slug>`",
-        "build the **named** ideas, one PR each."
+        "the named ideas (slugs, never titles)."
       ],
       [
         "`--area <area>[,<area>...]` / `-A <area>`",
-        "build **every available idea filed under those areas**."
+        "every available idea in those areas: the seeded `ui-ux`, `infrastructure`, `code-quality`, `services`, `commands`, any area an `/ideate` run invented, and `Unfiled` for rows with no area."
       ],
       [
         "`--repo <slug>`",
-        "override the repo filter."
+        "the repo filter, defaulting to the `git remote get-url origin` slug."
       ],
       [
         "`--max <n>`",
-        "cap how many ideas one run dispatches."
+        "default 5, applied only with no selector."
       ],
       [
         "`--dry-run` / `-n`",
-        "report the selection, each idea's file scope and stated dependencies, the downstream command, and the dispatch schedule Step 4 would use, then stop."
+        "report the selection, scopes, dependencies, downstream command, and schedule, then stop: no claim, subagent, branch, PR, or mark."
       ],
       [
         "`--delegate <command>` / `-D <command>`",
-        "which command each accepted idea is dispatched to: **`task` (default)** or `god`."
+        "`task` (default; stops at an open PR) or `god` (merges into the merge target without asking)."
       ],
       [
         "`--into <branch>`",
-        "the **merge target**, forwarded to each `/god`."
+        "the merge target forwarded to each `/god`; dropped and reported under `task`."
       ]
     ]
   }

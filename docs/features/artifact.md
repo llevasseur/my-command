@@ -25,7 +25,9 @@ crosses the wire. It writes one file and commits nothing.
 - `--template command-run` — walk one run of a MyCommand command, with the panels and node
   vocabulary fixed. Exclusive with `--panels`, `--add` and `--drop`.
 - `--throwaway[=<dur>]` — the default. Writes `~/.claude/my-command/artifacts/<slug>.html`,
-  deleted once `<dur>` has passed (`30m`, `12h`, `7d`, `2w`; default `7d`).
+  deleted once `<dur>` has passed (`30m`, `12h`, `7d`, `2w`; default `7d`). When
+  `my-command-tools bundle where` finds exactly one bundle, the verified page is also filed there
+  as an `artifacts` entry with `bundle new --attach`, with no expiry.
 - `--out <path>` — a durable `.html` file, or a directory that receives `index.html`, with no
   expiry. Exclusive with `--throwaway`.
 - `--keep <slug | words> [--out <path>]` — keep a throwaway artifact; `--out` also moves it to a
@@ -103,9 +105,15 @@ Every step carries a claim tagged `code` (with `path:line`), `measured` (with it
 never illustrative: it is sourced or cut.
 
 Render starts from a player skeleton shipped as a reference file and replaces only its data.
-The page is one file with no CDN, font, fetch or server. Verify runs `node --check` on each
-inline script, checks every code marker and node/edge id, and steps through the page headless
-with `playwright-cli` when it is installed.
+The page is one file with no CDN, font, fetch or server. It holds a 375px minimum width so it
+fits most phones, and code, wire frames and evidence values wrap inside their card rather than
+scrolling sideways. Verify runs `node --check` on each inline script, checks every code marker
+and node/edge id, and steps through the page headless with `playwright-cli` when it is
+installed, once at desktop width and once at 375px, failing on any horizontal overflow. It
+serves the page with `my-command-tools app start --static`. **On a branch other than the default,
+it also leaves evidence `/pr` can publish:** it asks `my-command-tools shots dir` where to save
+screenshots of the first step, the last step and the 375px view, reads each back into a `saw:`
+line, and records them with `my-command-tools shots record --tier playwright`.
 
 No secrets, `.env` values or customer data go in the file, and labels use real class, route and
 config names.

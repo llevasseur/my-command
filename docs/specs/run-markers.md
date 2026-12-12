@@ -4,7 +4,7 @@ title: Run markers
 description: The STEP and RETURN markers every command emits, so a recorded run's steps and a nested run's span are read from what the run stated rather than inferred from its prose.
 tags: [process, commands, observability]
 timestamp: 2026-08-09
-updated: 2026-08-11
+updated: 2026-12-12
 dirty: true
 ---
 
@@ -104,6 +104,54 @@ invocation carried. Only the message it rides differs, and it is never weakened,
 deferred to a later message, or dropped because the turn continues — nested-span
 attribution in claude-proxy's commands eval depends on it being exact.
 
+## Why the snippets say so little
+
+`src/shared/closing-turn.md` and `src/shared/step-marker.md` expand into every
+command, and `/task` loads the closing turn three times through its nested
+`/clean` and `/pr`. So they state the rules alone, and the reasons live here.
+
+- **The anchor todo item.** The todo list is live session state that a
+  compaction carries forward, and the prompt is not. Once a run is summarized,
+  that item is the only record left that an outcome is still owed. A nested run
+  anchors its handback instead, because a text-only turn would end its parent's
+  turn. The anchor rule used to be a snippet of its own,
+  `closing-turn-anchor.md`, placed near the top of every command. It now sits
+  inside the closing turn, so one include carries the whole contract.
+- **Resolve the anchor with the last real work, never alone (ADR 0022).** A run
+  whose last scheduled action is a bookkeeping call ends on that call. The mark
+  lands, the message meant to follow it never does, and the run records no
+  outcome: the failure the anchor exists to prevent, arriving through the anchor.
+  `PreToolUse` refuses the lone `TodoWrite`, and `Stop` refuses a final turn
+  made only of bookkeeping or teardown.
+- **Every prompt opens a task.** The transcript starts a new `## Task:` at each
+  user message and writes `- done:` only from a reply with text and no tool
+  call. A run that reads a mid-run message and keeps working leaves that task,
+  and every task before it, without an outcome line. Inside a nested run too,
+  the message is addressed to the session, not to whichever command holds it.
+- **A compaction boundary is a checkpoint.** A session is likeliest to die just
+  after a compaction, so the reply to the recap prompt is often the only outcome
+  the run records. A run split across two transcripts counts as two runs, so a
+  PR carried across a boundary with no close on either side reads as two
+  abandoned runs.
+- **`SendMessage` and `Agent` are tool calls.** A run whose whole job was
+  answering another agent records nothing if that reply is the last thing it
+  sends. A subagent's report belongs to its own session, not the dispatcher's.
+- **The calls that swallow a close** are `ExitWorktree`, `worktree end`,
+  `verify`, and a closing `gh` call: they sit at the end of a run and return
+  quietly.
+- **Keep naming the step in prose (ADR 0024).** The prose is the only reading
+  left for a message that lacks the marker.
+
+### The Stop hook asks for a missing return marker
+
+The prose states the marker rule, and `src/hooks/stop.mjs` checks it.
+`owedReturn()` reads the current prompt. If it was a typed slash command whose
+loaded body states `RETURN /<command>`, a text-only close whose last line lacks
+the marker is blocked once, with `RETURN /<name>` spelled out for that
+invocation. The subject is the typed prompt, so the same invocation is never
+asked twice. The hook ignores a follow-up question, a recap prompt, and a
+command from outside this bundle. Like every gate it fails open.
+
 ## Limits, both deliberate
 
 **The prose anchors stay.** Every transcript recorded before these markers
@@ -140,6 +188,10 @@ belongs to claude-proxy and is not part of this.
 - [ ] Every generated `commands/<name>.md` carries that expanded rule, and every
       `skills/<name>/SKILL.md` states it in its own words.
 - [ ] `check-commands.sh` fails when any of those three surfaces drops it.
+- [x] `src/shared/closing-turn.md` carries the todo-anchor rule, and
+      `check-commands.sh` fails when it drops it.
+- [x] `src/hooks/stop.mjs` blocks a command's text-only close that lacks its
+      return marker, at most once per typed invocation.
 
 ## Related
 

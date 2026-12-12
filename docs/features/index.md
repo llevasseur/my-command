@@ -13,6 +13,7 @@ Add one with `okq new feature "<title>"`.
 |-------|------|
 | ab | [ab.md](ab.md) |
 | artifact | [artifact.md](artifact.md) |
+| bundle | [bundle.md](bundle.md) |
 | changelog | [changelog.md](changelog.md) |
 | clean | [clean.md](clean.md) |
 | cp | [cp.md](cp.md) |
@@ -43,6 +44,7 @@ Add one with `okq new feature "<title>"`.
 | ticket | [ticket.md](ticket.md) |
 | trim | [trim.md](trim.md) |
 | truncate | [truncate.md](truncate.md) |
+| use-bundle | [use-bundle.md](use-bundle.md) |
 | verify | [verify.md](verify.md) |
 | warm | [warm.md](warm.md) |
 | wayfinder | [wayfinder.md](wayfinder.md) |

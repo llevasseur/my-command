@@ -5,16 +5,59 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-12
+
+### Added
+
+- **`/verify` and `/task` verify changed static HTML pages.** A changed `.html` file that no run-contract `routes` glob matches was skipped. It is now served with `my-command-tools app start --static` on an ephemeral local port and opened by the verifier, so docs pages get the same browser check as the app, with no per-repo server config.
+- **`/artifact` leaves screenshots `/pr` can publish.** On a branch, Step 5 saves the first step, the last step and the 375px view to the branch's shots dir, reads each back, and records them with `shots record`.
+- **`shots record --dir` and `shots dir`.** Screenshots saved outside the run directory were recorded as 0 shots. `--dir <path>` copies them in before recording, and `shots dir` reports where to capture before you start.
+- **`my-command-tools section <name>` prints rarely needed instructions on demand.** `/task`'s `--spec`, `--add` and `--jev` sections and the T3 Code host rules now load only when a run needs them, instead of in every command that mentions them.
+- **The Stop hook asks once for a missing `RETURN /<command>` line.** A command's text-only close without its return marker is blocked once with the exact line to add, and never again for the same invocation.
+
+### Changed
+
+- **Stacked PRs target their parent branch.** `/task --base <branch>` opens its PR against that branch instead of the default, and `/pr` without `--base` targets the open PR a branch was cut from, so a stacked PR shows only its own commits.
+- **Every command loads less end-of-run text.** The closing turn, its todo anchor and the step marker now state their rules in about a quarter of the length, and `/task` drops repeated rationale and generic advice, so each run spends fewer tokens on instructions.
+- **`/task`, `/work`, `/wayfinder`, `/manage`, `/ideate` and `/improve` are 45% to 66% shorter.** Each keeps its rules and drops the restated reasons, so a run loads fewer tokens before its first step.
+- **The Codex skills follow the shorter commands.** `task`, `work`, `wayfinder`, `manage`, `ideate` and `improve` match their condensed commands, every skill's closing turn and step marker are shortened to the new rules, and `task` keeps its `--spec`, `--add` and `--jev` instructions in reference files it reads only when the flag is set.
+
+### Fixed
+
+- **`ideas-read.mjs` counts the ledger correctly.** It read the rows from an `ideas` key the Worker never sends, so every read reported `0 ideas` above the full JSON, and a run that trusted that line skipped its dedupe. It now reads `rows`, and a response it doesn't recognize reports `count unknown`, not 0.
+
+## 2026-12-11
+
+### Added
+
+- **Opt-in reads across bundles.** `bundle search --all <query>` or `--vault <name>,<name> <query>` searches every registered vault, or the named ones, and tags each hit with its vault and repo. `/use-bundle --also <name>` pulls matches from those vaults into a run. The home vault still ranks first and is the only one written to. Without these flags, nothing reads across vaults. See [use-bundle](docs/features/use-bundle.md).
+
+### Fixed
+
+- **The `bundle serve` UI reads on any screen from 375px up.** An entry's body no longer collapses to one word per line under its provenance card. On a narrow screen the sidebar folds behind a ☰ button and long paths wrap.
+
+### Added
+
+- **Keyboard navigation in the `bundle serve` UI.** `/` focuses search, `j`/`k` or the arrow keys pick a row and `Enter` opens it, `Esc` or `u` goes back, `1`–`4` switch tabs, and `?` lists the shortcuts. See [bundle](docs/features/bundle.md#the-browser-ui).
+
 ## 2026-12-10
 
 ### Added
 
+- **`/use-bundle` does a request with the repo's bundle as context.** It finds the vault with the new `bundle where`, reads its README, loads its `context/` and pinned entries plus what `bundle search` finds for the request under a token budget, and lists what it loaded with stale entries flagged. Findings go back through `bundle new --body-file`, fixes through `bundle save`, and missing context through `bundle gap`. See [use-bundle](docs/features/use-bundle.md).
+- **`/artifact` files its page into the repo's bundle** when `bundle where` finds exactly one, as an `artifacts` entry committed in the vault. The throwaway store copy still expires as usual.
 - **`/artifact --template command-run` walks one run of a command.** The panels are fixed to flow, code and what the user sees, and the flow draws only the command, its `my-command-tools` verbs, `git`/`gh` calls and subagents, with a legend. The guide pages for `task`, `god`, `manage`, `dev` and `work` now link to a step-by-step walkthrough built with it. See [artifact](docs/features/artifact.md).
 - **The guide covers every command, generated from its sources.** `pnpm build:guide` writes each command's description, steps and flags from its source and feature doc, and the hand-written parts live in `docs/guide/curated.js`. `pnpm check:guide` reports a stale page or a command missing from the guide.
 - **CI fails when the guide is stale.** `check-commands.sh` runs the same check as `pnpm check:guide`, so a command change that skips `pnpm build:guide` fails the PR.
 - **`/artifact` pages no longer vanish without warning.** They go to a store at `~/.claude/my-command/artifacts/` and expire after 7 days by default (`--throwaway=<dur>` changes that). Each page shows a banner with its expiry date and the command that keeps it. `--keep <slug or words>` keeps a page, optionally moving it with `--out`, and `--extend` and `--list` manage the rest. `--out` still writes a durable file. See [artifact](docs/features/artifact.md).
 - **`/artifact` builds a step-by-step HTML explainer.** One self-contained file plays a flow through the panels the request asks for: dataflow, what the user sees, the code that runs, wire frames, measured evidence, before/after. Each step is tagged `code`, `measured` or `illustrative`, and a performance or blame claim must be sourced. See [artifact](docs/features/artifact.md).
+- **`/bundle` turns a gitignored scratch folder into an Obsidian vault.** `/bundle ./tmp` prints a plan and `--apply` writes it: one `.bundleignore` that hides secrets and dependency trees from Obsidian, the CLI and a nested git repo alike, plus templates and an index view. Agents then write with the new `my-command-tools bundle new`, list with `ls`, log friction with `gap`, and size up the noise with `gc`, which deletes nothing. See [bundle](docs/features/bundle.md).
+- **`bundle serve` is a browser UI for every vault.** `pnpm bundle:ui`, or `/bundle --target app`, opens a read-only page on `127.0.0.1` that lists entries by kind with filters, renders Markdown, HTML, CSV and JSON, searches full text, and shows the gap log, the cleanup report and each file's git history. A switcher covers every registered vault, and nothing `.bundleignore` excludes is ever served. See [bundle](docs/features/bundle.md#the-browser-ui).
 - **A browsable guide to the core workflows.** One self-contained HTML file with a left nav explains `task`, `fb`, `review`, `verify`, `clean`, `pr`, `mc`, `god`, `manage`, `cp` and `research`: what each does, its steps, its flags and what it refuses to do. The overview charts which stages of a change each command covers. Open [docs/guide/index.html](docs/guide/index.html) in a browser.
+
+### Fixed
+
+- **`/artifact` pages fit on a phone.** The page has a 375px minimum width, and code, wire frames and evidence values wrap inside their card instead of scrolling sideways. Verify steps through the page again at 375px and fails on any horizontal overflow. See [artifact](docs/features/artifact.md).
 
 ## 2026-12-08
 

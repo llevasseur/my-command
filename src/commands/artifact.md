@@ -12,17 +12,9 @@ the end user sees, as the code that runs, and as what crosses the wire.
 The `<command-args>` block above holds leading flags followed by free text. The free text names
 the subject and, often, the panels the reader wants ("the dataflow and the UI and the code").
 
-<!-- include: shared/closing-turn-anchor.md -->**Before the first tool call, anchor the way this run ends.** Put "close the run in a text-only turn" in the harness todo/task list as its own final item — worded on its own, never folded into the work it follows. The todo list is live session state that a compaction carries forward; this prompt is not, so once this run is summarized that item is the only surviving record that an outcome is still owed. **A run another command invoked inline with the `Skill` tool anchors its handback instead**, worded as "hand back to the invoking command in its next turn": a nested run that spends a text-only turn ends the whole assistant turn and strands every step its parent still owes, so the item it carries must not tell it to. A run the user invoked directly, and one dispatched as a subagent, both anchor the text-only close. **Resolve the item in the same tool-call turn as the run's last piece of real work** — the teardown, the final `verify`, the closing `gh` call — so the anchor is already marked completed when that turn returns and the only thing left for the run to do is speak. **Never leave marking it as a call of its own after the work ends.** A run whose last scheduled action is a bookkeeping tool call ends on that call: the mark lands, the message that was meant to follow it does not, and the run records no outcome — the exact failure this anchor exists to prevent, arriving through the anchor itself. Compose the closing message against a task list that is already clean, and if the anchor somehow survives the work, close it alongside whatever you are already calling rather than scheduling a turn for it — a still-open anchor is never a reason to end the run on a tool call.<!-- /include -->
-
 <!-- include-block: shared/step-marker.md -->
-### Mark each step as you enter it
-
-**Open every step with its marker, on the first line of the message that enters it:** the word `STEP` in capitals, the number written in the `## Step …` heading you are entering, a slash, and how many `## Step …` headings this command declares — `STEP <n>/<N>`. The marker states the step outright, so the record of this run anchors it exactly instead of inferring it from the words around it.
-
-- **Take `<n>` from the heading, not from a count of the steps you have finished.** `## Step 1.5 — …` writes `1.5` and keeps the fraction. A command whose headings start at `## Step 0 — …` writes `0` for its first step. `<N>` is the number of `## Step …` headings in this command, counting a `Step 0` and a `Step 1.5` like any other.
-- **A command with no `## Step …` headings has no marker to write.** A single `## Steps` list declares nothing to anchor against, so open those runs in prose alone.
-- **Write the marker on entry, once.** Continuing inside a step you already opened writes nothing. Re-entering a step after a correction writes it again, because that is an entry.
-- **Keep naming the step in prose as well.** The prose is the only reading for any message the marker is missing from (ADR 0024). Dropping it to save a line costs the fallback and buys nothing.
+**Open the first message of each step with `STEP <n>/<N>`.** Copy `<n>` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `<N>` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
 <!-- /include-block -->
 
 ## Flags
@@ -38,7 +30,7 @@ the subject and, often, the panels the reader wants ("the dataflow and the UI an
 - `--throwaway[=<dur>]` — write a throwaway page into the artifact store,
   `~/.claude/my-command/artifacts/<slug>.html`, deleted once `<dur>` has passed (`30m`, `12h`,
   `7d`, `2w`; default `7d`). **This is the default when neither `--throwaway` nor `--out` is
-  given.** The page opens with a banner naming its expiry date and the command that keeps it.
+  given**, and when the repo has a bundle the verified page is also filed there (Step 1). The page opens with a banner naming its expiry date and the command that keeps it.
 - `--out <path>` — a durable file with no expiry. A path ending in `.html` is the file; anything
   else is a directory that receives `index.html`. Exclusive with `--throwaway`.
 - `--keep <slug | words from its subject>` — keep a throwaway artifact instead of building one:
@@ -102,6 +94,22 @@ subject is the command to walk.
 **State the panel set, the path and the expiry in the first message**, before gathering
 anything, so a wrong guess costs one correction instead of a rebuild.
 
+<!-- include-block: shared/scratch-vault.md -->
+### Write into the repo's bundle when it has one
+
+**A repo with a bundle keeps its scratch output there.** Before choosing where the output goes, run `my-command-tools bundle where` once and read it:
+
+- **`vault` is a path** — the repo has one bundle. Write the output to a scratch file first, then file it as one entry with `my-command-tools bundle new <vault> <kind> "<title>" --body-file <file>`, which creates `<kind>/<slug>/index.md` and commits it in the vault's own repo. A file that is not Markdown, such as an HTML page, goes in with `--attach <file>` beside a short Markdown body that says what it is. Report the entry's `path` from the result as where the output landed.
+- **`ambiguous` is true** — several bundles match. Keep the default path below and name the matching vaults in the report, so the person can file it with `bundle new` themselves.
+- **`vault` is null and nothing is ambiguous** — there is no bundle. Keep the default path below.
+
+An explicit output path the person gave wins over the bundle. Never create or edit an `AGENTS.md`, in the vault or in the repo, to point at it.
+<!-- /include-block -->
+
+For this command the kind is `artifacts`, the page goes in with `--attach`, and it is built and
+verified at the store path Step 1 registered first: Step 5 files it into the vault once every
+check passes, with `EXPIRES = null` in the filed copy because the vault keeps it.
+
 ## Step 2 — Gather
 
 <!-- include-block: shared/batched-discovery.md -->
@@ -152,6 +160,11 @@ Keep it one file: inline CSS, JS and source excerpts, with no CDN, web font, fet
 it opens from disk and survives being attached to a pull request or a chat. Escape source text
 for HTML. Write it with `Write`, never through a shell heredoc.
 
+**Fit the page to a 375px-wide phone.** Keep the skeleton's `min-width:375px` on `body`, and
+wrap every code excerpt, wire frame and evidence value inside its card with
+`white-space:pre-wrap` and `overflow-wrap:anywhere`. Never let a long line, URL or token scroll a
+card sideways or push it past the screen edge.
+
 ## Step 5 — Verify
 
 Repeat until every check passes:
@@ -160,11 +173,32 @@ Repeat until every check passes:
 2. Check that every `code.m` marker string occurs in its file's source block.
 3. Check that every node and edge id a step names exists in `NODES` or `EDGES`. Under
    `--template command-run`, also check that every node has one of the four kinds.
-4. When `playwright-cli` is on PATH, serve the file's directory on an ephemeral local port
-   (browsers block `file:` there), open it, step from the first step to the last, read the
-   console, then close the session and stop the server. A console error other than a missing
-   favicon, or a `marker not found:` warning, is a failure. When the tool is absent, say the
-   page was checked rather than rendered. **Do not install a browser to satisfy this step.**
+4. When `playwright-cli` is on PATH, serve the page with `my-command-tools app start --static
+   <page>` (browsers block `file:` there) and open the URL it prints under `pages`. Step from
+   the first step to the last, read the console, then resize the viewport to 375px wide and
+   step through again, then close the session and run `my-command-tools app stop`. A console
+   error other than a missing favicon, a `marker not found:` warning, or any step at 375px where
+   `document.documentElement.scrollWidth` exceeds the viewport width or a card's code scrolls
+   sideways, is a failure. When the tool is absent, say the page was checked rather than
+   rendered. **Do not install a browser to satisfy this step.**
+5. **On a branch, leave evidence `/pr` can publish.** This applies when the run sits in a git
+   checkout and `my-command-tools state` reports `onDefaultBranch: false`, and item 4 rendered
+   the page.
+   - **Ask for the directory before capturing:** `my-command-tools shots dir` prints `shotsDir`,
+     this branch's open run directory in the keep, outside the checkout.
+   - **Capture into it during item 4's pass:** the first step, the last step, and one step at
+     375px, as `<slug>-first.png`, `<slug>-last.png` and `<slug>-375.png`.
+   - **Read each image back** and write one `saw:` line for it, `<file> | <label> | <one
+     sentence on what it proves>`, judging the image rather than the fact that it saved.
+   - **Record once the checks end:** `my-command-tools shots record --tier playwright --verdict
+     <green when every check passed, red otherwise> --rounds <passes> --shot "<saw: payload>"`
+     once per image, plus one `--gap "<text>"` for what the images do not show, such as the
+     steps between first and last. Without that record `/pr` publishes none of them.
+   - On the default branch, outside a repository, or with no `playwright-cli`, capture and
+     record nothing, and say which of those held.
+
+When Step 1 chose a vault, file the verified page there now, with a body that names the subject,
+the panel set and the step count.
 
 ## Notes
 
@@ -178,37 +212,30 @@ Repeat until every check passes:
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.
 - Do not edit the repository's source to make the artifact easier to draw. This command writes
-  one file, records it in the store's index, and commits nothing.
+  one file, records it in the store's index, and commits nothing. On a branch, its screenshots
+  go to the keep outside the checkout, never into the repository.
 - <!-- include: shared/classifier-refusal.md -->A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head <file>; ls -l <dir>`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! <command>`.<!-- /include -->
 - <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Step 6 — Close the run in a text-only turn
 
 <!-- include-block: shared/closing-turn.md -->
-**Every run states its outcome on the way out, and *how* it states it depends on how this run was invoked.** One mechanic decides all three cases: in Claude Code an assistant message carrying text and **zero tool calls** ends the assistant's turn and hands control back to the user. That is what records a run's outcome — and it is also what strands a parent pipeline when a nested run spends one, because the parent's remaining steps never get a turn to run in.
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
 
-**Tell which of the three cases this run is in before composing anything, from how it was invoked:**
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
 
-- **Outermost** — the user invoked this command directly, as the prompt this turn is answering. No other command run encloses it. It **closes in a text-only turn**.
-- **Nested inline** — another command invoked this one with the `Skill` tool in this same session, as a step of its own pipeline, and that parent still has steps owed once this one returns. It **hands back without spending a text-only turn**.
-- **Subagent** — this run was dispatched with the `Agent` tool (`--sub`, a delegated unit, any Agent-tool dispatch). It has its own conversation, and its final message is a report *to* the parent session rather than a turn *in* the parent's conversation, so nothing of the parent's is waiting behind it. It **closes in a text-only turn**, exactly like an outermost run.
+In every case:
 
-**Outermost and subagent: close in a text-only turn. Never skipped, never delegated.** The run is over when this session sends **one message carrying text and zero tool calls** — not when the work lands. That is the mechanic, not a style preference: a run's outcome is recorded only from a message with no tool call in it, so a message carrying the report *and* a tool call is recorded as a decision mid-run, and a run whose last message is a tool call records no outcome at all. Make the last tool call, let it return, then reply with text alone.
-
-**Nested inline: hand back without spending a text-only turn.** Emit the report and the return marker as **text in the same assistant message that carries the parent's next tool call**, so the turn continues into the parent's next step instead of ending and returning control to the user. A nested run that closes in a text-only turn strands every step its parent still owes, including the next child, the teardown, and the parent's own outcome, so a live run reads as abandoned (ADR 0022). So do not compose a message of text alone here, and do not stop to let the parent speak: say what this run did, write the marker, and make the parent's next call in that same message. The parent's own closing turn is the one that records the outcome for both.
-
-- **Every exit routes here, not just the shipped one.** Finished; nothing to do; a gate still failing; a step blocked, refused, or awaiting my answer; the request abandoned as wrong. The wording changes; which of the three cases applies does not. A run that stopped early says where it stopped and what is on the branch, and leaves `/revive <thread id>` as the recovery path when the proxy thread id is available. A nested run that stopped early still hands back in the parent's turn — it reports the stop as text beside the parent's next call, and the parent decides whether to carry on.
-- **Say it in one self-contained line first**, then any detail. Someone who never saw the request should be able to read that line alone.
-- **End the message with this run's return marker, alone on the last line, in all three cases:** the word `RETURN` in capitals, a space, then the name this run was invoked under, leading slash and all — `RETURN /<command>`, carrying whatever namespace prefix that invocation carried. Written **exactly once**, on the last line of the message that hands control back, whether that message is a text-only close or a nested handback riding the parent's next tool call. The marker is the only record of where a run handed control back, so it is never weakened, deferred to a later message, or dropped because the turn continues: without it a nested run's span runs on to the next nested invocation, or to the end of the transcript for the last one, and that run is charged with everything its host did after it returned. **A run that ends abnormally never reaches this step and writes no marker**, so its span still runs to the end of the transcript: the marker makes the normal exit exact and leaves the abnormal one exactly as it already was.
-- **A compaction boundary is a checkpoint, not an ending.** A recap prompt ("The user stepped away and is coming back…"), a `[SYSTEM NOTIFICATION - NOT USER INPUT]` event, or a session-continuation preamble each mean the run is still owed its turn: answer that prompt in text alone, say where the run actually stands, and restore the anchor todo item if it did not survive. A session is likeliest to die just after a compaction, so that answer is often the only outcome the run ever records. **Each side of the boundary records its own standing**, because a run split across two transcripts is two runs to the record: one that carried a PR across a boundary and closed on neither side reads as two abandoned runs, not one shipped one.
-- **Every prompt from me opens a task, and only a text-only reply closes it.** The transcript starts a new `## Task:` at each of my messages — a mid-run question, a correction, a recap prompt, a change of direction — and writes `- done:` only when a reply carries text and no tool call. So answer my message in text alone *before* returning to tool calls. That is true even inside a nested run: my message is addressed to the session, not to whichever command currently holds it. A run that reads the message and keeps working straight through leaves that task, and every task before it, with no outcome line. There is no `- done:` marker to type: that line is written for you from any text-only turn, and skipped entirely from a turn that carries a tool call.
-- **A reply to another session is not this turn either.** `SendMessage` is a tool call, so a run whose whole job was answering another agent records no outcome when that reply is the last thing it sends. Send the reply, let it return, then close in text alone — even when the closing message says much what the reply already said.
-- **A subagent's report is never the dispatching run's turn.** The outcome belongs to the session the run started in, so after an `Agent` call returns, close that run in a message of your own.
-- **Resolve the anchor before the message is composed, never as a call after it.** Mark the anchor todo item completed in the same tool-call turn as the run's last piece of real work, so nothing is left scheduled when that turn returns and the run's next action is the message itself. A standalone final mark lands and the message never follows, so the run records no outcome (ADR 0022). Handing back with it still open reads as abandoned, so close it — alongside a call you were already making, never as a turn of its own.
-- **Do not tack the report onto the tool call before it — in the two closing cases.** `ExitWorktree`, `worktree end`, `verify`, and a closing `gh` call are exactly the calls that sit at the end of an outermost or subagent run and swallow the outcome. The nested handback is the deliberate exception and the only one: there the report rides the parent's **next** call, which is what keeps the parent's turn alive.
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive <thread id>` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /<command>`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
 <!-- /include-block -->
 
 Lead with the file path and the panel set. For a throwaway page, add its expiry and the keep
 command. Then give the step count, every `illustrative` claim by step title, what verification
-ran and its result, and any gap — a step that could not be sourced, a panel that was dropped for
+ran and its result, each screenshot recorded with its path and `saw:` sentence, and any gap — a step that could not be sourced, a panel that was dropped for
 lack of material.
