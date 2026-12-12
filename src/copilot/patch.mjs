@@ -65,86 +65,65 @@ export class CopilotPatchError extends Error {
  * through the end of the second, both inclusive.
  */
 
-/** @type {Record<string, {patches?: Patch[], forbid?: string[]}>} */
+/** @type {Record<string, {patches?: Patch[], forbid?: string[], dropRefs?: string[]}>} */
 const SKILL_PATCHES = {
   task: {
     patches: [
-      { find: '`--no-implement`, `--jev`, and', replace: '`--no-implement`, and' },
-      // The judgement layer is a claude-proxy client, so the whole record-only pass goes.
-      { from: '`--jev` asks an optional judgement layer', to: 'prose, no transcript.\n\n', replace: '' },
+      // The judgement layer is a claude-proxy client, so the record-only pass goes.
+      {
+        find: "- `--jev` — record the judgement layer's answers at fixed points into the closing report. Record-only, default off, and off without `TYPESAFE_API_KEY`. `--dry-run` with it prints each body and destination and sends nothing. Read `references/jev.md` in this skill's directory and follow it.\n",
+        replace: '',
+      },
     ],
-    forbid: ['--jev', 'TYPESAFE_API_KEY', '`noul`'],
+    forbid: ['--jev', 'TYPESAFE_API_KEY', '`noul`', 'jev.md'],
+    // On-demand reference files this host does not ship, because the SKILL.md that names them was patched out.
+    dropRefs: ['jev.md'],
   },
   manage: {
     patches: [
-      { find: '`--delegate task|god|fb|work|work:god`', replace: '`--delegate task|god|fb`' },
       {
-        find: '`task` (default), `god`, `fb`, `work`, or `work:god`.',
+        find: '`--delegate task|god|fb|work|work:god` — `task` (default: it stops at an open pull request and leaves the merge to a human), `god`, `fb`, `work`, or `work:god`. `god` and `work:god` merge without asking, so they must be typed, never inherited.',
         replace:
-          '`task` (default), `god`, or `fb`. No other delegate is installed on this host, so naming one is a stop before planning, never a fallback.',
+          '`--delegate task|god|fb` — `task` (default: it stops at an open pull request and leaves the merge to a human), `god`, or `fb`. No other delegate is installed on this host, so naming one is a stop before planning, never a fallback. `god` merges without asking, so it must be typed, never inherited.',
       },
       {
-        from: ' **`work` cuts no branch either, for the opposite reason: it cuts many.**',
-        to: 'like `god` it must be typed and is never inherited.',
-        replace: '',
-      },
-      { find: 'forwarded to each `task`, `god`, and `work` unit', replace: 'forwarded to each `task` and `god` unit' },
-      {
-        from: '### The `work on` form\n',
-        to: 'comes back as one failed unit like any other.\n\n',
+        from: '\n  - **`work` cuts one branch per idea itself**',
+        to: 'must be typed and is never inherited.',
         replace: '',
       },
       {
-        from: '- The **ideas** workflow — `work` and `work:god` —',
-        to: 'and the answer is a plain `work` unit.\n',
-        replace: '',
+        find: 'so it is dropped for `task`, `fb`, and plain `work` units; `work:god` forwards it through `$work` to each `$god`.',
+        replace: 'so it is dropped for `task` and `fb` units.',
       },
       {
-        find: 'a draft pull request under `--delegate god` or `work:god` is the one stop',
-        replace: 'a draft pull request under `--delegate god` is the one stop',
+        find: 'is forwarded to each `task`, `god`, and `work` unit',
+        replace: 'is forwarded to each `task` and `god` unit',
       },
-      {
-        from: ' Under the `work on` form the units are the areas,',
-        to: 'which already selects the union of several areas by itself.',
-        replace: '',
-      },
-      {
-        from: ', and none for a `work` unit either,',
-        to: 'names a branch per idea when it claims it',
-        replace: '',
-      },
-      {
-        from: ' — a `work` unit is the one that cannot answer it,',
-        to: "the ideas workflow's to discover",
-        replace: '',
-      },
+      { from: '### The `work on` form\n', to: 'like any other.\n\n', replace: '' },
+      { from: '- **`work` / `work:god`** —', to: 'suggest a plain `work` unit.\n', replace: '' },
+      { find: '(`--draft` under `god` or `work:god`)', replace: '(`--draft` under `god`)' },
+      { from: ' Under the `work on` form, fewer than three areas', to: '`$work --area <list>`.', replace: '' },
+      { find: '; a `work` unit gets no branch;', replace: ';' },
+      { find: " A `work` unit's scope is its area.", replace: '' },
       // Copilot CLI's todo tool takes markdown and has no task-dependency links, so the graph
       // becomes a wave plan written in it.
       {
-        from: '**Record the dependency graph in the harness task list, not in a file**',
+        from: '**Record the dependency graph in the session task list, not in a file**',
         to: 'A dry run prints the plan and stops here, before any task is created.',
         replace:
-          "**Record the dependency graph as a markdown wave plan in this session's todo list, not in a file** — one `Wave <n>` heading per wave in dispatch order, and under it one checkbox per unit naming its branch, its base, and the units it waits on. A unit's wave is one past the latest wave of anything it waits on, so the order of the headings is the dependency order. Tick a unit when its report is collected, and mark a failed one with its cause instead. The todo list is live session state that a compaction carries forward and this prompt is not, so after a summary it is the only surviving record of what was dispatched and what is still owed. That is the same reasoning behind anchoring the closing turn, and it is why this workflow builds **no second task store, no progress file, and no status dashboard**. A dry run prints the plan and stops here, before any todo item is written.",
+          "**Record the dependency graph as a markdown wave plan in this session's todo list, not in a file** — one `Wave <n>` heading per wave in dispatch order, and under it one checkbox per unit naming its branch, its base, and the units it waits on. A unit's wave is one past the latest wave of anything it waits on, so the order of the headings is the dependency order. Tick a unit when its report is collected, and mark a failed one with its cause instead. The todo list survives a compaction and this prompt does not, so it is the only record of what was dispatched and what is still owed. Build no other task store, progress file, or dashboard. A dry run prints the plan and stops here, before any todo item is written.",
       },
-      { find: 'a merging unit — `god` or `work:god` — prints', replace: 'a merging unit — `god` — prints' },
-      {
-        from: ', and a `work` unit prints its **area** where the others print a branch and a cut point,',
-        to: 'undetermined until the ledger is read',
-        replace: '',
-      },
+      { from: ' A `work` unit shows its area', to: 'until the ledger is read.', replace: '' },
       { find: 'For every unit except a `work` one, run', replace: 'For every unit, run' },
+      { from: '   **A `work` unit gets no workspace from here**', to: 'resolves in the ledger.\n\n', replace: '' },
+      { find: ' (for a `work` unit, one line per idea with its slug)', replace: '' },
       {
-        from: '   **`work` is the exception, and only because it cannot be otherwise.**',
-        to: 'resolve there rather than here.\n\n',
-        replace: '',
+        find: 'Announce up front when the run will merge (`--delegate god`, `work:god`), and for `work:god` that the count is unknown until the areas are read.',
+        replace: 'Announce up front when the run will merge (`--delegate god`).',
       },
-      {
-        from: ' — **one line per idea it built, with the slug, for a `work` unit,',
-        to: 'rather than a single pull request** —',
-        replace: ',',
-      },
+      { from: '- A `work` unit delegates twice', to: "The ledger is `$work`'s.\n", replace: '' },
     ],
-    forbid: ['work:god', '`work`', 'ideas workflow', 'ledger', 'harness task list'],
+    forbid: ['work:god', '`work`', '$work', 'ledger', 'session task list'],
   },
   review: {
     patches: [
@@ -312,7 +291,8 @@ export function buildCopilot(pkgRoot) {
     // A skill's on-demand reference files sit beside it, and its SKILL.md points at them there.
     const refs = join(pkgRoot, 'skills', name, 'references');
     if (!existsSync(refs)) continue;
-    for (const ref of readdirSync(refs).filter((f) => f.endsWith('.md'))) {
+    const dropped = SKILL_PATCHES[name]?.dropRefs ?? [];
+    for (const ref of readdirSync(refs).filter((f) => f.endsWith('.md') && !dropped.includes(f))) {
       const path = join('skills', name, 'references', ref);
       let text = readFileSync(join(pkgRoot, path), 'utf8');
       for (const substitute of SHARED) text = substitute(text, path);
