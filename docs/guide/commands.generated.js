@@ -597,7 +597,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--dry-run` / `-n`",
-        "report the proposals and **write nothing**, not even `proposed` rows."
+        "report the proposals and **write nothing at all**: no `proposed` rows and no scratch file."
       ],
       [
         "`--area <area>`",

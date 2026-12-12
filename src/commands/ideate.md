@@ -27,7 +27,7 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 ## Flags
 
 - `--range <spec>` / `-r <spec>` — the bucket window for **evidence source 2 (judge notes) only**: `9`, `2,3,9`, `2-9`, or `2-4,9`. Default every bucket. It does not narrow the other four sources; say so if you report a narrowed run.
-- `--dry-run` / `-n` — report the proposals and **write nothing**, not even `proposed` rows. It still resolves and reads the whole ledger for dedupe, and is refused on an unconfigured device like a real run.
+- `--dry-run` / `-n` — report the proposals and **write nothing at all**: no `proposed` rows and no scratch file. It still resolves and reads the whole ledger for dedupe, and is refused on an unconfigured device like a real run.
 - `--area <area>` — the kebab-case area, spelled exactly as the store spells it, no short alias. Default absent, which is not "no area".
 
 ### `--area` does two jobs
@@ -211,6 +211,8 @@ A skill informs the proposal and never turns the run into an implementation. The
 
 ## Step 4 — Write every proposal to the ledger as `proposed`
 
+**`--dry-run` / `-n` stops before this step**, having reported the proposals and written nothing at all, not even the scratch file below.
+
 Write **all** of them, including those you expect rejected: dedupe works only if the ledger records what was considered. This is the run's only write.
 
 `Write` the array to a scratch JSON file, then pass the path:
@@ -228,8 +230,6 @@ The file keeps each rationale's `- ` lines intact; composing them inline is the 
 - **Write the rationale as literal `- ` lines separated by newlines** so the dashboard renders a list. Never rewrite an existing row's paragraph.
 - If `add` refuses a slug or returns non-empty **`similar`**, Step 1 missed a collision: say which and drop the proposal, never rename it past the check. A hit naming an idea this repo never saw is correct; the store matches every device.
 - **`similarAreas` hits are reported, never refused.** The entry stays landed. Report the area written and the existing one it resembles, so a person can run `ideas file --slug <slug> --area <area>`. Never re-file it yourself.
-
-**`--dry-run` / `-n` stops here**, having reported what it would write and written nothing.
 
 ## Step 5 — Exit, and say where the proposals get adjudicated
 
