@@ -938,7 +938,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--base <branch>`",
-        "the branch the PR targets, passed to `my-command-tools pr`."
+        "the branch a new PR targets, passed to `my-command-tools pr`."
       ],
       [
         "`--spec <dir>`",
@@ -1134,7 +1134,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--base <branch>`",
-        "branch off `<branch>` instead of the default branch."
+        "branch off `<branch>` instead of the default branch, and target the PR at it."
       ],
       [
         "`--mc-worktree`",

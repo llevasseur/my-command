@@ -20,7 +20,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 - `--here` / `-h` — no worktree; work on the current branch as it is.
 - `--worktree <path>` — the invoking command already made the workspace. Work by absolute path under `<path>`; create, enter, and tear down nothing. Set by a dispatcher, not typed. Wins over `--base`; `--here` wins over it.
-- `--base <branch>` — branch off `<branch>` instead of the default branch. Ignored with `--here`.
+- `--base <branch>` — branch off `<branch>` instead of the default branch, and target the PR at it. Ignored with `--here`.
 - `--mc-worktree` — inside T3 Code, use `my-command-tools worktree begin` instead of a T3 worktree. Ignored outside T3 Code.
 - `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`). Run `my-command-tools section task-spec` and follow it.
 - `--draft` / `-d` — open the PR as a draft (passed to `/my-command:pr`). Step 3 still removes the worktree.
@@ -199,11 +199,11 @@ First confirm there is something to ship: `my-command-tools state`, with `--base
 Run `/my-command:clean` then `/my-command:pr` on this branch. `--sub` changes only where:
 
 - **Default:** both inline via the `Skill` tool, one after the other.
-- **`--sub`:** one `Agent` with `subagent_type: "mycommand-finisher"` runs both, never one each (shared context lets `/my-command:pr` see what `/my-command:clean` touched). The definition carries the role, so the prompt holds only the branch, worktree path, and any `--draft`.
+- **`--sub`:** one `Agent` with `subagent_type: "mycommand-finisher"` runs both, never one each (shared context lets `/my-command:pr` see what `/my-command:clean` touched). The definition carries the role, so the prompt holds only the branch, worktree path, the base when it is not the default, and any `--draft`.
 
 A Step 0 command scheduled here runs in the same place as the pair.
 
-1. **Clean, then PR.** Run `/my-command:clean` and commit any edits it makes, then `/my-command:pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <spec branch>` under `stacked`, and any title or context I supplied. Under `--sub`, tell the subagent not to tear down the worktree.
+1. **Clean, then PR.** Run `/my-command:clean` and commit any edits it makes, then `/my-command:pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <branch>` whenever this run branched off something other than the default (the `--base` it was given, or the spec branch under `stacked`), and any title or context I supplied. Under `--sub`, tell the subagent not to tear down the worktree.
 2. **Teardown,** after `/my-command:pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`; if you entered it, first `ExitWorktree({action: "keep"})`. Remove it even for a draft PR. Skip teardown for a T3-adopted worktree (T3 removes it with the thread), for `--here`, and for `--worktree <path>` (the caller's), and report the path as still standing.
    - `worktree end` checks that `HEAD` matches `origin/<branch>`. If it refuses, push and re-run. Never `--force`, and never `ExitWorktree({action: "remove", discard_changes: true})`.
    - <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include -->
