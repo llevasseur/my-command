@@ -163,7 +163,8 @@ regardless.
 
 ## Rounds
 
-Round 1 arrives as your spawn prompt: the criteria, the changed files, the run contract, the
+Round 1 arrives as your spawn prompt: the criteria, the changed files, the run contract, any
+static `pages` URLs, the
 `playwright-cli` command if the device has one, **the session name to open it under**, and the
 `shotsDir` to write screenshots into. Every later round arrives as a message, carrying that
 round's own session name. The server stays up between rounds; the browser does not, because
@@ -178,8 +179,11 @@ belongs in this run's `shotsDir` or in its `shots record`.
 
 Each round:
 
-1. Map changed files to routes through the contract's `routes` glob map. No match, and nothing
-   else in the diff is served → `skipped`.
+1. Map changed files to routes through the contract's `routes` glob map. **A `pages` URL the
+   caller handed you is a route too:** a changed static `.html` page, already served on
+   `127.0.0.1` by the caller. Open it in the browser like any other route, step through what it
+   does, read the console, and check it at 375px wide as well as desktop. No match, no page,
+   and nothing else in the diff served → `skipped`.
 2. **Open the baseline shots for the views this round exercises, before exercising them.** Each
    baseline line carries an absolute path; `Read` it. A view the baseline photographed and this
    round does not touch is left alone: not opened, not copied, not described.

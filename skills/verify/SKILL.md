@@ -18,9 +18,16 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    map of source globs to routes, and optionally an `api` object naming the repository's own API
    suite command, its HTML report directory, and journal URLs. No script, no flag, or unparsable output falls through to
    detection — a dev, start, or preview script, and the real bound port taken from the startup
-   log. Nothing to boot, or a diff matching no route and serving nothing, reports `skipped`.
+   log. A changed HTML page that no route glob matches is served rather than skipped, because
+   people open it in a browser: the repository helper's static mode,
+   `my-command-tools app start --static <file>` once per page, serves the deepest directory that
+   holds them, read-only on an ephemeral loopback port, and prints one URL per page. It needs no
+   contract and no repository configuration, and runs beside a booted application. Nothing to
+   boot and no changed page, or a diff matching no route, changing no page and serving nothing,
+   reports `skipped`.
 3. Boot the application through the repository helper, which selects an ephemeral port, waits on
-   the health probe, and records the process id. Never start a server by hand. An unhealthy boot
+   the health probe, and records the process id, when the diff reaches what it serves; a diff of
+   static pages alone boots nothing but the static server. Never start a server by hand. An unhealthy boot
    is read from the log it names, repaired, and retried; that costs a round.
 4. Before any browser starts, sweep the stale browser daemons through the repository helper. It
    closes the ones older than an hour whose session name matches this repository's own scheme and
@@ -28,7 +35,8 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    the next run rather than by nobody. Then read that round's session name from the same helper —
    it is derived from the branch and the round number, so a later sweep recognises it — and spawn
    the verification agent once, handing it the intent, the changed files, the contract or
-   the detected boot, that session name with its closing command, and the round ceiling. When
+   the detected boot, the static page URLs as routes to open, the screenshot directory (asking
+   the screenshot helper's `dir` action for it when no worktree reported one), that session name with its closing command, and the round ceiling. When
    the screenshot helper reports a baseline — the newest earlier run's shots — hand it over too,
    stated as for comparison only: the agent describes what changed in its observation lines,
    never copies a baseline image into this run's screenshot directory or records one, and
@@ -63,7 +71,8 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    refused, or stopped early — then record the loop's driver tier, verdict, and round count
    beside the screenshots through the same helper, passing it each screenshot's label and
    sentence exactly as the agent wrote them, each gap the agent named, and one failure entry
-   per failure the loop hit, and report the
+   per failure the loop hit, plus the directory the screenshots were saved in when it is not
+   the run's screenshot directory, which the helper copies in before recording, and report the
    verdict, tier, round count,
    the `exercised` line or what stood in the way, whether the intent was given or inferred,
    whether the contract or detection was used, and the evidence path.

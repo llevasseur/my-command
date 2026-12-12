@@ -44,7 +44,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path';
 import { ownerToken } from './gh.mjs';
 import { run as exec } from './proc.mjs';
 
@@ -610,11 +610,17 @@ export function parseFailureNote(value) {
  * has a claim on this `verdict.json`, so there is no earlier read-back here to destroy.
  * Closing the run afterwards is the other half — the next loop in this workspace opens its
  * own directory rather than writing over this one.
+ *
+ * `from` names a directory the caller already captured into. Its images are copied into the
+ * run directory before the record is written, so a capture made outside `shotsDir` is counted
+ * and published like one made inside it.
  * @param {string} cwd @param {string} branch @param {Verdict} record
- * @returns {{file: string, dir: string, run: string}}
+ * @param {{from?: string}} [options]
+ * @returns {{file: string, dir: string, run: string, adopted: string[]}}
  */
-export function writeVerdict(cwd, branch, record) {
+export function writeVerdict(cwd, branch, record, options = {}) {
   const dir = runDir(cwd, branch);
+  const adopted = options.from ? adoptShots(options.from, dir) : [];
   // Before the record, so a capture that landed in the checkout is described by the notes
   // being written here rather than swept into an unlabelled directory of its own later.
   sweepInTree(cwd, dir);
@@ -622,7 +628,29 @@ export function writeVerdict(cwd, branch, record) {
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   const state = readRunState(cwd);
   writeRunState(cwd, { ...state, current: null });
-  return { file, dir, run: basename(dir) };
+  return { file, dir, run: basename(dir), adopted };
+}
+
+/**
+ * Copy every image under `from` into `dir`, keeping its path relative to `from`.
+ *
+ * A copy, not a move: `from` is the caller's own directory and this verb does not own it. A
+ * name already taken in `dir` is left alone, the same rule `sweepInTree` follows.
+ * @param {string} from @param {string} dir @returns {string[]} what was copied
+ */
+export function adoptShots(from, dir) {
+  const source = resolvePath(from);
+  if (source === resolvePath(dir)) return [];
+  /** @type {string[]} */
+  const copied = [];
+  for (const name of collectShots(source)) {
+    const target = join(dir, name);
+    if (existsSync(target)) continue;
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(source, name), target);
+    copied.push(name);
+  }
+  return copied;
 }
 
 /**

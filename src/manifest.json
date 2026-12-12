@@ -35,7 +35,7 @@
     },
     "shots": {
       "description": "Per-run screenshot records under ~/.my-command/shots/<repo>/<branch>/.",
-      "recordedBy": ["task", "verify"],
+      "recordedBy": ["artifact", "task", "verify"],
       "readBy": ["task", "verify", "ticket"],
       "verb": "shots"
     }
@@ -61,8 +61,8 @@
         "--template",
         "--throwaway"
       ],
-      "verbs": ["artifact", "bundle"],
-      "stores": [],
+      "verbs": ["app", "artifact", "bundle", "shots", "state"],
+      "stores": ["shots"],
       "claudeProxy": "none"
     },
     "bundle": {

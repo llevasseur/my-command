@@ -52,16 +52,20 @@ that suite on the `http` tier instead of ad hoc `curl`.
 
 - No script, no flag, or unparsable output → **detect**: a `dev`, `start`, or `preview` script in
   `package.json`, and the real bound port read out of the startup log.
-- Nothing to boot → `skipped`. Go to Step 6.
-- No changed file matches a `routes` glob, and nothing else in the diff is served → `skipped`.
-  Go to Step 6.
+- <!-- include: shared/static-html-serve.md -->**A changed `.html` page is served, not skipped.** People open those pages in a browser, so a changed `.html` file that no `routes` glob matches is still served. Collect every such file the diff adds or modifies and run `my-command-tools app start --static <file> --static <file> …`. It serves the deepest directory that holds all of them, read-only, on an ephemeral `127.0.0.1` port, and prints one URL per page under `pages`. It needs no run contract and no repo config, and it runs beside a booted app rather than replacing it. Hand the verifier those URLs as routes beside any the contract mapped. A diff whose only served change is such pages boots nothing else, and `my-command-tools app stop` stops the static server along with the app.<!-- /include -->
+- Nothing to boot and no changed `.html` page → `skipped`. Go to Step 6.
+- No changed file matches a `routes` glob, no changed `.html` page, and nothing else in the diff
+  is served → `skipped`. Go to Step 6.
 
 Record which of the two paths ran. It goes in the report.
 
 ## Step 3 — Boot the app
 
 `my-command-tools app start`. It picks an ephemeral port, waits on the health probe, and records
-the pid.
+the pid. Boot it when a changed file matches a `routes` glob or the diff otherwise reaches what
+the app serves; a diff of static pages alone skips this boot. Serve each changed `.html` page
+outside `routes` with `my-command-tools app start --static`, as Step 2 says, whether or not the
+app booted.
 
 - `healthy: false` → do not spawn the verifier. Read the `log` it names, repair, `app start`
   again. This counts as a round.
@@ -96,6 +100,8 @@ with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
 - the intent, stated as given or inferred,
 - the changed-file list,
 - the run contract, or the detected boot and port,
+- **the `pages` URLs `app start --static` printed**, when Step 3 served any, stated as routes to
+  open in the browser like any the contract mapped,
 - **the `playwright-cli` command, when `doctor` reports `playwright.installed`** — that is what
   makes the browser tier reachable in a repo with no Playwright of its own, and what the `http`
   tier photographs its evidence pages with,
@@ -103,7 +109,9 @@ with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
   closes that session by name before it replies, on every exit path. The name carries the branch
   and the round, so a sweep can recognise it after the run that opened it is gone,
 - **the `shotsDir`** — this run's own directory in the keep,
-  `~/.my-command/shots/<repo>/<branch>/run-N/`, the absolute path `worktree begin` reported,
+  `~/.my-command/shots/<repo>/<branch>/run-N/`, the absolute path `worktree begin` reported.
+  A run with none in hand, such as one on the current checkout, asks `my-command-tools shots dir`
+  for it before anything is captured,
 - **the baseline, when `my-command-tools shots read` reports one.** That field is the newest
   earlier run on this branch that photographed something, and it is how a round on a branch
   somebody already verified says what *changed* rather than describing a fresh capture alone.
@@ -164,6 +172,9 @@ my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n> \
   --shot "<file> | <label> | <sentence>" --shot "..." --gap "<what was not proven>" \
   --failure "<gate> | <what it said>" --failure "..."
 ```
+
+Add `--dir <path>` when the screenshots were saved anywhere but the `shotsDir`: the verb copies
+that directory's images into the run before it records, and without it they count as nothing.
 
 That writes `verdict.json` beside the screenshots, and it is the **only** thing that makes them
 publishable: `/my-command:pr` publishes a branch's screenshots when this record says a **browser** tier
