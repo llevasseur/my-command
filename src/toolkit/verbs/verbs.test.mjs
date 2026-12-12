@@ -30,7 +30,7 @@ import { run as scope } from './scope.mjs';
 import { usage as shotsUsage, run as shotsVerb } from './shots.mjs';
 import { run as state } from './state.mjs';
 import { run as verify } from './verify.mjs';
-import { run as worktree } from './worktree.mjs';
+import { mainCheckout, run as worktree } from './worktree.mjs';
 
 /** @type {string[]} */
 const made = [];
@@ -280,6 +280,31 @@ test('worktree begin places the checkout under the named host’s directory', ()
   assert.ok(begin({ branch: 'feat/claude' }).endsWith(join('.claude', 'worktrees', 'feat-claude')));
   assert.ok(begin({ branch: 'feat/copilot', host: 'copilot' }).endsWith(join('.copilot', 'worktrees', 'feat-copilot')));
   assert.throws(() => begin({ branch: 'feat/nope', host: 'vim' }), /unknown host: vim/);
+});
+
+test('worktree begin places a worktree under the main checkout even when run from another worktree', () => {
+  const { dir } = repo();
+  const root = realpathSync(dir);
+  const outer = /** @type {{ path: string }} */ (worktree(ctx(dir, ['begin'], { branch: 'feat/outer' }))).path;
+  assert.equal(outer, join(root, '.claude', 'worktrees', 'feat-outer'));
+
+  const inner = /** @type {{ path: string }} */ (worktree(ctx(outer, ['begin'], { branch: 'feat/inner' }))).path;
+  assert.equal(inner, join(root, '.claude', 'worktrees', 'feat-inner'));
+  assert.ok(!inner.startsWith(outer));
+
+  // Teardown still finds it by branch through `git worktree list`, from either checkout.
+  const removed = /** @type {{ removed: boolean }} */ (
+    /** @type {unknown} */ (worktree(ctx(outer, ['end'], { branch: 'feat/inner', force: true, 'no-reap': true })))
+  );
+  assert.equal(removed.removed, true);
+  assert.equal(existsSync(inner), false);
+});
+
+test('mainCheckout falls back to the given root for a bare repo', () => {
+  const bare = realpathSync(mkdtempSync(join(tmpdir(), 'bare-')));
+  made.push(bare);
+  execFileSync('git', ['init', '-q', '--bare', bare]);
+  assert.equal(mainCheckout(bare), bare);
 });
 
 test('worktree begin runs the repo bootstrap unless --no-bootstrap', () => {
