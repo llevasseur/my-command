@@ -190,6 +190,23 @@ vault in the device registry, so one server covers every repo that has a vault.
 A vault switcher in the header lists every registered vault; one with no `.bundleignore` is
 listed and marked as not a bundle yet.
 
+The page works down to a 375px viewport. Below 760px the sidebar folds behind a ☰ button and
+search takes its own row. When `main` is narrower than 780px, provenance moves below the
+entry instead of beside it.
+
+| Key | Does |
+|---|---|
+| `/` | Focus search |
+| `j` `↓` · `k` `↑` | Next · previous row in a list |
+| `Enter` | Open the selected row |
+| `Esc` `u` `Backspace` | Back to the list |
+| `1`–`4`, or `g` then `e` `g` `c` `h` | Entries, Gaps, Cleanup, History |
+| `?` | Show the shortcut list |
+
+No shortcut fires while focus is in a field. `Esc` there leaves the field instead. Shortcuts
+also stop while focus is inside an HTML entry's sandboxed frame; click outside it to use them
+again.
+
 The server is zero-dependency Node, like the rest of the toolkit, so it runs from every
 install path with nothing built. It reads through the verb's own functions, so it applies
 `.bundleignore` exactly as `ls` does:
