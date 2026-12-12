@@ -20,7 +20,7 @@ the step in prose.
 
 - `--here` — no worktree; work on the current branch as it is.
 - `--worktree <path>` — the invoking workflow already made the workspace. Work by absolute path under `<path>`; create and tear down nothing. Set by a dispatcher, not typed. Wins over `--base`; `--here` wins over it.
-- `--base <branch>` — branch off `<branch>` instead of the default branch. Ignored with `--here`.
+- `--base <branch>` — branch off `<branch>` instead of the default branch, and target the pull request at it. Ignored with `--here`.
 - `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`). Read `references/spec.md` in this skill's directory and follow it.
 - `--draft` — open the pull request as a draft (passed to `$pr`). Step 3 still removes the worktree.
 - `--sub` — run step 3's `$clean` + `$pr` in one fresh subagent instead of inline. Without it this workflow spawns no subagents of its own beyond step 2.6's verifier.
@@ -140,7 +140,7 @@ Run `$clean` then `$pr` on this branch. `--sub` changes only where:
 
 A step 0 workflow scheduled here runs in the same place as the pair.
 
-1. **Clean, then pull request.** Run `$clean` and commit any edits it makes, then `$pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <spec branch>` under `stacked`, and any title or context the user supplied. Under `--sub`, tell the subagent not to tear down the worktree.
+1. **Clean, then pull request.** Run `$clean` and commit any edits it makes, then `$pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <branch>` whenever this run branched off something other than the default (the `--base` given, or the spec branch under `stacked`), and any title or context the user supplied. Under `--sub`, tell the subagent not to tear down the worktree.
 2. **Teardown,** after `$pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`. Remove it even for a draft pull request. Skip teardown for `--here` and for `--worktree <path>` (the caller's), and report the path as still standing.
    - `worktree end` checks that `HEAD` matches `origin/<branch>` and stops the processes rooted in the worktree first. If it refuses, push and re-run. Never `--force`. If another live session holds the worktree, stop and report the path as left in place.
 
