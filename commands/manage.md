@@ -36,7 +36,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 - The area is both the unit and its lane: every idea sits in one area, so units select disjoint ideas, and `/my-command:work`'s claim is the backstop. Never compose `--idea` into a `work` unit.
 - A `work` unit's file scope is unknown until `/my-command:work` reads the ledger, so it cannot be sequenced on overlap. Overlapping areas yield two PRs to reconcile, not a corrupted branch. Say so in the plan; use `--sequential` for adjacent areas.
-- `--parallel` bounds units, not ideas per unit; `/my-command:work`'s `--max` does not cap a unit either, since `--area` is an explicit selector.
+- `--parallel` bounds units, not ideas per unit; `/my-command:work`'s `--max` does not cap a unit either, since an area is an explicit selector.
 - An unknown area is `/my-command:work`'s stop. Step 5 records it as one failed unit.
 
 ### Forwarded flags

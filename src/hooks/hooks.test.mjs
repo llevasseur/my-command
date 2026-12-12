@@ -2483,7 +2483,7 @@ test('stop: a marker in earlier prose does not excuse a run that ends on a tool 
 
 // ── the return-marker reminder ──────────────────────────────────────────────────────
 
-/** A typed `/task` whose body states the marker rule, one piece of work, then `close`. */
+/** A typed `/task` whose body states the marker rule, one piece of work, then `close`. @param {string} close @param {string} [body] */
 const commandRun = (close, body = 'End with `RETURN /<command>` on the last line.') => [
   userRecord('<command-message>task</command-message>\n<command-name>/task</command-name>'),
   userRecord([{ type: 'text', text: body }], true),

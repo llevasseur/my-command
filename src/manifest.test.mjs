@@ -67,7 +67,12 @@ for (const name of names) {
   });
 
   test(`${name}: my-command-tools verbs match the manifest and exist`, () => {
-    const used = [...new Set([...text.matchAll(/my-command-tools ([a-z][a-z-]*)/g)].map((m) => m[1]))].sort();
+    // A section the command prints on demand is part of what it runs.
+    const sections = [...text.matchAll(/my-command-tools section ([a-z0-9-]+)/g)].map((m) =>
+      readFileSync(join(ROOT, 'src', 'toolkit', 'sections', `${m[1]}.md`), 'utf8'),
+    );
+    const all = [text, ...sections].join('\n');
+    const used = [...new Set([...all.matchAll(/my-command-tools ([a-z][a-z-]*)/g)].map((m) => m[1]))].sort();
     assert.deepEqual(used, entry.verbs);
     for (const verb of used) {
       assert.ok(existsSync(join(ROOT, 'src', 'toolkit', 'verbs', `${verb}.mjs`)), `no verb ${verb}`);

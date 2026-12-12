@@ -292,7 +292,7 @@ export function turns(line) {
  * `RETURN /<command>` alone on the last line of the message that hands back. Only a real
  * invocation name matches: the angle-bracket placeholder the snippet itself is written with
  * cannot, so a session that merely loaded a command file has not handed anything back.
- * @param {Turn | null | undefined} turn @returns {string | null}
+ * @param {Pick<Turn, 'text'> | null | undefined} turn @returns {string | null}
  */
 export function returnMarker(turn) {
   const lines = String(turn?.text ?? '').split('\n');

@@ -103,7 +103,11 @@ const main = () => {
 
   const targets = [CMD_DIR, SECTIONS_DIR]
     .filter((dir) => existsSync(dir))
-    .flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => join(dir, f)));
+    .flatMap((dir) =>
+      readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => join(dir, f)),
+    );
   for (const path of targets) {
     const file = path.slice(REPO_ROOT.length + 1);
     const before = readFileSync(path, 'utf8');

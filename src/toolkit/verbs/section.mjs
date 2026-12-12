@@ -41,7 +41,9 @@ export function run(ctx) {
   }
   const path = join(SECTIONS_DIR, `${name}.md`);
   // The source's HTML comments (its header and include markers) mean nothing to the reader.
-  const text = readFileSync(path, 'utf8').replace(/^<!--.*-->[ \t]*\n?/gm, '').trim();
+  const text = readFileSync(path, 'utf8')
+    .replace(/^<!--.*-->[ \t]*\n?/gm, '')
+    .trim();
   return { name, path, text };
 }
 

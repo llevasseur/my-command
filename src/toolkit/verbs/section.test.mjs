@@ -10,7 +10,7 @@ import { line, run, SECTIONS_DIR, sectionNames } from './section.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CLI = join(ROOT, 'src', 'toolkit', 'cli.mjs');
 
-/** @param {string[]} positionals @param {Record<string, string | boolean>} [flags] */
+/** @param {string[]} positionals @param {Record<string, string | true | string[]>} [flags] */
 const ctx = (positionals, flags = {}) => ({ verb: 'section', positionals, flags: flagsFrom(flags), cwd: ROOT });
 
 test('section lists every file in the sections directory', () => {
@@ -24,19 +24,23 @@ test('section lists every file in the sections directory', () => {
 
 test('section prints the text without its comment and include markers', () => {
   const result = run(ctx(['task-spec']));
-  assert.match(result.text, /^### `--spec`/);
-  assert.match(result.text, /The workflow contract/);
-  assert.doesNotMatch(result.text, /<!--/);
+  const text = String(result.text);
+  assert.match(text, /^### `--spec`/);
+  assert.match(text, /The workflow contract/);
+  assert.doesNotMatch(text, /<!--/);
   assert.equal(line(result), result.text);
 });
 
 test('section refuses an unknown or path-shaped name and lists what exists', () => {
   for (const name of ['nope', '../cli', 'task-spec.md']) {
-    assert.throws(() => run(ctx([name])), (err) => {
-      assert.match(String(err), /no section named/);
-      assert.ok(Array.isArray(/** @type {any} */ (err).detail.sections));
-      return true;
-    });
+    assert.throws(
+      () => run(ctx([name])),
+      (err) => {
+        assert.match(String(err), /no section named/);
+        assert.ok(Array.isArray(/** @type {any} */ (err).detail.sections));
+        return true;
+      },
+    );
   }
   assert.throws(() => run(ctx([])), /name a section/);
 });

@@ -49,7 +49,7 @@ The ledger is an append-only event log served by the `operator` Cloudflare Worke
 
 ### claude-proxy is optional here
 
-Resolve it as [improve](improve.md) and [judge](judge.md) do:
+claude-proxy is an _optional_ dependency of this command, unlike for [improve](improve.md) and [judge](judge.md). Resolve it as they do:
 
 <!-- include-block: shared/claude-proxy-checkout.md -->
 **claude-proxy is required unless this command declares it optional at its own step** (the last bullet below), and its location is not hardcoded — it comes from the environment, exactly as [revive](revive.md) resolves the transcript store.

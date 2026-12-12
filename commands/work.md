@@ -58,7 +58,7 @@ The ledger sits behind claude-proxy's `operator` Worker. A device that cannot re
 
 ### The CLI runs out of the claude-proxy checkout
 
-The `ideas` CLI lives in claude-proxy, which is an optional dependency here: if the checkout does not resolve, use the MCP tools below.
+The `ideas` CLI lives in claude-proxy, which is an _optional_ dependency here: if the checkout does not resolve, use the MCP tools below.
 
 <!-- include-block: shared/claude-proxy-checkout.md -->
 **claude-proxy is required unless this command declares it optional at its own step** (the last bullet below), and its location is not hardcoded — it comes from the environment, exactly as [revive](revive.md) resolves the transcript store.
