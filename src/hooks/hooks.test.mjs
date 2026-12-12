@@ -2481,6 +2481,55 @@ test('stop: a marker in earlier prose does not excuse a run that ends on a tool 
   assert.equal(hook(STOP, { session_id: 'n5', transcript_path: line }).decision, 'block');
 });
 
+// ── the return-marker reminder ──────────────────────────────────────────────────────
+
+/** A typed `/task` whose body states the marker rule, one piece of work, then `close`. */
+const commandRun = (close, body = 'End with `RETURN /<command>` on the last line.') => [
+  userRecord('<command-message>task</command-message>\n<command-name>/task</command-name>'),
+  userRecord([{ type: 'text', text: body }], true),
+  callRecord('w1/0', 'Edit', { file_path: '/w/a.ts' }),
+  resultsRecord('w1/0'),
+  assistantRecord('c1', { type: 'text', text: close }),
+];
+
+test('stop: a command close missing its return marker is asked once to resend it', () => {
+  const state = scratch();
+  const line = rawTranscript(commandRun('Shipped PR #9.'));
+  const event = { session_id: 'rm1', transcript_path: line, last_assistant_message: 'Shipped PR #9.' };
+  const first = hook(STOP, event, state);
+  assert.equal(first.decision, 'block');
+  assert.match(first.reason, /RETURN \/task/);
+  // The same invocation is never asked twice, so a run that disagrees can always end.
+  assert.deepEqual(hook(STOP, { ...event, stop_hook_active: true }, state), {});
+});
+
+test('stop: a command close carrying its return marker is left alone', () => {
+  const close = 'Shipped PR #9.\n\nRETURN /task';
+  const line = rawTranscript(commandRun(close));
+  assert.deepEqual(hook(STOP, { session_id: 'rm2', transcript_path: line, last_assistant_message: close }), {});
+});
+
+test('stop: the reminder reads the transcript when the harness sends no final text', () => {
+  const line = rawTranscript(commandRun('Shipped PR #9.'));
+  assert.equal(hook(STOP, { session_id: 'rm3', transcript_path: line }).decision, 'block');
+});
+
+test('stop: a command whose body never states the marker owes none', () => {
+  const line = rawTranscript(commandRun('Done.', 'Explain the last answer simply.'));
+  assert.deepEqual(hook(STOP, { session_id: 'rm4', transcript_path: line, last_assistant_message: 'Done.' }), {});
+});
+
+test('stop: a follow-up question typed mid-run owes no marker', () => {
+  const records = [
+    ...commandRun('Shipped PR #9.\n\nRETURN /task'),
+    userRecord('why did you pick that branch name?'),
+    assistantRecord('c2', { type: 'text', text: 'It follows the criteria.' }),
+  ];
+  const line = rawTranscript(records);
+  const answer = hook(STOP, { session_id: 'rm5', transcript_path: line, last_assistant_message: 'It follows the criteria.' });
+  assert.deepEqual(answer, {});
+});
+
 test('a headless claude shell out is recognized and another program’s -p is not', () => {
   assert.equal(headlessClaude('claude -p "do it"'), true);
   assert.equal(headlessClaude('claude --print --model opus "do it"'), true);

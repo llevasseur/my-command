@@ -302,6 +302,38 @@ export function returnMarker(turn) {
 }
 
 /**
+ * The command a text-only close owes `RETURN /<command>` for, or null. Owed only when the
+ * current prompt is a typed slash command whose loaded body states the marker rule, so a
+ * command from outside this bundle, a follow-up question, or a recap prompt owes nothing.
+ * `prompt` is the typed record's uuid, which keys the once-per-run reminder.
+ * @param {Record<string, any>[]} records
+ * @returns {{command: string, prompt: string} | null}
+ */
+export function owedReturn(records) {
+  const decoded = records.map(entry);
+  let at = -1;
+  for (let i = decoded.length - 1; i >= 0; i--) {
+    const rec = decoded[i];
+    if (rec.role !== 'user' || rec.meta || rec.content === null) continue;
+    if (!rec.content.some((b) => b.kind !== 'toolResult') || harnessNotice(rec.content)) continue;
+    at = i;
+    break;
+  }
+  if (at < 0) return null;
+  const textOf = (/** @type {Entry} */ rec) =>
+    (rec.content ?? []).map((b) => (b.kind === 'text' ? b.text : '')).join('\n');
+  const name = /<command-name>\s*(\/[A-Za-z0-9_:.-]+)\s*<\/command-name>/.exec(textOf(decoded[at]));
+  if (!name) return null;
+  let body = textOf(decoded[at]);
+  for (let i = at + 1; i < decoded.length; i++) {
+    const rec = decoded[i];
+    if (rec.role === 'user' && rec.meta) body += `\n${textOf(rec)}`;
+  }
+  if (!body.includes('RETURN /<command>')) return null;
+  return { command: name[1], prompt: decoded[at].uuid || String(at) };
+}
+
+/**
  * Whether a run this session set going is still running, so a stop here lands mid-pipeline
  * rather than at an ending. Three shapes count, because a pipeline pauses in all three: a
  * command invoked inline with `Skill`, a subagent dispatched with `Agent`, and a headless
