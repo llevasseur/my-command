@@ -181,13 +181,29 @@ Repeat until every check passes:
 2. Check that every `code.m` marker string occurs in its file's source block.
 3. Check that every node and edge id a step names exists in `NODES` or `EDGES`. Under
    `--template command-run`, also check that every node has one of the four kinds.
-4. When `playwright-cli` is on PATH, serve the file's directory on an ephemeral local port
-   (browsers block `file:` there), open it, step from the first step to the last, read the
-   console, then resize the viewport to 375px wide and step through again, then close the
-   session and stop the server. A console error other than a missing favicon, a
-   `marker not found:` warning, or any step at 375px where `document.documentElement.scrollWidth`
-   exceeds the viewport width or a card's code scrolls sideways, is a failure. When the tool is
-   absent, say the page was checked rather than rendered. **Do not install a browser to satisfy this step.**
+4. When `playwright-cli` is on PATH, serve the page with `my-command-tools app start --static
+   <page>` (browsers block `file:` there) and open the URL it prints under `pages`. Step from
+   the first step to the last, read the console, then resize the viewport to 375px wide and
+   step through again, then close the session and run `my-command-tools app stop`. A console
+   error other than a missing favicon, a `marker not found:` warning, or any step at 375px where
+   `document.documentElement.scrollWidth` exceeds the viewport width or a card's code scrolls
+   sideways, is a failure. When the tool is absent, say the page was checked rather than
+   rendered. **Do not install a browser to satisfy this step.**
+5. **On a branch, leave evidence `/pr` can publish.** This applies when the run sits in a git
+   checkout and `my-command-tools state` reports `onDefaultBranch: false`, and item 4 rendered
+   the page.
+   - **Ask for the directory before capturing:** `my-command-tools shots dir` prints `shotsDir`,
+     this branch's open run directory in the keep, outside the checkout.
+   - **Capture into it during item 4's pass:** the first step, the last step, and one step at
+     375px, as `<slug>-first.png`, `<slug>-last.png` and `<slug>-375.png`.
+   - **Read each image back** and write one `saw:` line for it, `<file> | <label> | <one
+     sentence on what it proves>`, judging the image rather than the fact that it saved.
+   - **Record once the checks end:** `my-command-tools shots record --tier playwright --verdict
+     <green when every check passed, red otherwise> --rounds <passes> --shot "<saw: payload>"`
+     once per image, plus one `--gap "<text>"` for what the images do not show, such as the
+     steps between first and last. Without that record `/pr` publishes none of them.
+   - On the default branch, outside a repository, or with no `playwright-cli`, capture and
+     record nothing, and say which of those held.
 
 When Step 1 chose a vault, file the verified page there now, with a body that names the subject,
 the panel set and the step count.
@@ -204,7 +220,8 @@ the panel set and the step count.
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.
 - Do not edit the repository's source to make the artifact easier to draw. This command writes
-  one file, records it in the store's index, and commits nothing.
+  one file, records it in the store's index, and commits nothing. On a branch, its screenshots
+  go to the keep outside the checkout, never into the repository.
 - <!-- include: shared/classifier-refusal.md -->A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head <file>; ls -l <dir>`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! <command>`.<!-- /include -->
 - <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
@@ -236,5 +253,5 @@ the panel set and the step count.
 
 Lead with the file path and the panel set. For a throwaway page, add its expiry and the keep
 command. Then give the step count, every `illustrative` claim by step title, what verification
-ran and its result, and any gap — a step that could not be sourced, a panel that was dropped for
+ran and its result, each screenshot recorded with its path and `saw:` sentence, and any gap — a step that could not be sourced, a panel that was dropped for
 lack of material.

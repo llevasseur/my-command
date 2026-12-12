@@ -106,13 +106,24 @@ refs add `compare`.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
    and edge id a step names exists; under `--template command-run`, also that every node has one
-   of the four kinds. When `playwright-cli` is on PATH, serve the directory on an
-   ephemeral local port, open the page, step from first to last, read the console, resize the
-   viewport to 375px wide and step through again, then close the session and stop the server;
+   of the four kinds. When `playwright-cli` is on PATH, serve the page with
+   `my-command-tools app start --static <page>`, open the URL it prints under `pages`, step from
+   first to last, read the console, resize the viewport to 375px wide and step through again,
+   then close the session and run `my-command-tools app stop`;
    any console error but a missing favicon, a `marker not found:` warning, or any step at 375px
    where `document.documentElement.scrollWidth` exceeds the viewport width or a card's code
    scrolls sideways, fails. Without the tool, say the page was checked rather than
-   rendered, and do not install a browser for it. When step 1 chose a vault, file the verified
+   rendered, and do not install a browser for it. **On a branch, leave evidence the
+   pull-request workflow can publish:** when the run sits in a git checkout whose branch is not
+   the default one and the page was rendered, ask `my-command-tools shots dir` for the directory
+   before capturing, save the first step, the last step and one step at 375px into it as
+   `<slug>-first.png`, `<slug>-last.png` and `<slug>-375.png`, read each image back into one
+   line, `<file> | <label> | <one sentence on what it proves>`, and once the checks end run
+   `my-command-tools shots record --tier playwright --verdict <green, or red if a check still
+   fails> --rounds <passes>` with one `--shot` per line and one `--gap` for what the images do
+   not show. Without that record nothing is published. On the default branch, outside a
+   repository, or without the browser tool, capture and record nothing and say which held.
+   When step 1 chose a vault, file the verified
    page there: write a short Markdown body naming the subject, the panel set and the step count,
    then run `my-command-tools bundle new <vault> artifacts "<title>" --body-file <body> --attach
    <page>`, which commits both in the vault's own repository. Report the entry's `path`.
@@ -129,7 +140,8 @@ refs add `compare`.
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.
 - Do not edit the repository's source to make the artifact easier to draw. This skill writes one
-  file, records it in the store's index, and commits nothing.
+  file, records it in the store's index, and commits nothing. On a branch its screenshots go to
+  the keep outside the checkout, never into the repository.
 
 ## Closing turn
 
