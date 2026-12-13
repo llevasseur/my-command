@@ -564,9 +564,7 @@ export function parseShotNote(value) {
 /**
  * The `saw:` and `gap:` lines of a verifier's reply, taken as written.
  *
- * A caller hands the reply over as a file rather than retyping each line as a `--shot`, which
- * is where a long round lost lines: 27 screenshots read back, 12 retyped. Every other line is
- * ignored, so the whole reply can go in unedited. Each `saw:` payload comes back as written,
+ * Every other line is ignored, so the whole reply can go in unedited. Each `saw:` payload comes back as written,
  * `<file> | <label> | <sentence>`, for `parseShotNote`; one that does not split into three
  * parts comes back under `bad` for the caller to refuse.
  * @param {string} text
@@ -921,9 +919,8 @@ export function resolveFailure(cwd, branch, id, provenance, note) {
 /**
  * Add read-back lines to a run that is already recorded.
  *
- * This is the pass that labels a shot the record missed: somebody opens the image in the keep,
- * writes its label and sentence, and it lands in the same `verdict.json` the verifier's lines
- * did. A note for a shot that already has one replaces it. The file's modification time is
+ * Labels a shot the record missed, in the same `verdict.json` the verifier's lines went to.
+ * A note for a shot that already has one replaces it. The file's modification time is
  * restored afterwards for the reason `resolveFailure` gives: the order of runs is read off it.
  * @param {string} cwd @param {string} branch @param {string} run @param {ShotNote[]} notes
  * @returns {{file: string, run: string, described: string[]}}

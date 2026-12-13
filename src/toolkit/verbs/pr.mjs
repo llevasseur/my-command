@@ -417,8 +417,7 @@ function commentReport(cwd, slug, shots, latest, number) {
     const same = newest(ours.filter(covers));
     earlier = newest(ours.filter((c) => !covers(c)))?.url;
     plan = earlier || !shots.merged ? latest : shots.merged;
-    // Nothing goes up while a shot has no label: a captionless image proves nothing to a
-    // reviewer, and the caller can fix it in the keep and run `pr` again.
+    // Nothing goes up while a shot has no label.
     if (plan.unlabelled.length) return unlabelledReport(plan);
     posted = postShotsComment(cwd, number, plan, earlier);
     if (posted.url && same && same.url !== posted.url && slug) deleteShotsComment(cwd, slug, same.id);

@@ -238,8 +238,7 @@ function record(ctx, cwd) {
   const failures = [...byId.values()];
   if (failures.length) record.failures = failures;
 
-  // Refused before the write rather than reported after it: once the record exists, the gap
-  // surfaces only when `pr` meets it on an open PR.
+  // Refused before the write, since a written record hides the gap until `pr`.
   const check = (/** @type {string} */ dir) => {
     const missing = collectShots(dir).filter((name) => !noteFor(notes, name));
     if (!missing.length) return;
