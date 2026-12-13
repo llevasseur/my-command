@@ -678,8 +678,7 @@ function anchored(text, root) {
  *
  * A kill by explicit pid, a `pkill -P <pid>`/`-F <pidfile>`, and a pattern or `lsof` argument
  * carrying the root all pass. A pattern the shell computes (`"$PAT"`) is not judged. A command
- * carrying the `KILL_OVERRIDE` assignment passes whole: a machine-wide kill can be what was
- * asked for, and the caller says so in the command rather than by re-sending it.
+ * carrying the `KILL_OVERRIDE` assignment passes whole.
  * @param {string} command @param {string} root the run's worktree root, absolute
  * @returns {{via: string, target: string} | null}
  */

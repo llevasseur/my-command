@@ -278,8 +278,7 @@ function worktreeRoot(cwd) {
 /**
  * Refuse a process kill whose target is chosen machine-wide — `pkill -f <pattern>`, `killall
  * <name>`, `pgrep …`/`lsof -t …` fed to `kill` — unless the pattern carries this run's worktree
- * path. A name or a port is shared by every checkout on the device: a verify run cleaning up its
- * own Vite with `pkill -f vite` took down another repository's dev servers along with it.
+ * path.
  * @param {import('./lib/io.mjs').HookEvent} event @param {string} session
  * @returns {boolean} true when the call was denied
  */
