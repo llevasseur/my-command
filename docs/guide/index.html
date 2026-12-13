@@ -55,7 +55,7 @@
   .nav h2 { margin: 10px 0 2px; font-size: 0.8125rem; font-weight: 500; color: var(--soft); }
   .nav h2 button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; }
   .nav h2 button:hover { background: var(--chip); color: var(--ink); }
-  .nav h2 button::after { content: ""; flex: none; width: 6px; height: 6px; margin-right: 3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s ease; }
+  .nav h2 button::after { content: ""; flex: none; width: 6px; height: 6px; margin-right: 3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.22s var(--ease-out); }
   .nav h2 button[aria-expanded="false"]::after { transform: rotate(-45deg); }
   .nav ul { list-style: none; margin: 0; padding: 0; }
   .nav ul[hidden] { display: none; }
@@ -168,18 +168,19 @@
     .topbar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 10; padding: 8px 12px 8px 20px; background: var(--page); border-bottom: 1px solid var(--line); }
     .topbar a { margin-right: auto; font-weight: 600; text-decoration: none; }
     #menu { font: inherit; font-size: 0.9375rem; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
-    .side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.2s ease, visibility 0.2s; visibility: hidden; }
+    .side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.24s var(--ease-out), visibility 0.24s; visibility: hidden; }
     .nav-open .side { transform: none; visibility: visible; }
     .side .tools { display: none; }
-    .scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); }
-    .nav-open .scrim { display: block; }
+    /* The scrim fades with the drawer rather than popping in, by opacity alone. */
+    .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity 0.24s var(--ease-out), visibility 0.24s; }
+    .nav-open .scrim { opacity: 1; visibility: visible; }
     main { padding-top: 36px; }
     .pager { grid-template-columns: 1fr; }
     .pager a.next { grid-column: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
     .caret { animation: none; }
-    .side, .nav h2 button::after { transition: none; }
+    .side, .scrim, .nav h2 button::after { transition: none; }
   }
 
   :root {
@@ -232,6 +233,7 @@
     const PAGE_TITLES = { "": "Overview", choose: "Pick a command", ideas: "Shared ideas" };
     const ORDER = NAV.flatMap((group) => group.pages);
     const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
     const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const cmdLink = (id) => `<a class="cmd" href="#/${id}">/${id}</a>`;
@@ -344,13 +346,44 @@
       } catch {}
       nav.innerHTML = NAV.map((group, at) => {
         const open = !folded.has(group.title);
-        return `<h2><button type="button" aria-expanded="${open}" aria-controls="nav-${at}">${group.title}</button></h2><ul id="nav-${at}"${open ? "" : " hidden"}>${group.pages
+        return `<div class="group"><h2><button type="button" aria-expanded="${open}" aria-controls="nav-${at}">${group.title}</button></h2><ul id="nav-${at}"${open ? "" : " hidden"}>${group.pages
           .map((id) => `<li><a href="#/${id}" data-page="${id}"${isCmd(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
-          .join("")}</ul>`;
+          .join("")}</ul></div>`;
       }).join("");
-      const setGroup = (button, open) => {
+      // Folding a group moves the groups under it. Animating the list's height would lay the page
+      // out every frame, so the change lands at once and each later group slides from where it was
+      // to where it now is by transform alone (FLIP), while the opened links fade in.
+      const slide = (els, change) => {
+        if (!motion) return change();
+        const before = els.map((el) => el.getBoundingClientRect().top);
+        for (const el of els) for (const a of el.getAnimations()) a.cancel();
+        change();
+        // Read every position before starting any animation: a read after an animate() call lays out again.
+        const after = els.map((el) => el.getBoundingClientRect().top);
+        els.forEach((el, k) => {
+          const dy = before[k] - after[k];
+          if (dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: EASE });
+        });
+      };
+      const setGroup = (button, open, animate = false) => {
+        const list = document.getElementById(button.getAttribute("aria-controls"));
         button.setAttribute("aria-expanded", String(open));
-        document.getElementById(button.getAttribute("aria-controls")).hidden = !open;
+        const below = [...nav.children].slice([...nav.children].indexOf(list.parentElement) + 1);
+        const change = () => {
+          list.hidden = !open;
+        };
+        if (animate) slide([...below, document.querySelector(".side-foot")], change);
+        else change();
+        if (animate && open && motion) {
+          for (const [k, li] of [...list.children].entries()) {
+            li.animate([{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "none" }], {
+              duration: 200,
+              easing: EASE,
+              delay: Math.min(k * 20, 120),
+              fill: "backwards",
+            });
+          }
+        }
         if (open) folded.delete(button.textContent);
         else folded.add(button.textContent);
         try {
@@ -359,7 +392,7 @@
       };
       nav.addEventListener("click", (event) => {
         const button = event.target.closest("h2 button");
-        if (button) setGroup(button, button.getAttribute("aria-expanded") !== "true");
+        if (button) setGroup(button, button.getAttribute("aria-expanded") !== "true", true);
       });
 
       const menu = document.getElementById("menu");
@@ -406,15 +439,27 @@
         sideToggle.title = word;
         sideToggle.lastElementChild.textContent = word;
       };
+      // The rail snaps to its new width; the page beside it slides over from where it was, and an
+      // opening menu fades in. Transform and opacity only, so neither lays the page out per frame.
       sideToggle.addEventListener("click", () => {
         const collapse = root.dataset.side !== "collapsed";
+        const from = main.getBoundingClientRect().left;
+        for (const a of main.getAnimations()) a.cancel();
         if (collapse) root.dataset.side = "collapsed";
         else delete root.dataset.side;
         try {
           localStorage.setItem("mc-guide-side", collapse ? "collapsed" : "open");
         } catch {}
         paintSide();
-        });
+        if (!motion) return;
+        const dx = from - main.getBoundingClientRect().left;
+        if (dx) main.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: 240, easing: EASE });
+        if (!collapse) {
+          for (const el of document.querySelectorAll(".side > :not(.side-head), .side .brand")) {
+            el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, easing: EASE, fill: "backwards" });
+          }
+        }
+      });
       paintSide();
 
       const THEME_KEY = "mc-guide-theme";

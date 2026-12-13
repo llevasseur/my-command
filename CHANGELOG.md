@@ -11,6 +11,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 - **Walkthroughs hold 60 fps.** Packets were SVG `<animateMotion>`, which laid out and repainted the whole dataflow every frame, forever. They are now HTML dots moved by `transform`, which the compositor runs, so the page does no layout or paint between steps. They pause off screen and hold still under reduced motion. A step change fades the highlight instead of rebuilding the diagram and code panel.
 - **The guide drops anime.js, Shoelace and Google Fonts.** Its motion is CSS and `element.animate()` on transform and opacity, its tabs are native buttons modelled on transitions.dev's sliding tabs, and its two fonts ship beside the page.
+- **The guide's menu moves.** Folding a group slides the groups under it into place over 220ms, and an opened group's links fade in. Collapsing or expanding the sidebar slides the page beside it, and the mobile drawer's backdrop fades with it. All of it moves by transform and opacity, and none of it runs under reduced motion.
 - **One walkthrough player.** `node scripts/build-guide.mjs` copies the `/artifact` player into every walkthrough, and `check:guide` fails on an animation the compositor cannot run.
 
 ### Added
