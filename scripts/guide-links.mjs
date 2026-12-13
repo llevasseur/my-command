@@ -94,7 +94,6 @@ export const walkthroughProblems = (root, name, html) => {
     const shown = source.replace(/<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g, '');
     const gone = excerptLines(blocks[key] ?? '').filter((line) => !source.includes(line) && !shown.includes(line));
     for (const line of gone) problems.push(`${where} quotes a line ${path} no longer has: "${line.slice(0, 80)}"`);
-    // The player expands an elision from this copy, so a stale one would open onto old text.
     if (full[key] !== source) {
       problems.push(
         `${where} ${key in full ? 'embeds a stale copy of' : 'does not embed'} ${path}; run \`node scripts/build-guide.mjs\``,
