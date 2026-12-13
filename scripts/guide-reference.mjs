@@ -32,16 +32,21 @@ export const listVerbs = (root) =>
 export const listAgents = (root) => names(join(root, 'agents'), (f) => f.endsWith('.md'));
 
 // Each verb's `usage`, read the way the CLI reads it: by importing the module. One child process
-// for all of them keeps the build synchronous.
+// for all of them keeps the build synchronous. Some usage text embeds `homedir()`, so the child
+// runs under a placeholder HOME that is written back as `~`; otherwise the page differs per machine.
+const HOME_MARK = '/__guide_home__';
 const readUsages = (root, verbs) => {
   if (!verbs.length) return {};
   const dir = pathToFileURL(join(root, 'src', 'toolkit', 'verbs')).href;
   const code = `const out = {};
 for (const v of ${JSON.stringify(verbs)}) out[v] = (await import(${JSON.stringify(dir)} + '/' + v + '.mjs')).usage ?? '';
 process.stdout.write(JSON.stringify(out));`;
-  return JSON.parse(
-    execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: root, encoding: 'utf8' }),
+  const env = { ...process.env, HOME: HOME_MARK, USERPROFILE: HOME_MARK };
+  const out = JSON.parse(
+    execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: root, encoding: 'utf8', env }),
   );
+  for (const v of Object.keys(out)) out[v] = String(out[v]).replaceAll(HOME_MARK, '~');
+  return out;
 };
 
 const tidy = (text) => text.replace(/\s+/g, ' ').trim();
