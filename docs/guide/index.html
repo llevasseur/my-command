@@ -171,7 +171,7 @@
     .side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.24s var(--ease-out), visibility 0.24s; visibility: hidden; }
     .nav-open .side { transform: none; visibility: visible; }
     .side .tools { display: none; }
-    /* The scrim fades with the drawer rather than popping in, by opacity alone. */
+    /* The scrim fades with the drawer, by opacity. */
     .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity 0.24s var(--ease-out), visibility 0.24s; }
     .nav-open .scrim { opacity: 1; visibility: visible; }
     main { padding-top: 36px; }
@@ -350,9 +350,8 @@
           .map((id) => `<li><a href="#/${id}" data-page="${id}"${isCmd(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
           .join("")}</ul></div>`;
       }).join("");
-      // Folding a group moves the groups under it. Animating the list's height would lay the page
-      // out every frame, so the change lands at once and each later group slides from where it was
-      // to where it now is by transform alone (FLIP), while the opened links fade in.
+      // A fold lands at once; each later group slides from its old position by transform (FLIP).
+      // Animating the list's height would lay the page out every frame.
       const slide = (els, change) => {
         if (!motion) return change();
         const before = els.map((el) => el.getBoundingClientRect().top);
@@ -439,8 +438,7 @@
         sideToggle.title = word;
         sideToggle.lastElementChild.textContent = word;
       };
-      // The rail snaps to its new width; the page beside it slides over from where it was, and an
-      // opening menu fades in. Transform and opacity only, so neither lays the page out per frame.
+      // The rail snaps to its width; the page beside it slides from its old position and an opening menu fades in.
       sideToggle.addEventListener("click", () => {
         const collapse = root.dataset.side !== "collapsed";
         const from = main.getBoundingClientRect().left;
