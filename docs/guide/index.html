@@ -542,17 +542,33 @@
       ),
   };
 
-  // Set when "Open full screen" is followed, so coming back from the walkthrough reopens the tab it was opened from.
+  // Set when "Open full screen" or a box in the walkthrough is followed, so coming back reopens the
+  // walkthrough tab, and for a box, the step the reader left.
   const RETURN_KEY = "mc-guide-return";
+  const RETURN_STEP_KEY = "mc-guide-return-step";
   const takeReturn = (id) => {
     try {
       const back = sessionStorage.getItem(RETURN_KEY) === id;
+      const step = Number(sessionStorage.getItem(RETURN_STEP_KEY)) || 0;
       sessionStorage.removeItem(RETURN_KEY);
-      return back;
+      sessionStorage.removeItem(RETURN_STEP_KEY);
+      return back ? { step } : null;
     } catch {
-      return false;
+      return null;
     }
   };
+
+  // A box in an embedded walkthrough posts the page it opens instead of navigating its frame.
+  addEventListener("message", (event) => {
+    const to = event.data?.mcFollow;
+    const from = [...document.querySelectorAll(".walk-frame")].some((frame) => frame.contentWindow === event.source);
+    if (!from || typeof to !== "string" || !to.startsWith("#/")) return;
+    try {
+      sessionStorage.setItem(RETURN_KEY, location.hash.replace(/^#\/?/, ""));
+      sessionStorage.setItem(RETURN_STEP_KEY, String(Number(event.data.mcStep) || 1));
+    } catch {}
+    location.hash = to;
+  });
 
   const command = (h, id) => {
     const k = h.commandParts(id);
@@ -656,6 +672,9 @@
     render: (id, h) => (pages[id] ?? command)(h, id),
     after: (main, id) => {
       const tabs = setupTabs(main);
+      const back = takeReturn(id);
+      const frame = main.querySelector(".walk-frame[data-src]");
+      if (frame && back?.step) frame.dataset.src += `#s=${back.step}`;
       loadFrames(main);
       main.querySelector("[data-full]")?.addEventListener("click", (event) => {
         try {
@@ -664,7 +683,7 @@
       });
       rise(main.querySelectorAll(".a-id > *"));
       rise(main.querySelectorAll(".steps li, .links li, .pick tbody tr, .crow"), 120);
-      if (tabs && takeReturn(id)) tabs.show("walk", false);
+      if (tabs && back) tabs.show("walk", false);
     },
   });
 </script>

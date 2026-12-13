@@ -34,6 +34,9 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
 .node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
 .node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
 .legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
@@ -62,7 +65,7 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}d
 #tabs button.on{color:var(--ink);border-color:var(--accent)}
 /* A step change fades colours for 250ms; between steps nothing repaints. */
 .node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
-@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button{transition:none}}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
 @media (max-width:860px){.grid{grid-template-columns:1fr}}
 @media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
 /* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
@@ -523,6 +526,8 @@ addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme ==
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
 paint(root.dataset.theme);
 if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
 const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
 const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
 if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
@@ -549,7 +554,19 @@ if (PANELS.includes('flow')) {
     g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
     if (n.kind) g.dataset.kind = n.kind;
     g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
-    svg.append(g); flowEl.nodes[n.id] = g;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
   }
   svg.append(...labels);
 }
@@ -730,6 +747,8 @@ function go(k) {
   if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
   if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
   [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
 }
 
 function play() {
@@ -739,7 +758,9 @@ function play() {
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
 addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
-go(0);
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
 })();
 </script>
 </body>

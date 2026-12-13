@@ -396,3 +396,19 @@ test('--check fails on a marker its own excerpt does not quote', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('--check fails when a box names a page it does not link, and a build links it', () => {
+  const root = fixture(['alpha', 'beta'], nav('alpha', 'beta'));
+  try {
+    const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
+    const nodes = 'const NODES = [\n  {"id":"b","label":"/beta","kind":"command"},\n];\n';
+    writeFileSync(page, walkthrough('alpha').replace('<script>\nconst STEPS', `<script>\n${nodes}const STEPS`));
+    stampAll(root, ['alpha', 'beta']);
+    assert.ok(buildGuide(root, { check: true }).problems.some((p) => p.includes('does not link "b"')));
+    buildGuide(root);
+    assert.match(readFileSync(page, 'utf8'), /id="node-links">\{"b":"\.\.\/index\.html#\/beta"\}/);
+    assert.deepEqual(buildGuide(root, { check: true }).problems, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

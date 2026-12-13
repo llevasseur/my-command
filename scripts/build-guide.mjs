@@ -31,6 +31,7 @@ import {
   renderLinks,
   walkthroughProblems,
 } from './guide-links.mjs';
+import { nodeLinkProblems, syncNodeLinks } from './guide-nodes.mjs';
 import { motionProblems, playerProblems, syncPlayer } from './guide-player.mjs';
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -245,6 +246,7 @@ export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
   const commands = listCommands(root);
   const problems = curatedProblems(loadCurated(root), commands);
   const data = collect(root);
+  const pages = { commands, tools: [], agents: [] };
   for (const [name, c] of Object.entries(data)) {
     if (!c.walkthrough) {
       problems.push(`/${name} has no walkthrough at docs/guide/${walkthroughHref(name)}`);
@@ -253,11 +255,15 @@ export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
     const pagePath = join(root, 'docs', 'guide', c.walkthrough);
     let html = readFileSync(pagePath, 'utf8');
     if (!check) {
-      const fixed = syncPlayer(root, fillSources(root, fixClaims(root, html)));
+      const fixed = syncNodeLinks(syncPlayer(root, fillSources(root, fixClaims(root, html))), pages, 1, name);
       if (fixed !== html) writeFileSync(pagePath, fixed);
       html = fixed;
     }
-    problems.push(...walkthroughProblems(root, name, html), ...playerProblems(root, name, html));
+    problems.push(
+      ...walkthroughProblems(root, name, html),
+      ...playerProblems(root, name, html),
+      ...nodeLinkProblems(`docs/guide/${c.walkthrough}`, html, pages, 1, name),
+    );
   }
   problems.push(...motionProblems(root));
   const links = readLinks(root);

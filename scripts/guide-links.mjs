@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { stripNodeLinks } from './guide-nodes.mjs';
 import { playerParts } from './guide-player.mjs';
 
 export const LINKS_PATH = join('docs', 'guide', 'links.json');
@@ -185,13 +186,14 @@ export const fillSources = (root, html) => {
 // What a link hash covers. Shared-snippet text expanded into a command is left out, so editing
 // a snippet that every command includes does not ask for 37 reviews; claim line numbers and the
 // full source copies are left out of a walkthrough, so a change `build-guide` repairs does not either.
-// So are its style and player, which `build-guide` copies from the template.
+// So are its style and player, which `build-guide` copies from the template, and its node links,
+// which `build-guide` derives from the pages the guide has.
 const normalise = {
   command: (text) => text.replace(/(<!-- include(?:-block)?: [^>]+ -->)[\s\S]*?<!-- \/include(?:-block)? -->/g, '$1'),
   skill: (text) => text,
   doc: (text) => text,
   walkthrough: (text) =>
-    text
+    stripNodeLinks(text)
       .replace(/("ref":"[^":]+):\d+"/g, '$1"')
       .replace(/\n?<script type="text\/plain" id="full-[\w-]+">[\s\S]*?<\/script>/g, '')
       .split(playerParts(text).style ?? '\0')
