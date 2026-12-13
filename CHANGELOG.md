@@ -7,6 +7,10 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-13
 
+### Changed
+
+- **`/artifact` writes as many steps as the subject needs.** The 8-to-15 step range is gone: a single request can play in five steps and a multi-service pipeline in thirty, so a complex flow is no longer squeezed into fifteen moments. See [artifact](docs/features/artifact.md).
+
 ### Added
 
 - **Walkthrough boxes open their pages.** Click a command, `my-command-tools` verb or subagent box in any walkthrough to open its guide page. Browser Back returns to the step you left, both full screen and inside the guide, because the step is kept in the URL as `#s=<n>`.
