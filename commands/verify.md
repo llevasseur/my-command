@@ -169,7 +169,7 @@ carry the worktree path.
 
 ```
 my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n> \
-  --shot "<file> | <label> | <sentence>" --shot "..." --gap "<what was not proven>" \
+  --saw-file <every round's reply, saved in round order> \
   --failure "<gate> | <what it said>" --failure "..."
 ```
 
@@ -184,10 +184,11 @@ one — a `red` loop's screenshots are the ones a reviewer most needs, and the v
 withholds them. A run that took no screenshots still records, because the record costs nothing
 and its absence is what `/my-command:pr` reports as a warning.
 
-**One `--shot` per screenshot, carrying the verifier's last `saw:` payload for that file
-verbatim, and one `--gap` per `gap:` line.** `/my-command:pr` publishes those words under each image and
-never writes its own: a shot recorded without one is published as unlabelled, and the verb names
-it under `undescribed` so you can go back for the line. The last `--shot` for a file wins.
+**One line per screenshot, carrying the verifier's last `saw:` payload for that file
+verbatim, and one gap per `gap:` line.** `/my-command:pr` publishes those words under each image and never
+writes its own. The last line for a file wins, and a `--shot` wins over a `--saw-file` line.
+
+<!-- include: shared/label-every-shot.md -->**Every screenshot has a label and a sentence before anything is published.** Save the verifier's reply, with its `saw:` and `gap:` lines unchanged, to a file with `Write`, and pass that file as `shots record --saw-file <path>` instead of retyping each line as a `--shot`. Lines go missing when a long round is retyped. While any image in the run has no line, `shots record` refuses and writes nothing. It lists each such image under `undescribed`, by its absolute path in the shots folder. For each one, open the image at that path with `Read` (in the shots folder, never on the PR) and write `--shot "<file> | <label> | <sentence>"` from what it shows: a label of a few words that names the view, and one sentence on what it proves, or a sentence that says it proves nothing. Then record again. To add a missing line to a run that is already recorded, use `shots describe --shot "<absolute path> | <label> | <sentence>"`.<!-- /include -->
 
 **One `--failure` per failure this loop hit, whether it was fixed along the way or was still
 standing at the end.** `<gate> | <what it said>` — the gate, check or assertion that failed, and

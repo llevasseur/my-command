@@ -62,9 +62,19 @@ open.
      two-column grid, and the comment closes with "What these shots do not
      prove". The gate is the tier the verification loop recorded beside the
      images, not the diff or the verdict. The labels, sentences, and gaps are
-     the verifier's own read-back as the verification loop recorded them, never
-     written at publish time; a shot recorded without one is published as
-     unlabelled and named in the warning. The caption says the images were
+     the verifier's own read-back as the verification loop recorded them. A shot
+     with no recorded line is never published: the helper posts no screenshot
+     comment and lists each unlabelled image by its absolute path in the
+     device's shots folder. The PR itself is already created or updated. For
+     each listed image, use its `saw:` line from what verification handed over,
+     unchanged, if there is one; otherwise open the image at that path in the
+     shots folder (never on the PR), look at it, and write a label of a few
+     words naming the view and one sentence on what it proves, or that it
+     proves nothing. Record them all with one
+     `my-command-tools shots describe --shot "<absolute path> | <label> | <sentence>"`
+     call, one `--shot` per image, then run the same publish call again once
+     nothing is left undescribed. Never invent a claim the image does not show,
+     and never switch screenshots off to get past this. The caption says the images were
      captured and inspected, which is what that tier means.
      The helper moves the image bytes itself and reports the count, tier, and
      verdict. There is one route and every repository takes it whatever its

@@ -187,7 +187,9 @@ Step 2.5 asked whether the code reads well; this asks whether it works in the re
 
 Green or red, Step 3 runs and the PR opens with the verdict and round count in its description. Nothing here blocks a merge (`agents/mycommand-verifier.md` states why).
 
-Repo-wide smoke scenarios are off by default; persisted browser specs are out of scope, and the verifier's specs and logs are scratch under `$CLAUDE_JOB_DIR/tmp`. Screenshots land in `shotsDir` under `~/.my-command/shots/<repo>/<branch>/`, outside the workspace. When the loop ends, whatever the verdict, run `my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n>` with one `--shot "<file> | <label> | <sentence>"` per screenshot (its latest `saw:`) and one `--gap "<text>"` per gap, plus `--dir <path>` when the screenshots landed outside `shotsDir`. `/my-command:pr` publishes screenshots only from that record: for a browser tier, or `http` with at least one `--shot`. A shot without `--shot` publishes unlabelled; `<view>-before.png` and `<view>-after.png` become one before/after row.
+Repo-wide smoke scenarios are off by default; persisted browser specs are out of scope, and the verifier's specs and logs are scratch under `$CLAUDE_JOB_DIR/tmp`. Screenshots land in `shotsDir` under `~/.my-command/shots/<repo>/<branch>/`, outside the workspace. When the loop ends, whatever the verdict, run `my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n> --saw-file <every round's reply, saved in round order>`, plus `--dir <path>` when the screenshots landed outside `shotsDir`. `/my-command:pr` publishes screenshots only from that record: for a browser tier, or `http` with at least one line. `<view>-before.png` and `<view>-after.png` become one before/after row.
+
+<!-- include: shared/label-every-shot.md -->**Every screenshot has a label and a sentence before anything is published.** Save the verifier's reply, with its `saw:` and `gap:` lines unchanged, to a file with `Write`, and pass that file as `shots record --saw-file <path>` instead of retyping each line as a `--shot`. Lines go missing when a long round is retyped. While any image in the run has no line, `shots record` refuses and writes nothing. It lists each such image under `undescribed`, by its absolute path in the shots folder. For each one, open the image at that path with `Read` (in the shots folder, never on the PR) and write `--shot "<file> | <label> | <sentence>"` from what it shows: a label of a few words that names the view, and one sentence on what it proves, or a sentence that says it proves nothing. Then record again. To add a missing line to a run that is already recorded, use `shots describe --shot "<absolute path> | <label> | <sentence>"`.<!-- /include -->
 
 ## Step 3 — Clean, then PR (inline by default; one fresh subagent with `--sub`)
 
@@ -199,7 +201,7 @@ First confirm there is something to ship: `my-command-tools state`, with `--base
 Run `/my-command:clean` then `/my-command:pr` on this branch. `--sub` changes only where:
 
 - **Default:** both inline via the `Skill` tool, one after the other.
-- **`--sub`:** one `Agent` with `subagent_type: "mycommand-finisher"` runs both, never one each (shared context lets `/my-command:pr` see what `/my-command:clean` touched). The definition carries the role, so the prompt holds only the branch, worktree path, the base when it is not the default, and any `--draft`.
+- **`--sub`:** one `Agent` with `subagent_type: "mycommand-finisher"` runs both, never one each (shared context lets `/my-command:pr` see what `/my-command:clean` touched). The definition carries the role, so the prompt holds only the branch, worktree path, the base when it is not the default, any `--draft`, and the `--saw-file` path Step 2.6 recorded from, so a `shotsUnlabelled` pass in `/my-command:pr` starts from the verifier's own lines.
 
 A Step 0 command scheduled here runs in the same place as the pair.
 
