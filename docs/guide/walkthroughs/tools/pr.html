@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How my-command-tools pr pushes a branch and opens its pull request</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
+<main class="grid">
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<script type="text/plain" id="src-p">
+export function run(ctx) {
+// …
+  if (branch === def) throw new ToolkitError(`refusing to open a PR from the default branch (${def})`, { branch });
+// …
+  const authored = textArg(ctx.flags, 'body', 'body-file', { usage });
+// …
+  const title = str(ctx.flags.title)?.trim() || firstCommitSubject(cwd, str(ctx.flags.base));
+// …
+  const warnings = bodyWarnings(authored);
+// …
+  const push = exec('git', ['push', '-u', 'origin', 'HEAD'], { cwd });
+// …
+  const shots = screenshots(ctx, cwd, branch);
+  const existing = findExisting(cwd);
+// …
+    const merged = preserveAssets(authored, existing.body ?? '');
+// …
+    const args = ['pr', 'edit', String(existing.number), '--body', merged.body];
+// …
+  const args = ['pr', 'create', '--base', base, '--title', title, '--body', authored];
+// …
+  const attempt = ghWrite(cwd, args, {
+    restFallback: slug
+      ? restCall(cwd, 'POST', `repos/${slug.owner}/${slug.repo}/pulls`, {
+// …
+    throw new ToolkitError('gh pr create failed', {
+// …
+  return { ...result, ...shotsReport(cwd, slug, shots, result.number) };
+// …
+function findExisting(cwd) {
+  const r = exec('gh', ['pr', 'view', '--json', 'number,url,isDraft,title,state,body'], { cwd });
+// …
+    return pr &amp;&amp; pr.state === 'OPEN' ? pr : null;
+</script>
+<script type="text/plain" id="full-p">
+// `pr` — push the branch and create or update its pull request.
+// The prose stays with the caller; this verb owns the mechanics that are identical
+// every time: push, detect an existing PR, pick create-vs-edit, report number and URL.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { bool, str } from '../lib/flags.mjs';
+import { ghWrite, originSlug } from '../lib/gh.mjs';
+import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
+import { commitsSince, currentBranch, defaultBranch, repoRoot, resolveBase } from '../lib/repo.mjs';
+import { inSandbox } from '../lib/sandbox-root.mjs';
+import {
+  attachShots,
+  commentId,
+  deleteShotsComment,
+  findShotsComments,
+  postShotsComment,
+  verifyShotsComment,
+} from '../lib/shots.mjs';
+import { textArg } from '../lib/text-arg.mjs';
+
+// Reported, never enforced: no count of the caller's prose is worth refusing a PR over.
+// Bullets are counted alongside words because a four-paragraph body can come in under budget.
+const WORD_BUDGET = 400;
+const WORD_LIMIT = 600;
+
+// `/ab` worktree mode runs each command version on a throwaway branch under this prefix. Such
+// a branch is always previewed, so a version that forgets `--dry-run` still publishes nothing.
+export const AB_BRANCH_PREFIX = 'ab/';
+
+/**
+ * Whether the `ab/` preview guard holds: an `ab/` branch outside a sandbox clone, where
+ * `/ab --scenario` arms publish for real.
+ * @param {string} cwd @param {string} branch
+ */
+export function abGuard(cwd, branch) {
+  return branch.startsWith(AB_BRANCH_PREFIX) &amp;&amp; !inSandbox(cwd);
+}
+
+export const usage = `pr [--title &lt;text&gt;] --body-file &lt;path&gt; [--draft] [--base &lt;branch&gt;] [--retitle] [--no-shots] [--dry-run]
+
+Push the current branch and create or update its PR.
+
+  --title &lt;text&gt;      PR title. Defaults to the branch's first commit subject.
+                      Only applied to an existing PR when --retitle is given.
+  --body-file &lt;path&gt;  Read the PR description from this file. A description is multi-line
+                      by nature, so this is the form to reach for: write the file with the
+                      \`Write\` tool and pass its path, with no shell in between.
+                      Composing it on the command line means a heredoc, which the
+                      workflow gates refuse inside a worktree.
+  --body &lt;text&gt;       A short description given inline.
+  --draft             Create as a draft, or convert an existing non-draft PR to draft.
+                      An existing draft is never taken out of draft, flag or not.
+  --base &lt;branch&gt;     Target branch (default: the repo's default branch).
+  --retitle           Also update the title of an existing PR.
+  --no-shots          Do not embed the branch's screenshots, whatever the diff touched.
+  --dry-run           Push nothing and write nothing to GitHub. Print the title, the body
+                      exactly as it would be published, and whether it would create or
+                      update, and save that preview to \`pr-dry-run.json\` in the worktree's
+                      own git directory. \`gh\` is consulted only to tell create from update,
+                      and only when origin already has the branch: a branch never pushed
+                      cannot have a PR, so it reads as \`create\` with no call at all. A branch
+                      under \`${AB_BRANCH_PREFIX}\` is always previewed, flag or not, except in a
+                      repo under the sandbox root ($MY_COMMAND_SANDBOX_ROOT, then "root" in
+                      ~/.my-command/ab/config.json, then ~/.my-command/ab/sandboxes), where /ab --scenario arms publish for real.
+
+\`--body -\` reads the description from stdin, and the \`PreToolUse\` gate refuses that
+form on sight — the only way to put multi-line prose on stdin is a heredoc, and a
+heredoc is refused wholesale inside an isolated worktree. Use \`--body-file\`.
+
+Assets already in an existing PR's description — images, videos, GitHub attachment
+links — are always carried over into the new body. They are never dropped.
+
+A branch whose screenshots were taken by a **browser** tier, or by the \`http\` tier with a
+\`saw:\` read-back for its evidence pages, gets them published under a
+\`## Screenshots\` heading. An \`http\` caption says the images were rendered from recorded
+HTTP exchanges and were not loaded in a browser. Every image sits in a markdown table cell, even a lone one:
+a bold label naming the shot, the image, then one sentence on what it proves, all three
+taken from the verifier's own read-back as \`shots record --shot\` stored it. Before/after
+pairs share a row per view; the rest fill a two-column grid. The comment closes with
+"What these shots do not prove", listing the \`--gap\` entries. The gate is the tier
+\`shots record\` wrote beside the images, not the shape of the diff — so a backend change
+proven through a frontend that needed no edit still shows its screenshots, and the
+verdict itself never withholds them. **A missing label does**: while any shot the comment
+would carry has no record line, no comment is posted, and \`shotsUnlabelled\` lists each such
+image by absolute path. Open each one, add its line with \`shots describe\`, and run \`pr\`
+again; the PR itself is already created or updated.
+
+They land in one \`gh pr comment --attach\`, whatever the repository's visibility, which
+uploads each file to GitHub's own \`user-attachments\` CDN and renders under the reader's
+own credential. A re-run with the same images reuses the comment already posted. A branch
+verified more than once publishes the latest run's shots only, and when an earlier run's
+comment is already on the PR the new one links it as "Earlier captures: &lt;url&gt;" instead of
+re-uploading those images; every run's shots are merged into one comment only when no
+earlier comment exists. A comment covering the latest run with different images is
+replaced. \`screenshots\` reports the count, tier, and verdict, plus \`via: comment\`, the
+comment's URL, and \`earlier\` when it linked one.
+
+Once it is up, the comment is read back and checked: every attached file must have a
+\`user-attachments\` image URL in the body, no local path may be left behind, and each of
+those URLs must answer 2xx with image bytes. \`screenshots\` reports it as \`rendered\` and
+\`failed\` counts, and anything that does not render lands in \`shotsWarning\` — the PR is
+already open, so a dead image link is reported rather than raised. The same check runs on a
+comment reused from a previous run.
+
+A branch with no screenshots, one whose screenshots came from the \`static\` tier, and an
+\`http\` run with no read-back all publish nothing and say nothing. \`shotsWarning\` is left for what genuinely could not be
+published — images beside no recorded verdict, or a comment \`gh\` refused.
+
+The description's shape is measured, never enforced: a body over ${WORD_BUDGET} words, or one
+carrying no bullet at all, comes back as \`bodyWarnings\` alongside the PR that was still
+created or updated.
+
+A \`must be a collaborator\` rejection is resolved here — by retrying under a token
+belonging to the repository owner, then over REST — and never returned as an error.`;
+
+/**
+ * What is wrong with a description's shape. Empty when it is within budget and has a bullet.
+ * @param {string} body
+ * @returns {string[]}
+ */
+export function bodyWarnings(body) {
+  const words = body.split(/\s+/).filter(Boolean).length;
+
+  // A pasted diff is full of `- ` lines; counting them lets a prose body claim a bullet.
+  let fenced = false;
+  let bullets = 0;
+  for (const line of body.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (!fenced &amp;&amp; /^\s*[-*] /.test(line)) bullets += 1;
+  }
+
+  /** @type {string[]} */
+  const warnings = [];
+  if (words &gt; WORD_LIMIT) {
+    warnings.push(
+      `body is ${words} words, past the ${WORD_LIMIT}-word limit — it is being written for the author rather than the reviewer`,
+    );
+  } else if (words &gt; WORD_BUDGET) {
+    warnings.push(`body is ${words} words, over the ${WORD_BUDGET}-word target`);
+  }
+  if (bullets === 0 &amp;&amp; words &gt; 0) {
+    warnings.push('body has no bullets — a PR description is bullets and short headers, not prose');
+  }
+  return warnings;
+}
+
+/**
+ * The subject of the branch's first commit, used when `--title` is absent.
+ * @param {string} cwd @param {string} [base]
+ * @returns {string}
+ */
+function firstCommitSubject(cwd, base) {
+  const commits = commitsSince(cwd, resolveBase(cwd, base).sha);
+  const first = commits[commits.length - 1]?.subject?.trim();
+  if (!first) {
+    throw new UsageError('--title is required: the branch has no commit to take a subject from', { usage });
+  }
+  return first;
+}
+
+/**
+ * The REST equivalent of a `gh pr` write, as a JSON body on stdin. REST accepts the
+ * credential GraphQL rejects for a repo owned by another of the user's accounts, so it is
+ * the fallback that needs no second login present.
+ * @param {string} cwd @param {string} method @param {string} path @param {unknown} body
+ * @returns {() =&gt; import('../lib/proc.mjs').RunResult}
+ */
+function restCall(cwd, method, path, body) {
+  return () =&gt; exec('gh', ['api', '--method', method, path, '--input', '-'], { cwd, input: JSON.stringify(body) });
+}
+
+/**
+ * What the verb reports back — one shape for every path. `assetsPreserved` is an update's
+ * count; `bodyWarnings` appears only when the description's shape is worth flagging. A dry
+ * run reports `create` or `update` in the present tense, carries the `title` and `body` it
+ * would have published and the `preview` path, and has no `identity`, since nothing wrote.
+ * @typedef {object} PrResult
+ * @property {'created' | 'updated' | 'create' | 'update'} action
+ * @property {number | null} number
+ * @property {string | null} url
+ * @property {string} branch
+ * @property {boolean} draft
+ * @property {string} [identity]
+ * @property {boolean} [dryRun]
+ * @property {string} [title]
+ * @property {string} [body]
+ * @property {string} [preview]
+ * @property {string} [base]
+ * @property {number} [assetsPreserved]
+ * @property {string[]} [bodyWarnings]
+ * @property {Screenshots} [screenshots]
+ * @property {string} [shotsWarning]
+ * @property {string[]} [shotsUnlabelled]  Images withheld for want of a label, by absolute path.
+ */
+
+/**
+ * @typedef {object} Screenshots
+ * @property {number} count
+ * @property {'comment'} via   Where they were published. Only ever the attachment comment.
+ * @property {string} tier     The driver tier that took them.
+ * @property {string} verdict  The verdict the verification loop ended on.
+ * @property {string} comment  The attachment comment's URL.
+ * @property {number} rendered How many of them a reviewer actually sees.
+ * @property {number} failed   How many resolved to nothing, or to a path on this machine.
+ * @property {string} [earlier] The earlier run's screenshot comment, linked rather than re-posted.
+ */
+
+/** @param {import('../cli.mjs').Ctx} ctx */
+export function run(ctx) {
+  const cwd = repoRoot(ctx.cwd);
+  const branch = currentBranch(cwd);
+  const def = defaultBranch(cwd);
+
+  if (branch === def) throw new ToolkitError(`refusing to open a PR from the default branch (${def})`, { branch });
+
+  const authored = textArg(ctx.flags, 'body', 'body-file', { usage });
+  const draft = bool(ctx.flags.draft);
+  const base = str(ctx.flags.base) ?? def;
+  const title = str(ctx.flags.title)?.trim() || firstCommitSubject(cwd, str(ctx.flags.base));
+  // Measured on the prose the caller wrote, before the screenshot table is appended.
+  const warnings = bodyWarnings(authored);
+
+  if (bool(ctx.flags['dry-run']) || abGuard(cwd, branch)) {
+    return dryRun(ctx, cwd, { branch, base, title, authored, draft, warnings });
+  }
+
+  const push = exec('git', ['push', '-u', 'origin', 'HEAD'], { cwd });
+  if (!push.ok) throw new ToolkitError('git push failed', { code: push.code, stderr: push.stderr });
+
+  const slug = originSlug(cwd);
+  const shots = screenshots(ctx, cwd, branch);
+  const existing = findExisting(cwd);
+
+  if (existing) {
+    const merged = preserveAssets(authored, existing.body ?? '');
+    const retitle = bool(ctx.flags.retitle);
+    const args = ['pr', 'edit', String(existing.number), '--body', merged.body];
+    if (retitle) args.push('--title', title);
+    // The REST fallback carries what the `gh` call above carries: the body always, the
+    // title only on a retitle.
+    /** @type {{body: string, title?: string}} */
+    const patch = { body: merged.body };
+    if (retitle) patch.title = title;
+    const attempt = ghWrite(cwd, args, {
+      restFallback: slug
+        ? restCall(cwd, 'PATCH', `repos/${slug.owner}/${slug.repo}/pulls/${existing.number}`, patch)
+        : undefined,
+    });
+    const edited = attempt.result;
+    if (!edited.ok) {
+      throw new ToolkitError('gh pr edit failed', {
+        code: edited.code,
+        stderr: edited.stderr,
+        identity: attempt.identity,
+      });
+    }
+    // Only ever move a PR toward draft on request; never silently flip an existing
+    // draft to ready, which would put it in front of reviewers early.
+    if (draft &amp;&amp; !existing.isDraft) exec('gh', ['pr', 'ready', String(existing.number), '--undo'], { cwd });
+    /** @type {PrResult} */
+    const result = {
+      action: 'updated',
+      number: existing.number,
+      url: existing.url,
+      branch,
+      draft: draft || existing.isDraft,
+      assetsPreserved: merged.preserved,
+      identity: attempt.identity,
+    };
+    if (warnings.length) result.bodyWarnings = warnings;
+    return { ...result, ...shotsReport(cwd, slug, shots, existing.number) };
+  }
+
+  const args = ['pr', 'create', '--base', base, '--title', title, '--body', authored];
+  if (draft) args.push('--draft');
+  const attempt = ghWrite(cwd, args, {
+    restFallback: slug
+      ? restCall(cwd, 'POST', `repos/${slug.owner}/${slug.repo}/pulls`, {
+          title,
+          body: authored,
+          head: branch,
+          base,
+          draft,
+        })
+      : undefined,
+  });
+  const created = attempt.result;
+  if (!created.ok) {
+    throw new ToolkitError('gh pr create failed', {
+      code: created.code,
+      stderr: created.stderr,
+      identity: attempt.identity,
+    });
+  }
+
+  // `gh pr create` prints the new PR's URL last: the number fallback when the lookup misses.
+  const printed = created.stdout.split('\n').filter(Boolean).pop() ?? null;
+  const now = findExisting(cwd);
+  /** @type {PrResult} */
+  const result = {
+    action: 'created',
+    number: now?.number ?? numberIn(printed),
+    url: now?.url ?? printed,
+    branch,
+    base,
+    draft,
+    identity: attempt.identity,
+  };
+  if (warnings.length) result.bodyWarnings = warnings;
+  return { ...result, ...shotsReport(cwd, slug, shots, result.number) };
+}
+
+/** The PR number a `/pull/&lt;n&gt;` URL names, or null. @param {string | null} url */
+function numberIn(url) {
+  const m = url?.match(/\/pull\/(\d+)(?:[/?#]|$)/);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * What `pr` would publish, published nowhere.
+ *
+ * The body is what an update would write, assets carried over. Screenshots are left out,
+ * since posting them is a write.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} cwd
+ * @param {{branch: string, base: string, title: string, authored: string, draft: boolean,
+ *   warnings: string[]}} plan
+ * @returns {PrResult}
+ */
+function dryRun(ctx, cwd, { branch, base, title, authored, draft, warnings }) {
+  const pushed = exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd }).ok;
+  const existing = pushed ? findExisting(cwd) : null;
+  const retitle = bool(ctx.flags.retitle);
+
+  /** @type {PrResult} */
+  const preview = existing
+    ? {
+        dryRun: true,
+        action: 'update',
+        number: existing.number,
+        url: existing.url,
+        branch,
+        title: retitle ? title : existing.title,
+        body: preserveAssets(authored, existing.body ?? '').body,
+        draft: draft || existing.isDraft,
+      }
+    : { dryRun: true, action: 'create', number: null, url: null, branch, base, title, body: authored, draft };
+  if (warnings.length) preview.bodyWarnings = warnings;
+
+  const gitDir = exec('git', ['rev-parse', '--absolute-git-dir'], { cwd }).stdout.trim();
+  const dir = join(gitDir, 'my-command');
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'pr-dry-run.json');
+  writeFileSync(path, `${JSON.stringify(preview, null, 2)}\n`);
+  return { ...preview, preview: path };
+}
+
+/**
+ * The branch's screenshot plan, unless the caller switched it off.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} cwd @param {string} branch
+ * @returns {import('../lib/shots.mjs').Attached}
+ */
+function screenshots(ctx, cwd, branch) {
+  if (bool(ctx.flags['no-shots'])) return { count: 0 };
+  return attachShots(cwd, branch);
+}
+
+/**
+ * What a screenshot attempt adds to the result — nothing at all on the silent paths.
+ *
+ * The attachment comment is posted from here rather than from `attachShots`, because it
+ * needs the PR number, which does not exist until the create or edit above has run.
+ * @param {string} cwd @param {{owner: string, repo: string} | null} slug
+ * @param {import('../lib/shots.mjs').Attached} shots @param {number | null} number
+ * @returns {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}}
+ */
+function shotsReport(cwd, slug, shots, number) {
+  if (shots.warning) return { shotsWarning: shots.warning };
+  if (shots.comment) return commentReport(cwd, slug, shots, shots.comment, number);
+  return {};
+}
+
+/**
+ * Post the attachment comment and report what came of it.
+ *
+ * One comment per run. The same images reuse the comment already posted. An earlier run's
+ * comment is linked and kept, and the new one carries the latest run's shots alone; every
+ * run is merged only when no earlier comment exists. A comment covering the latest run with
+ * different images is replaced once the new one is up.
+ * @param {string} cwd @param {{owner: string, repo: string} | null} slug
+ * @param {import('../lib/shots.mjs').Attached} shots
+ * @param {import('../lib/shots.mjs').ShotsComment} latest @param {number | null} number
+ * @returns {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}}
+ */
+function commentReport(cwd, slug, shots, latest, number) {
+  if (number === null) return { shotsWarning: 'no PR number to attach the screenshot comment to' };
+
+  const ours = slug ? findShotsComments(cwd, slug, number) : [];
+  const newest = (/** @type {typeof ours} */ list) =&gt; list[list.length - 1] ?? null;
+  const plans = shots.merged ? [latest, shots.merged] : [latest];
+
+  /** @type {import('../lib/shots.mjs').ShotsComment} */
+  let plan = latest;
+  /** @type {string | undefined} */
+  let earlier;
+  /** @type {{url?: string, warning?: string}} */
+  let posted;
+  const reused = newest(ours.filter((c) =&gt; plans.some((p) =&gt; p.digest === c.digest)));
+  if (reused) {
+    plan = plans.find((p) =&gt; p.digest === reused.digest) ?? latest;
+    posted = { url: reused.url };
+  } else {
+    // A comment naming no runs predates the marker's `runs=`, so it is kept as an earlier one.
+    const covers = (/** @type {(typeof ours)[number]} */ c) =&gt; c.runs?.some((run) =&gt; latest.runs.includes(run));
+    const same = newest(ours.filter(covers));
+    earlier = newest(ours.filter((c) =&gt; !covers(c)))?.url;
+    plan = earlier || !shots.merged ? latest : shots.merged;
+    // Nothing goes up while a shot has no label.
+    if (plan.unlabelled.length) return unlabelledReport(plan);
+    posted = postShotsComment(cwd, number, plan, earlier);
+    if (posted.url &amp;&amp; same &amp;&amp; same.url !== posted.url &amp;&amp; slug) deleteShotsComment(cwd, slug, same.id);
+  }
+
+  const check = posted.url ? renderCheck(cwd, slug, posted.url, plan) : null;
+
+  /** @type {{screenshots?: Screenshots, shotsWarning?: string}} */
+  const report = {};
+  if (posted.url) {
+    report.screenshots = {
+      count: plan.count,
+      via: 'comment',
+      tier: shots.tier ?? '',
+      verdict: shots.verdict ?? '',
+      comment: posted.url,
+      rendered: check?.rendered ?? 0,
+      failed: check?.failed ?? 0,
+    };
+    if (earlier) report.screenshots.earlier = earlier;
+  }
+  const warnings = [posted.warning, check?.warning, plan.warning].filter(Boolean);
+  if (warnings.length) report.shotsWarning = warnings.join('; ');
+  return report;
+}
+
+/**
+ * What a withheld screenshot comment reports: every unlabelled image by absolute path, and the
+ * pass that clears them.
+ * @param {import('../lib/shots.mjs').ShotsComment} plan
+ * @returns {{shotsUnlabelled: string[], shotsWarning: string}}
+ */
+function unlabelledReport(plan) {
+  return {
+    shotsUnlabelled: plan.unlabelled.map((shot) =&gt; shot.path),
+    shotsWarning:
+      `${plan.unlabelled.length} of ${plan.count} screenshot(s) have no label or sentence, so no screenshot comment was posted. ` +
+      'Open each listed image, write its line with `shots describe --shot "&lt;path&gt; | &lt;label&gt; | &lt;sentence&gt;"`, and run `pr` again',
+  };
+}
+
+/**
+ * Whether the comment now on the PR actually shows its images.
+ *
+ * Reported, never fatal: the PR is already open by the time this runs, so a dead image link
+ * is a warning about the comment rather than a reason to fail the run that opened it. Both
+ * publish paths come through here, the fresh post and the comment reused from a previous
+ * run, which can have rotted since.
+ * @param {string} cwd @param {{owner: string, repo: string} | null} slug @param {string} url
+ * @param {import('../lib/shots.mjs').ShotsComment} plan
+ * @returns {import('../lib/shots.mjs').RenderReport | null}
+ */
+function renderCheck(cwd, slug, url, plan) {
+  if (!slug) return null;
+  const id = commentId(url);
+  const names = plan.files.map((shot) =&gt; shot.name);
+  if (id === null) {
+    return {
+      count: names.length,
+      rendered: 0,
+      failed: 0,
+      images: [],
+      warning: 'no comment id in the screenshot comment URL, so nothing checked that it rendered',
+    };
+  }
+  return verifyShotsComment(cwd, slug, id, names);
+}
+
+/**
+ * The branch's *open* PR, if it has one.
+ * `gh pr view` also resolves a closed or merged PR for the branch; editing one of those
+ * fails, and the caller wanted a new PR anyway — so anything but OPEN reads as none.
+ * @param {string} cwd
+ * @returns {{number: number, url: string, isDraft: boolean, title: string, body?: string} | null}
+ */
+function findExisting(cwd) {
+  const r = exec('gh', ['pr', 'view', '--json', 'number,url,isDraft,title,state,body'], { cwd });
+  if (!r.ok) return null;
+  try {
+    const pr = JSON.parse(r.stdout);
+    return pr &amp;&amp; pr.state === 'OPEN' ? pr : null;
+  } catch {
+    return null;
+  }
+}
+
+// GitHub-hosted media. A bare link to one of these renders inline, so it is an asset
+// even with no image syntax wrapped around it.
+const ATTACHMENT_URL =
+  String.raw`https?://(?:github\.com/user-attachments/assets/[^\s)&gt;"']+` +
+  String.raw`|github\.com/[^\s/)&gt;"']+/[^\s/)&gt;"']+/assets/[^\s)&gt;"']+` +
+  String.raw`|(?:private-)?user-images\.githubusercontent\.com/[^\s)&gt;"']+)`;
+
+/** Each asset shape, and where its URL lives. No URL means it is not an asset. */
+const ASSET_PATTERNS = [
+  // A markdown image, whatever it points at.
+  { re: /!\[[^\]]*\]\(\s*&lt;?([^\s)&gt;]+)&gt;?[^)]*\)/g, url: (/** @type {RegExpExecArray} */ m) =&gt; m[1] },
+  // A media element, with its closing tag when it has one. An element carrying no source
+  // is not media: `&lt;img&gt;` inside a sentence about `&lt;img&gt;` tags is prose, and preserving it
+  // put a bare `&lt;img&gt;` under this repo's own `## Assets` heading.
+  {
+    re: /&lt;(img|video|audio|picture)\b[^&gt;]*?(?:\/&gt;|&gt;(?:[\s\S]*?&lt;\/\1&gt;)?)/gi,
+    url: (/** @type {RegExpExecArray} */ m) =&gt; m[0].match(/\b(?:src|srcset|poster)\s*=\s*["']?([^"'\s&gt;]+)/i)?.[1],
+  },
+  // A markdown link to an attachment host, which GitHub renders as media.
+  {
+    re: new RegExp(String.raw`\[[^\]]*\]\(\s*(${ATTACHMENT_URL})[^)]*\)`, 'g'),
+    url: (/** @type {RegExpExecArray} */ m) =&gt; m[1],
+  },
+  // A bare attachment URL, which GitHub embeds on its own.
+  { re: new RegExp(ATTACHMENT_URL, 'g'), url: (/** @type {RegExpExecArray} */ m) =&gt; m[0] },
+];
+
+const ASSETS_HEADING = '## Assets';
+
+/**
+ * Media embedded in a description, verbatim and in document order.
+ * @param {string} body
+ * @returns {{snippet: string, url: string}[]}
+ */
+function extractAssets(body) {
+  /** @type {{start: number, end: number, snippet: string, url: string}[]} */
+  const found = [];
+  for (const { re, url } of ASSET_PATTERNS) {
+    for (const m of body.matchAll(re)) {
+      const href = url(m);
+      if (!href) continue;
+      found.push({ start: m.index, end: m.index + m[0].length, snippet: m[0], url: href });
+    }
+  }
+  // Outermost match wins, so nested markup is claimed once: sorting longest-first at
+  // each offset settles it in a single pass.
+  found.sort((a, b) =&gt; a.start - b.start || b.end - a.end);
+
+  /** @type {{snippet: string, url: string}[]} */
+  const assets = [];
+  const seen = new Set();
+  let covered = 0;
+  for (const m of found) {
+    if (m.start &lt; covered) continue;
+    covered = m.end;
+    if (seen.has(m.url)) continue;
+    seen.add(m.url);
+    assets.push({ snippet: m.snippet, url: m.url });
+  }
+  return assets;
+}
+
+/**
+ * Fold every asset of `oldBody` that `newBody` dropped back into it. A regenerated
+ * description is written from the branch's commits, so it never knows about media
+ * pasted into the PR by hand.
+ * @param {string} newBody @param {string} oldBody
+ * @returns {{body: string, preserved: number}}
+ */
+function preserveAssets(newBody, oldBody) {
+  const missing = extractAssets(oldBody).filter((a) =&gt; !newBody.includes(a.url));
+  if (!missing.length) return { body: newBody, preserved: 0 };
+
+  const kept = newBody.replace(/\s+$/, '');
+  // Reuse a heading the new body already carries, so repeated updates collect into one
+  // section rather than stacking.
+  const heading = kept.includes(ASSETS_HEADING) ? '' : `${ASSETS_HEADING}\n\n`;
+  const block = missing.map((a) =&gt; a.snippet).join('\n\n');
+  return { body: `${kept ? `${kept}\n\n` : ''}${heading}${block}\n`, preserved: missing.length };
+}
+</script>
+
+<script type="application/json" id="node-links">{"cmd":"../../index.html#/pr"}</script>
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How my-command-tools pr pushes a branch and opens its pull request";
+const SUB = "One call from /pr, which wrote the description. Numbers and URLs are examples.";
+const EXPIRES = null;
+const KEEP = '';
+const BACK = { href: '../../index.html#/tools/pr', label: 'Back to guide' };
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"p":{"tab":"pr.mjs"}};
+const NODES = [
+  {"id":"cmd","label":"/pr","kind":"command","x":500,"y":50},
+  {"id":"pr","label":"my-command-tools pr","kind":"verb","x":500,"y":220},
+  {"id":"push","label":"git push origin","kind":"git","x":830,"y":110},
+  {"id":"view","label":"gh pr view","kind":"git","x":860,"y":270},
+  {"id":"create","label":"gh pr create","kind":"git","x":680,"y":390},
+  {"id":"edit","label":"gh pr edit","kind":"git","x":320,"y":390},
+  {"id":"rest","label":"gh api","kind":"git","x":150,"y":220},
+];
+const EDGES = [
+  {"id":"e_call","from":"cmd","to":"pr","label":"pr --body-file <path>"},
+  {"id":"e_push","from":"pr","to":"push","label":"push -u origin HEAD"},
+  {"id":"e_view","from":"pr","to":"view","label":"open PR for HEAD?"},
+  {"id":"e_create","from":"pr","to":"create","label":"no PR yet"},
+  {"id":"e_edit","from":"pr","to":"edit","label":"PR is open"},
+  {"id":"e_rest","from":"pr","to":"rest","label":"REST fallback"},
+];
+const STEPS = [
+  {"t":"/pr hands over the description","b":"<code>/pr</code> writes the description to a file and calls the verb with <code>--body-file</code>. The prose is the caller’s job and the mechanics are the verb’s. A PR from the default branch is refused first.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools pr --body-file /tmp/pr-body.md"},"code":{"f":"p","m":["if (branch === def) throw new ToolkitError(`refusing to open a PR from the default branch","const authored = textArg(ctx.flags, 'body', 'body-file', { usage });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:217"}},
+  {"t":"Title and body are checked before anything is sent","b":"With no <code>--title</code>, the title is the first commit’s subject. <code>bodyWarnings</code> measures the prose as written and returns warnings in the reply without blocking anything.","nodes":["pr"],"edges":[],"code":{"f":"p","m":["const title = str(ctx.flags.title)?.trim() || firstCommitSubject(cwd, str(ctx.flags.base));","const warnings = bodyWarnings(authored);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:222"}},
+  {"t":"The branch is pushed","b":"<code>git push -u origin HEAD</code> publishes the branch and sets its upstream. A failed push stops the run with git’s own error, before any PR call.","nodes":["pr","push"],"edges":["e_push"],"packets":[{"p":["e_push"],"c":"req"}],"code":{"f":"p","m":["const push = exec('git', ['push', '-u', 'origin', 'HEAD'], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:230"}},
+  {"t":"It looks for an open PR on this branch","b":"<code>gh pr view</code> for the current branch decides between create and update. Only an <code>OPEN</code> PR counts, so a closed or merged one gets a new PR.","nodes":["pr","view"],"edges":["e_view"],"packets":[{"p":["e_view"],"c":"req"},{"p":["-e_view"],"c":"res"}],"code":{"f":"p","m":["const existing = findExisting(cwd);","return pr && pr.state === 'OPEN' ? pr : null;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:235"}},
+  {"t":"An open PR is updated, its images kept","b":"On update, <code>preserveAssets</code> carries over every image already uploaded to the old body, so a rewrite never drops a screenshot. The title changes only with <code>--retitle</code>.","nodes":["pr","edit"],"edges":["e_edit"],"packets":[{"p":["e_edit"],"c":"req"}],"code":{"f":"p","m":["const merged = preserveAssets(authored, existing.body ?? '');","const args = ['pr', 'edit', String(existing.number), '--body', merged.body];"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:238"}},
+  {"t":"Otherwise a new PR is created","b":"<code>gh pr create</code> opens the PR against <code>--base</code> or the default branch, as a draft with <code>--draft</code>.","nodes":["pr","create"],"edges":["e_create"],"packets":[{"p":["e_create"],"c":"req"}],"code":{"f":"p","m":["const args = ['pr', 'create', '--base', base, '--title', title, '--body', authored];"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:277"}},
+  {"t":"The right GitHub account is used","b":"On a device logged in to several accounts, <code>gh</code> can write as the wrong one. <code>ghWrite</code> retries as the remote’s owner, then falls back to the REST API, and the reply names the <code>identity</code> that worked.","nodes":["pr","create","rest"],"edges":["e_create","e_rest"],"packets":[{"p":["e_rest"],"c":"req"}],"code":{"f":"p","m":["? restCall(cwd, 'POST',"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:281"}},
+  {"t":"A failed write stops the run","b":"If every route fails, the verb throws with <code>gh</code>’s exit code, its stderr and the identity it tried. The branch is already pushed, so the caller fixes the cause and runs <code>pr</code> again.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"gh pr create failed"},"code":{"f":"p","m":["throw new ToolkitError('gh pr create failed', {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:292"}},
+  {"t":"The reply carries the PR and its screenshots","b":"The reply names the <code>action</code>, <code>number</code> and <code>url</code>. If the branch has recorded screenshots, the verb posts them in one PR comment and adds what happened to the reply. The values are examples.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"action\": \"created\", \"number\": 214, \"url\": \"https://github.com/…/pull/214\", \"identity\": \"active account\" }"},"code":{"f":"p","m":["return { ...result, ...shotsReport(cwd, slug, shots, result.number) };"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:313"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
+  }
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
+  }
+  svg.append(...labels);
+}
+
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
+})();
+</script>
+</body>
+</html>

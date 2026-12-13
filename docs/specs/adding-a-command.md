@@ -4,7 +4,7 @@ title: Adding a command
 description: The checklist an agent follows to add a MyCommand slash command so the suite, the install wizard, and the docs stay in sync.
 tags: [process, commands, wizard]
 timestamp: 2026-07-15
-updated: 2026-12-12
+updated: 2026-12-13
 dirty: true
 ---
 
@@ -179,6 +179,25 @@ those copies, as it does claim lines. Fix the excerpt and markers, or rebuild th
 Shared-snippet text expanded into a command is left out of its hash, so editing a snippet
 every command includes does not ask for a review of every command. The content check still
 catches a walkthrough that quotes the old snippet text.
+
+### Tool and agent pages
+
+Each `my-command-tools` verb and each `agents/*.md` definition has a guide page generated into
+`docs/guide/reference.generated.js`: a verb's page from its `usage` (what `--help` prints) and
+its opening comment, an agent's from its frontmatter and first paragraph, and both with the
+commands whose source names them. `--check` fails when the file is stale or when a verb or
+agent is missing from the Tools or Agents group of `NAV` in `docs/guide/curated.js`, so a new
+verb or agent needs one `NAV` line and a rebuild.
+
+A walkthrough box opens the page its `kind` and label name: `/clean` the command page,
+`my-command-tools worktree end` the worktree tool page, `mycommand-delegate · unit 1` that
+agent's page. The build writes the map into each walkthrough as a `node-links` block, and
+`--check` fails on a box that names a page it does not link.
+
+A verb may also have a walkthrough at `docs/guide/walkthroughs/tools/<verb>.html`, shown on its
+tool page. It is linked to `src/toolkit/verbs/<verb>.mjs` under the name `tools/<verb>`. When
+the verb changes, `--check` fails until the walkthrough agrees and `node scripts/build-guide.mjs
+--stamp tools/<verb>` records both files.
 
 **Whenever a command's flags or parameters change, update its feature doc in the
 same change.** The feature doc's Flags / Parameters section is the contract for

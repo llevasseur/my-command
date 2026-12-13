@@ -3,6 +3,9 @@
 // curated. `pnpm check:guide` fails when a command in src/commands/ is missing from NAV or has no
 // walkthrough, or when anything below names a command that does not exist.
 //
+// The Tools and Agents groups list one page per my-command-tools verb and per agents/*.md
+// definition; their content is generated into reference.generated.js.
+//
 // Text fields accept three marks: `code`, **bold**, and [[name]] for a link to a command page.
 
 window.MC_GUIDE_CURATED = {
@@ -17,6 +20,49 @@ window.MC_GUIDE_CURATED = {
     { title: 'Repo upkeep', pages: ['task-bootstrap', 'sync', 'standup', 'revive', 'ticket', 'health'] },
     { title: 'Sessions', pages: ['cp', 'trim', 'warm', 'read-tweet', 'ab'] },
     { title: 'Naming things', pages: ['teach', 'learn', 'lookup'] },
+    {
+      title: 'Tools',
+      pages: [
+        'tools/ab-diff',
+        'tools/app',
+        'tools/artifact',
+        'tools/browser',
+        'tools/bundle',
+        'tools/cleanup',
+        'tools/commit',
+        'tools/concepts',
+        'tools/doctor',
+        'tools/identity',
+        'tools/jev-record',
+        'tools/judge',
+        'tools/pr',
+        'tools/prs',
+        'tools/rules',
+        'tools/sandbox',
+        'tools/scope',
+        'tools/section',
+        'tools/shots',
+        'tools/stash',
+        'tools/state',
+        'tools/trim',
+        'tools/verify',
+        'tools/workflow',
+        'tools/worktree',
+      ],
+    },
+    {
+      title: 'Agents',
+      pages: [
+        'agents/mycommand-ab-judge',
+        'agents/mycommand-ab-runner',
+        'agents/mycommand-delegate',
+        'agents/mycommand-doc-auditor',
+        'agents/mycommand-finisher',
+        'agents/mycommand-griller',
+        'agents/mycommand-reviewer',
+        'agents/mycommand-verifier',
+      ],
+    },
   ],
 
   STAGES: [

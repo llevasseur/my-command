@@ -396,3 +396,63 @@ test('--check fails on a marker its own excerpt does not quote', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('--check fails when a box names a page it does not link, and a build links it', () => {
+  const root = fixture(['alpha', 'beta'], nav('alpha', 'beta'));
+  try {
+    const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
+    const nodes = 'const NODES = [\n  {"id":"b","label":"/beta","kind":"command"},\n];\n';
+    writeFileSync(page, walkthrough('alpha').replace('<script>\nconst STEPS', `<script>\n${nodes}const STEPS`));
+    stampAll(root, ['alpha', 'beta']);
+    assert.ok(buildGuide(root, { check: true }).problems.some((p) => p.includes('does not link "b"')));
+    buildGuide(root);
+    assert.match(readFileSync(page, 'utf8'), /id="node-links">\{"b":"\.\.\/index\.html#\/beta"\}/);
+    assert.deepEqual(buildGuide(root, { check: true }).problems, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a tool walkthrough is linked to its verb source until the source changes', () => {
+  const root = fixture(['alpha'], { NAV: [{ title: 'All', pages: ['', 'alpha', 'tools/thing'] }] });
+  try {
+    const verb = join(root, 'src', 'toolkit', 'verbs', 'thing.mjs');
+    mkdirSync(join(root, 'src', 'toolkit', 'verbs'), { recursive: true });
+    writeFileSync(verb, "// `thing` — do it.\nexport const usage = 'thing';\n");
+    mkdirSync(join(root, 'docs', 'guide', 'walkthroughs', 'tools'), { recursive: true });
+    writeFileSync(
+      join(root, 'docs', 'guide', 'walkthroughs', 'tools', 'thing.html'),
+      `<!doctype html>
+<script type="text/plain" id="src-v">
+export const usage = 'thing';
+</script>
+<script>
+const NODES = [
+  {"id":"a","label":"/alpha","kind":"command"},
+];
+const STEPS = [
+  {"t":"Run","b":"It runs.","code":{"f":"v","m":["export const usage"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/thing.mjs:9"}},
+];
+</script>
+`,
+    );
+    buildGuide(root);
+    assert.deepEqual(buildGuide(root, { check: true }).problems, [
+      'tools/thing has no entry in docs/guide/links.json; check its two files agree, then run `node scripts/build-guide.mjs --stamp tools/thing`',
+    ]);
+    buildGuide(root, { stamp: ['tools/thing'] });
+    assert.deepEqual(buildGuide(root, { check: true }).problems, []);
+    const page = readFileSync(join(root, 'docs', 'guide', 'walkthroughs', 'tools', 'thing.html'), 'utf8');
+    assert.match(page, /"ref":"src\/toolkit\/verbs\/thing\.mjs:2"/);
+    assert.match(page, /id="node-links">\{"a":"\.\.\/\.\.\/index\.html#\/alpha"\}/);
+    writeFileSync(verb, "// `thing` — do it twice.\nexport const usage = 'thing';\n");
+    buildGuide(root);
+    assert.ok(
+      buildGuide(root, { check: true }).problems.some((p) =>
+        p.startsWith('tools/thing: src/toolkit/verbs/thing.mjs changed since its last stamp'),
+      ),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
