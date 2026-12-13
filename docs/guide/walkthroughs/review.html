@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Step 1 — Resolve the target PR
@@ -155,6 +156,114 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
 ## Close the run in a text-only turn
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Independently review an open PR, produce /fb-ready structured feedback, and apply it
+argument-hint: "[--here|-h] [--target|-t &lt;PR-number-or-branch&gt;]"
+---
+
+Review an open PR independently, then apply what the review finds. By default, spawn a **fresh** agent so it has no prior investment in the PR's approach and reviews the diff cold. With `--here`, do the review yourself; the caller is asserting that you are already the fresh, independent agent.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; anything left over is extra context for the reviewer (e.g. "focus on the auth changes").
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before the first step and follow it alongside this command.
+
+## Flags
+
+- `--target &lt;PR-number-or-branch&gt;` / `-t &lt;PR-number-or-branch&gt;` — review this PR/branch instead of the one associated with the current branch. Anything accepted by `gh pr view &lt;target&gt;` works (PR number, branch name, or PR URL).
+- `--here` / `-h` — review the current branch's own PR **yourself**, in the current checkout. Do not create a worktree and do not spawn a review agent; this mode expects that you are already running as a fresh, independent agent. It is only valid without `--target`, because reviewing another branch in place would mean checking it out over whatever is already here. If both `--target` and `--here` are given, `--target` wins: ignore `--here`, use the default fresh-worktree/fresh-agent flow, and say why.
+- Anything else left over after flags is extra context for the reviewer, not a separate step.
+
+## Step 1 — Resolve the target PR
+
+- `--target` given: `my-command-tools prs view &lt;target&gt;` to resolve it. It is read-only and already asks for every field this command needs — number, title, body, `headRefName`, `baseRefName`, url — so nothing has to name a `--json` field list. It exits 1 when the PR does not exist; on that, stop and tell me rather than guessing a branch name.
+- No `--target`: `my-command-tools prs view` for the current branch. If there's no open PR for the current branch, stop and tell me (this command reviews existing PRs, it doesn't open one).
+
+## Step 2 — Set up the workspace
+
+- **Default (no `--here`):** put the review in a fresh worktree on the PR's **existing** branch — `--existing` so the verb checks the branch out rather than creating one over the PR's work:
+  1. `my-command-tools worktree begin --branch &lt;headRefName&gt; --existing --bootstrap` (it fetches first, and reports the `path` it created)
+  2. `EnterWorktree` with that `path`. &lt;!-- include: shared/enter-worktree.md --&gt;**The `path` `worktree begin` printed is this run's working root: resolve every read, edit, commit and `--cwd` under it as an absolute path, whether or not the session itself ever moves.** That is the documented mode rather than a recovery from something refused. **`EnterWorktree` only moves the session, and only a run you invoked directly, in the repo this session started in, has any reason to call it.** A run dispatched with the `Agent` tool starts with its cwd already *at* a repository root, where the tool refuses — "the current working directory … is the repository root" — so a dispatched run does not call it at all and works by absolute path from its first call (ADR 0023). Where it is called, the form is `EnterWorktree({path: "&lt;absolute path&gt;"})` with the path copied byte for byte from the `path` field — never `name`, which asks for a *new* worktree and is refused for a session that already made one another way, and never a relative or reassembled path, which is not in `git worktree list`. **Decide teardown with entry, because it is not `ExitWorktree({action: "remove"})`:** a worktree `my-command-tools worktree begin` created is not the session tool's to remove, so step out with `ExitWorktree({action: "keep"})` and then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the path.&lt;!-- /include --&gt;
+- **`--here` / `-h`:** stay in the current checkout — do not create a worktree — and confirm `my-command-tools state` reports `branch` equal to the PR's `headRefName`. If it isn't, stop and tell me rather than switching branches for you.
+
+## Step 3 — Perform the review
+
+- **Default:** dispatch a **fresh** agent (not a fork — it must not inherit this conversation's framing of the PR) via the `Agent` tool, with **`subagent_type: "mycommand-reviewer"`**, working in the worktree from Step 2. That definition already carries the reviewer's role and holds it to findings only — it ships without `Edit` or `Write` — so brief it with this PR's material and the rubric below, not with a restatement of what a reviewer is.
+- **`--here` / `-h`:** do **not** use the `Agent` tool, and name no `subagent_type`. Apply the material, rubric, and required output shape below directly yourself in the current checkout. The caller chose this mode because this command is already running inside the fresh agent that should perform the independent review.
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+&lt;!-- include-block: shared/one-diff-call.md --&gt;
+**One diff call.** `my-command-tools scope --diff` returns every hunk with its line numbers, so read `diff.committed` and `diff.workingTree` off that result and open a file only when a hunk is not enough. There is no second diff call; a `PreToolUse` gate refuses one and explains why when it does.
+&lt;!-- /include-block --&gt;
+
+Review material:
+- PR number, title, body, base branch, head branch, and URL from Step 1.
+- Task: verify the PR does what it claims, and compare it against the existing codebase for discrepancies.
+  - Read the actual diff in one call: `my-command-tools scope --diff --branch &lt;headRefName&gt;` from the Step 2 worktree, which returns every changed file's hunks with their line numbers already attached. Where the branch is not checked out, `gh pr diff &lt;number&gt;` is the single-call equivalent.
+  - Check the diff against the PR's own title/description — does the code match what's claimed?
+  - Run the repo's own verification with `my-command-tools verify` and report failures — it discovers the repo's gates itself and returns a bounded log for each one that failed. Start it with `--background` and block on the `wait.blocking` command it returns (`my-command-tools verify --wait &lt;verdict&gt;`, sent as a foreground `Bash` call with `timeout: 600000`); never poll the report, which does not exist until the run is over.
+  - Compare against surrounding code and this repo's own conventions (`AGENTS.md`/`CLAUDE.md`, existing patterns in touched files) for things that clash: inconsistent style, skipped repo-specific steps (e.g. a missing feature doc, an out-of-sync generated file), missed edge cases, dead code, anything the PR description doesn't mention but the diff does.
+  - Fold in the extra context from `&lt;command-args&gt;` (if any) as additional review focus.
+  - **The spec pass, when the repo asks for it.** Run `my-command-tools workflow` in the Step 2 checkout. When its `contract.review.format` is `buckets` and the diff touches, or the PR body links, a folder under `contract.spec.dir`, read that folder's `spec.md` and check every acceptance scenario and functional requirement against the code. Sort each mismatch into exactly one bucket:
+    - **Intentional deviation** — the code departs from the spec on purpose, and the diff or PR body says why. Report it; never fix it.
+    - **Minor finding** — the code falls short of the spec and should change. It goes into the `/fb` line like any other finding.
+    - **Spec gap** — the code is right and the spec is silent or stale. It goes into the `/fb` line as an edit to that `spec.md`, on this branch.
+  - The diff's file list is the enumeration the batched-discovery step above asks for: read those files and their neighbours in one turn. Walking the diff one probe per turn is the shape the one-diff-call rule above, and the gate behind it, exist to stop (ADR 0025).
+- Required output shape — the review report MUST end with:
+  1. A short bullet list of concrete findings (or a single line stating none were found). After a spec pass, group them under `Intentional deviations`, `Minor findings`, `Spec gaps`, and other findings, and name an empty bucket as empty.
+  2. If there are findings: a fenced code block containing **exactly one** ready-to-run `/fb` line that folds every finding into a single imperative feedback request, e.g.:
+     ```
+     /fb fix the off-by-one in the pagination cursor at src/list.ts:42, add the missing docs/features/review.md entry, and drop the leftover console.log in src/commands/review.md
+     ```
+     No `--target` in that line — it's meant to run **inside this same worktree/checkout**, which is already the PR's branch.
+  3. If there are no findings: state clearly that no `/fb` is needed.
+
+## Step 4 — Report and apply
+
+1. Show me the review findings and the `/fb` block verbatim — this is the copy-pasteable output the wish asked for, so it must be visible even though the next step also applies it. In `--here` mode, emit your own report in exactly the same shape.
+2. If the review found nothing to fix: don't invoke `/fb` for a clean PR — go straight to (4).
+3. If the review produced an `/fb` line: run it **inline in this session** via the `Skill` tool (`skill: "fb"`, `args:` the feedback text after `/fb`). Never dispatch `/fb` to a subagent via the `Agent` tool — the independence a subagent buys is the *reviewer's*, and Step 3 already spent it; running `/fb` here keeps the findings you just read in context. This runs inside the same worktree/checkout from Step 2, so `/fb`'s default (current branch, no `--target`) is correct — do not add `--target` yourself.
+   - `/fb` wraps `/task --here`, which implements the fix, commits, then runs `/clean` and `/pr` — `/pr` updates the **same** PR (same branch, already pushed).
+4. **Tear down the Step 2 worktree yourself** (default mode only — under `--here` there is no worktree, so touch nothing), whether or not `/fb` ran. `/pr` does **not** remove it: it skips teardown for any worktree its session didn't create. &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt;
+5. Report the verdict, what `/fb` applied (or that the PR was clean), and the PR. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Notes
+
+- This command never merges or approves the PR — it only reviews, then fixes what it finds. Merging is a separate, human decision.
+- This command doesn't post the review as a GitHub PR comment/review (`gh pr review`) — its output is the `/fb`-ready text, both shown to me and applied locally.
+- If `--here` is used and the current branch has uncommitted changes unrelated to the PR, stop and tell me rather than mixing them into the review.
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
 </script>
 
 <script>
@@ -201,7 +310,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -296,14 +416,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -329,7 +493,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

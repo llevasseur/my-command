@@ -67,7 +67,8 @@ page shows a legend for them:
 
 Steps follow the command's `## Step` headings, plus one step for its main stop or failure. The
 `code` panel shows excerpts of `src/commands/<name>.md` and the verbs that do the work, and each
-step's claim cites the `path:line` it highlights. The `ui` panel shows the invocation, the
+step's claim cites the `path:line` it highlights. Each elision is a toggle that expands the
+hidden lines in place from a full copy of the file embedded in the page. The `ui` panel shows the invocation, the
 `STEP n/N` marker for each step, and the closing report.
 
 It is a flag rather than a second skeleton because a command run needs different data, not a
@@ -109,7 +110,8 @@ never illustrative: it is sourced or cut.
 Render starts from a player skeleton shipped as a reference file and replaces only its data.
 The page is one file with no CDN, font, fetch or server. From 700×600px up it fits the screen:
 every panel shows at once in a CSS grid with the dataflow in the largest cell, the text scales
-with the viewport, and the page does not scroll. A smaller screen, or a frame, gets a scrolling
+with the viewport, and the page does not scroll; the code card scrolls vertically inside its own
+box. A smaller screen, or a frame, gets a scrolling
 page that holds a 375px minimum width so it fits most phones. Code, wire frames and evidence
 values wrap inside their card rather than scrolling sideways. The page has a light and a dark
 theme and shares the guide's saved choice. Verify runs `node --check` on each inline script, checks every code marker
@@ -122,7 +124,8 @@ screenshots of the first step, the last step and the 375px view, reads each back
 line, and records them with `my-command-tools shots record --tier playwright`.
 
 In this repo, `pnpm check:guide` holds each command-run walkthrough in `docs/guide/walkthroughs/` to
-its command: an excerpt line or marker the command no longer has fails the check, and so does a
+its command: an excerpt line or marker the command no longer has fails the check, so does a
+full source copy that no longer matches its file (`node scripts/build-guide.mjs` rewrites it), and so does a
 change to the command, its Codex skill or its feature doc that nobody re-stamped in
 `docs/guide/links.json`.
 

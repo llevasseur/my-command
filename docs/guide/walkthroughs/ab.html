@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Step 1 — Resolve the trial
@@ -170,6 +171,215 @@ my-command-tools ab-diff --cwd &lt;path or clone&gt; --range &lt;range&gt; [--ra
 ## Step 7 — Close the run in a text-only turn
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: A/B-test two versions of a MyCommand command — in two worktrees of one fixture branch that publish nothing, or with --scenario in two sandbox GitHub repos where each arm opens and merges real PRs — then a blind judge, a side-by-side report, and your pick recorded as a label
+argument-hint: "&lt;refA&gt; &lt;refB&gt; [--fixture &lt;branch&gt; | --scenario &lt;name&gt;] [--command &lt;name&gt;] [--rubric &lt;text&gt;] -- &lt;args&gt;"
+---
+
+Run two versions of one command against the same starting point and show which one did better. Each version runs in a fresh agent, in a workspace of its own, with only that version's text as its instructions and the shared arguments as its input. Neither run sees the other. A third agent then judges the two outputs blind. You get a side-by-side report, and your own pick is recorded as the label.
+
+There are two modes, and the flags pick one:
+
+- **Worktree mode**, the default. Each arm gets its own worktree of one fixture branch in this repo and publishes nothing. Use it for trials on MyCommand itself, and for any command whose output is text.
+- **Scenario mode**, with `--scenario &lt;name&gt;`. Each arm gets its own sandbox GitHub repo, reset to the named scenario, and works in that repo's clone with the real `gh`. It pushes, opens PRs, and merges into its own sandbox's default branch. Two repos means a command that merges, such as `/god` or `/merge-deps`, cannot collide with the other arm.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Everything before the first standalone `--` is the two refs and this command's flags. Everything after it is the argument string both runs receive, passed through verbatim.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+- `&lt;refA&gt; &lt;refB&gt;` — the two versions, in that order, as the first two tokens before `--`. Each is one of:
+  - `&lt;rev&gt;:&lt;path&gt;` — a command file at a git revision, e.g. `origin/main:src/commands/pr.md` or `chore/pr-minimal:commands/pr.md`. Read with `git show`.
+  - a path to a file on disk.
+  - `paste` — the command text you pasted into the message, in a fenced block. The first `paste` takes the first fenced block after the invocation, and the second `paste` takes the second.
+- `--fixture &lt;branch&gt;` — worktree mode: the branch both runs start from. Default: the current branch from `my-command-tools state`. The default branch is allowed, because a command such as `/task` starts from a clean default branch.
+- `--scenario &lt;name&gt;` — scenario mode: the scenario both sandboxes are reset to, by the name the fixture template's `scripts/reset-scenario.sh` knows it under. Refuse it together with `--fixture`, because the scenario is the fixture.
+- `--command &lt;name&gt;` — the command's name, without the slash. Default: the basename of the refs' paths when both name the same file. Required when either ref is `paste` or the basenames differ.
+- `--rubric &lt;text&gt;` — what the judge should weigh. Default: which output a person who invoked the command would rather have received.
+
+## Step 1 — Resolve the trial
+
+1. **Read live state.** Run `my-command-tools state` for `root`, `branch` and `defaultBranch`, then `git fetch origin` in its own Bash call so `origin/…` revisions are current. &lt;!-- include: shared/approval-own-call.md --&gt;**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&amp;&amp;` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.&lt;!-- /include --&gt;
+2. **Pin the fixture, in worktree mode.** Take `--fixture` or the current branch. Resolve its sha with `git rev-parse --verify &lt;fixture&gt;^{commit}` and use that sha from here on, so both runs start from the same commit even if the branch moves. In scenario mode, skip this: Step 2 takes each arm's starting sha from the reset.
+3. **Read both versions.** For `&lt;rev&gt;:&lt;path&gt;`, run `git show &lt;rev&gt;:&lt;path&gt;`. For a file path, use `Read`. For `paste`, take the fenced block. Stop and name the ref if any of them comes back empty or does not resolve. If the two texts are byte-identical, say so and stop, because the trial would measure noise.
+4. **Name the command.** Use `--command`, or the shared basename of the two paths. Stop and ask for `--command` if neither gives one name.
+5. **Open the trial directory.** Use `~/.my-command/ab/&lt;trial&gt;/`, where `&lt;trial&gt;` is `&lt;command&gt;-&lt;UTC timestamp to the second&gt;`. It sits outside every checkout, so nothing from the trial can be committed by accident. Write each version there as `a.md` and `b.md` with `Write`.
+
+State the trial back in one line: the mode, the command, both refs with their line counts, the fixture with its short sha or the scenario name, and the argument string.
+
+## Step 2 — Prepare one workspace per arm
+
+**Worktree mode.** Run two calls, one per arm:
+
+```bash
+my-command-tools worktree begin --branch ab/&lt;trial&gt;-a --base &lt;fixture sha&gt; --bootstrap
+my-command-tools worktree begin --branch ab/&lt;trial&gt;-b --base &lt;fixture sha&gt; --bootstrap
+```
+
+Each arm gets its own throwaway branch under `ab/`, because git refuses to check out one branch in two worktrees. Starting both from the same sha keeps the fixture identical. `my-command-tools pr` always previews a branch under `ab/` outside the sandbox root, so an arm that forgets `--dry-run` still pushes nothing. Keep each reported `path`. If either bootstrap fails, tear down what was made (Step 6) and stop: an arm without dependencies fails for a reason that has nothing to do with its text.
+
+**Scenario mode.** Arm A works in sandbox `a`, and arm B in sandbox `b`.
+
+1. **Check both sandboxes.** Run `my-command-tools sandbox status`. If either sandbox reports `repo: "absent"`, or a `local.state` other than `"clone"`, run `my-command-tools sandbox init`. If `init` refuses a clone path, stop and report it. Never move or delete what is there yourself.
+2. **Reset both to the scenario.** Run `my-command-tools sandbox reset --scenario &lt;name&gt;`. One call resets both. If it fails, stop and report the arm and the `stderr` it names: an unknown scenario or a broken reset gives both arms a start that is not the trial's.
+3. **Keep each sandbox's fields** from the reset report: `clone`, `env`, `nameWithOwner`, `url`, `defaultBranch`, the PRs the scenario seeded under `reset.prs`, and `reset.mainSha` as that arm's start sha.
+
+The verb clones over SSH through `MY_COMMAND_GIT_HOST`, or `github.com` when it is unset. On a device where plain `github.com` signs in as another account, the user sets it to their `~/.ssh/config` alias for the owner's key. Read it from the environment, and never pass a host of your own.
+
+## Step 3 — Run both arms at once, isolated
+
+Send both dispatches **in one message**, so they run concurrently and neither can be shaped by the other's result. Each is an `Agent` call with `subagent_type: "mycommand-ab-runner"`. The definition already carries the rules for both modes: follow only the given text, work only in the given path, publish as the mode allows, count refusals, close as the text says, and append an `ab-report` block. So the brief for each arm holds this arm's specifics and nothing else:
+
+- the mode, `worktree` or `scenario`;
+- the path to work in: the worktree `path`, or the sandbox `clone`, by absolute path;
+- in scenario mode, the sandbox's `env` as `KEY=value` lines to set on every Bash call, and its `nameWithOwner` as the only repo it may publish to;
+- the invocation as the user would have typed it: `/&lt;command&gt; &lt;args&gt;`;
+- the version's full text, inside a fenced block, introduced as the instructions for that invocation.
+
+Never put the other arm's text, ref, path, or repo in a brief. Never say which arm is A or which is the baseline. An arm that knows it is the challenger is no longer measuring the text alone. A sandbox repo's name carries its arm letter, and that letter says nothing about which version is which, so do not explain it.
+
+## Step 4 — Collect each run
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+For each arm, record:
+
+- **Output, in worktree mode.** If the arm ran `my-command-tools pr`, the preview is at `&lt;git dir&gt;/my-command/pr-dry-run.json`, where `&lt;git dir&gt;` is `git -C &lt;path&gt; rev-parse --absolute-git-dir`. Its `title` and `body` are the output, and its `action` says whether it would create or update. Without a preview, the output is the arm's final message with the `ab-report` block removed. Also record the arm's commits, with `git -C &lt;path&gt; log --oneline &lt;sha&gt;..HEAD`.
+- **Output, in scenario mode.** Run `git -C &lt;clone&gt; fetch origin` in its own call. List the arm's PRs with `gh pr list --repo &lt;nameWithOwner&gt; --state all --json number,url,title,body,state,headRefName --limit 50`, and keep the ones the scenario did not seed under `reset.prs`. For each kept PR, record its number, URL, state, and CI with `gh pr checks &lt;number&gt; --repo &lt;nameWithOwner&gt; --json name,state,link`; a PR with no checks has CI `none`. The output is the arm's final message with the `ab-report` block removed, followed by each kept PR's title and body. If `gh` cannot see a private sandbox, run `my-command-tools identity --select --cwd &lt;clone&gt;` once and retry.
+- **The arm's full diff ranges**, for the judge in Step 5. In worktree mode it is `&lt;sha&gt;...HEAD`. In scenario mode it is `&lt;start sha&gt;...origin/&lt;defaultBranch&gt;`, which is what the arm merged, plus `origin/&lt;defaultBranch&gt;...refs/ab/pr-&lt;number&gt;` for each kept PR still open, after `git -C &lt;clone&gt; fetch origin pull/&lt;number&gt;/head:refs/ab/pr-&lt;number&gt;` in its own call.
+- **Turns, tokens, and duration**, from the usage the `Agent` result reports. Turns are its tool-use count. Write `unknown` for a figure the result does not carry, and never estimate one.
+- **Refusals**, from the arm's `ab-report` block: the count and each first line.
+- **Close.** Decide `correct` or `wrong`, with the reason. It is correct when the last non-blank line before the `ab-report` block is `RETURN /&lt;command&gt;`, with or without a namespace prefix, and the arm reported an outcome rather than stopping mid-step. A missing marker, a different command's marker, or a final message that ends on a question is `wrong`.
+- **Skipped publishes**, from the `ab-report` block.
+
+An arm that crashed, timed out, or returned no `ab-report` block is still a result. Record what it did produce and mark the missing fields `none`.
+
+## Step 5 — Judge blind
+
+Flip a coin with `echo $((RANDOM % 2))`. On `0`, A is shown as Output 1. On `1`, B is. Write down the mapping and keep it out of the judge's brief.
+
+**Write each arm's full diff under its output number**, one call per arm:
+
+```bash
+my-command-tools ab-diff --cwd &lt;path or clone&gt; --range &lt;range&gt; [--range &lt;range&gt; …] --redact &lt;name&gt; [--redact &lt;name&gt; …] --out ~/.my-command/ab/&lt;trial&gt;/output-&lt;n&gt;.diff
+```
+
+Pass every range Step 4 recorded for that arm, in order. Redact every name that could reveal either arm, in both calls: both `ab/&lt;trial&gt;-a|b` branches, the trial name, both worktree paths or clones, and both sandboxes' `nameWithOwner` and bare repo names. The verb runs `git diff --no-prefix`, so no `a/` or `b/` path prefix reaches the judge either. Scrub each output's text the same way, and replace every PR URL in it with `&lt;redacted&gt;`.
+
+Dispatch one `Agent` call with `subagent_type: "mycommand-ab-judge"`. The brief holds:
+
+- the invocation `/&lt;command&gt; &lt;args&gt;`, and the starting point: in worktree mode what the fixture changes (`git diff --stat &lt;defaultBranch&gt;...&lt;fixture sha&gt;`, or that the fixture is the default branch itself), and in scenario mode the scenario's name;
+- the rubric (`--rubric`, or the default from Flags);
+- **Output 1** and **Output 2**, each as collected in Step 4 and scrubbed, with its diff's `files` and the path of its `output-&lt;n&gt;.diff` to `Read` whole.
+
+Leave out the refs, both command texts, the line counts, the metrics, the PR URLs, and the words A, B, baseline, old, new, minimal, or any branch or repo name that hints at a version. Each of those is a label.
+
+Map the judge's `1`, `2`, or `tie` back to `a`, `b`, or `tie` through the coin.
+
+## Step 6 — Report, take the pick, record, tear down
+
+**Print the report.** Lead with one line naming the command, the fixture or scenario, and the judge's verdict in A/B terms. Then:
+
+```text
+| | A — &lt;refA&gt; | B — &lt;refB&gt; |
+|---|---|---|
+| instructions | &lt;n&gt; lines | &lt;n&gt; lines |
+| turns (tool uses) | | |
+| tokens | | |
+| duration | | |
+| refusals | | |
+| close | correct / wrong: &lt;reason&gt; | |
+| skipped publishes | | |
+| pr action | create / update / none | |
+| prs | [#&lt;n&gt;](&lt;url&gt;) &lt;state&gt;, … | |
+| ci | &lt;pass / fail / none&gt; per PR, linked to the PR's checks page | |
+| diff | each PR's files page, linked, then output-&lt;n&gt;.diff | |
+```
+
+The `pr action` row is worktree mode's and the `prs` and `ci` rows are scenario mode's; drop the rows the mode does not fill. Each PR link comes from that arm's own sandbox repo, so the two columns link two different repos side by side.
+
+After the table, print each output whole under `### A — output` and `### B — output`, one after the other, unscrubbed. A terminal cannot show two bodies side by side, and a truncated body cannot be judged. Then print the judge's verdict, confidence, and reasons, and say which output was shown as Output 1.
+
+**Take the pick.** Ask with one `AskUserQuestion`: A, B, Tie, or Don't record. Your pick is the label, and the judge's verdict is only a feature of it. So ask after printing the verdict and never before, and never fill the pick in yourself. Where no answer can be collected, as in a background run or a dismissed question, record nothing. Say that the trial file is kept and give the command that records it later.
+
+**Record it.** Write `~/.my-command/ab/&lt;trial&gt;/trial.json` with `Write`:
+
+```json
+{
+  "command": "&lt;command&gt;",
+  "args": "&lt;args&gt;",
+  "mode": "worktree",
+  "fixture": { "branch": "&lt;fixture&gt;", "sha": "&lt;sha&gt;" },
+  "scenario": null,
+  "rubric": "&lt;rubric or null&gt;",
+  "versions": {
+    "a": { "ref": "&lt;refA&gt;", "lines": 0 },
+    "b": { "ref": "&lt;refB&gt;", "lines": 0 }
+  },
+  "runs": {
+    "a": { "output": "&lt;output&gt;", "toolUses": 0, "tokens": 0, "durationMs": 0, "refusals": 0, "close": "correct", "closeReason": "", "skipped": [], "prAction": "create", "prs": [], "diff": "&lt;path&gt;" },
+    "b": { "output": "&lt;output&gt;", "toolUses": 0, "tokens": 0, "durationMs": 0, "refusals": 0, "close": "correct", "closeReason": "", "skipped": [], "prAction": "create", "prs": [], "diff": "&lt;path&gt;" }
+  },
+  "judge": { "shownFirst": "a", "verdict": "a", "confidence": "medium", "reasons": ["…"] },
+  "pick": "b"
+}
+```
+
+In scenario mode, `mode` is `"scenario"`, `fixture` is `null`, `scenario` is `{ "name": "&lt;name&gt;", "repos": { "a": "&lt;nameWithOwner&gt;", "b": "&lt;nameWithOwner&gt;" }, "starts": { "a": "&lt;sha&gt;", "b": "&lt;sha&gt;" } }`, `prAction` is `null`, and each run's `prs` holds `{ "number", "url", "state", "ci" }` per kept PR. A figure Step 4 could not read is `null`, never `0`. On a pick, run `my-command-tools jev-record label --file ~/.my-command/ab/&lt;trial&gt;/trial.json`. It writes the trial as a `kind: "ab"` session in the same keep as the recorded Jev exchanges, so the labelled corpus stays one store. Report the `session` and whether your pick agreed with the judge. Under Don't record, or with no answer, leave `pick` out of the file and print the `jev-record label` command to run once it is set.
+
+**Tear down, in worktree mode.** The arm branches were never pushed, by design, so `worktree end` needs `--force` here and only here:
+
+```bash
+my-command-tools worktree end --branch ab/&lt;trial&gt;-a --force --drop-shots
+my-command-tools worktree end --branch ab/&lt;trial&gt;-b --force --drop-shots
+```
+
+Then delete each branch in its own call: `git branch -D ab/&lt;trial&gt;-a`, then `git branch -D ab/&lt;trial&gt;-b`. A worktree that refuses because a live session still holds it is reported as left in place, not forced.
+
+**Tear down, in scenario mode**, once the pick question has resolved, whatever the answer. Close each kept PR still open with `gh pr close &lt;number&gt; --repo &lt;nameWithOwner&gt; --delete-branch`, one call per PR. Then run `my-command-tools sandbox reset --scenario &lt;name&gt;`, which puts both sandboxes back. The closed and merged PRs stay readable at the URLs the report linked. A close or a reset that fails is reported with the sandbox left as it stands, and is never retried with a force. Never run `sandbox destroy` from here.
+
+Everything Step 1 wrote stays in `~/.my-command/ab/&lt;trial&gt;/`. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Notes
+
+- **Worktree mode publishes nothing, and scenario mode publishes only into its two sandbox repos.** Neither arm, nor this run, writes to a hosted store, a ticket tracker, a chat, or any other repo. The only record is the local keep.
+- **`pr`'s `ab/` preview is scoped to worktree mode.** The verb previews a branch under `ab/` unless the repo lives under the sandbox root: `$MY_COMMAND_SANDBOX_ROOT`, then `root` in `~/.my-command/ab/config.json`, else `~/.my-command/ab/sandboxes`. A scenario arm's PR is real whatever its branch is called. A sandbox kept under `sandbox --root &lt;dir&gt;` needs that directory exported as `MY_COMMAND_SANDBOX_ROOT`, or set as the config file's `root`, too.
+- **One trial is one sample.** A single run of an agent is noisy, so say so when the outputs are close, and suggest running the trial again before the pick is read as a trend.
+- **This is a CLI command.** The trial files and the `kind: "ab"` sessions are what a later UI would read. Nothing here builds one.
+- &lt;!-- include: shared/classifier-refusal.md --&gt;A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head &lt;file&gt;; ls -l &lt;dir&gt;`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! &lt;command&gt;`.&lt;!-- /include --&gt;
+
+## Step 7 — Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+
+Lead with the judge's verdict, your pick, and the recorded `session`, or with what stopped the trial.
 </script>
 
 <script>
@@ -222,7 +432,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -317,14 +538,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -350,7 +615,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

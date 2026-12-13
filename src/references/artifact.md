@@ -11,7 +11,12 @@ everything under `Data` and keeps everything under `Player`.
   hidden, and the grid closes the gap. A column left with no card is hidden too. `compare` has no card of its own: it marks steps with
   `side: 'a' | 'b'`, and the narration card shows a `before` or `after` badge.
 - **`FILES`** maps a key to a tab name. Each key has a matching
-  `<script type="text/plain" id="src-KEY">` holding a trimmed, HTML-escaped copy of real source.
+  `<script type="text/plain" id="src-KEY">` holding a trimmed, HTML-escaped copy of real source,
+  and beside it `<script type="text/plain" id="full-KEY">` holding the whole file, escaped the
+  same way. The code panel shows the excerpt, each line in full, and folds the lines between two
+  quoted ones behind a toggle that expands them in place and collapses them again. A step whose
+  marker sits in a fold opens it. A key with no `full-KEY` block shows its excerpt as written,
+  with nothing to expand.
 - **`NODES` and `EDGES`** draw the flow. Nodes sit on the SVG's 760×220 view box; widen it, or
   add rows, for more than five nodes. A packet's path lists edge ids, and `-id` runs that edge
   backwards (a response). Packet classes are `req`, `res` and `err`. A node may carry a `kind`
@@ -39,7 +44,9 @@ everything under `Data` and keeps everything under `Player`.
   fills a large monitor. A screen taller than it is wide stacks the dataflow across the top,
   and a short wide one gives the side column more width. A panel with more content than its
   cell scrolls inside its card: the code scrolls to the lit line and the user's view to its
-  newest bubble. Keep a step body near 400 characters so narration fits without scrolling.
+  newest bubble. The code card is the one panel expected to overflow, since an expanded fold
+  can hold a whole file, so it scrolls vertically and never sideways. Keep a step body near
+  400 characters so narration fits without scrolling.
 - **Below that size, and inside a frame, the page scrolls.** `body` holds `min-width:375px`,
   so nothing is laid out narrower than a small phone, and the grid drops to one column under
   860px. Code, wire frames and evidence values wrap inside their card (`white-space:pre-wrap`
@@ -76,7 +83,9 @@ skeleton as every other build and only constrains the data:
   line holding only `…`. A step's claim is `code`, and its `ref` is the `path:line` of its first
   marker. Write `STEPS` as one JSON object per line, so a script can move each `ref` when the
   file it cites shifts. The guide checks every excerpt line and marker against its source, so
-  quote lines as they are and mark only text that occurs in them.
+  quote lines as they are and mark only text that occurs in them. In this repository, leave out
+  the `full-KEY` blocks: `node scripts/build-guide.mjs` writes the whole file each key quotes
+  beside its excerpt, and refreshes it on every build.
 - **`ui`**: `user` is the invocation, and `status` is the step marker the run writes on
   entering that step, such as `STEP 2/8`. `reply` is the closing report ending in
   `RETURN /<name>`. Example values, such as a PR number or a branch name, are marked as
@@ -142,7 +151,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -223,12 +233,21 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-api">
 @PostMapping("/checkout")
 public Receipt checkout(@RequestBody Cart cart) {
   validate(cart);
   // …
+  return orders.save(cart.toOrder());
+}
+</script>
+<script type="text/plain" id="full-api">
+@PostMapping("/checkout")
+public Receipt checkout(@RequestBody Cart cart) {
+  validate(cart);
+  cart.applyDiscounts(pricing);
+  inventory.reserve(cart.items());
   return orders.save(cart.toOrder());
 }
 </script>
@@ -280,7 +299,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -375,14 +405,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -408,7 +482,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

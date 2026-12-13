@@ -52,7 +52,7 @@ one object; a panel reads only its own fields, and a step omits the fields of pa
 | `narration` | Step title, body and claim badge. Always on. | Everything below |
 | `flow` | Nodes, edges and animated packets: who calls whom, in order | Real components and calls |
 | `ui` | What the end user sees: bubbles, a status line, an error | The product's real strings and states |
-| `code` | Source tabs, with the lines this step runs highlighted | Real files, trimmed to the relevant methods |
+| `code` | Source tabs, with the lines this step runs highlighted and each elision expandable | Real files, trimmed to the relevant methods, each embedded whole |
 | `wire` | What crosses a boundary: an HTTP exchange, SSE frames, an event | A contract doc or a captured exchange |
 | `evidence` | Measured numbers beside the step: latency, counts, outcomes | A trace, eval run, log or benchmark |
 | `compare` | Before and after, as `side: 'a' \| 'b'` marks on one step list | Two refs, branches, variants or runs |
@@ -100,12 +100,14 @@ refs add `compare`.
    chosen. Under `--template command-run`, give every node its `kind` and follow the template's
    rules for steps, code tabs and `ui` strings. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
    server — and escape source text for HTML. Write it with the file-writing tool, never through
-   a shell heredoc. **Fit the page to a 375px-wide phone:** keep the skeleton's
+   a shell heredoc. **Embed each quoted file whole beside its excerpt:** every `src-KEY` excerpt
+   gets a `full-KEY` block holding the entire file, so a reader can expand any elision in place
+   and collapse it again; the excerpt stays the default view. **Fit the page to a 375px-wide phone:** keep the skeleton's
    `min-width:375px` on `body`, and wrap every code excerpt, wire frame and evidence value inside
    its card with `white-space:pre-wrap` and `overflow-wrap:anywhere`, so no long line, URL or
    token scrolls a card sideways or pushes it past the screen edge. **Keep the fit layout and
    both themes:** from 700×600px up the skeleton shows every panel at once without scrolling,
-   so keep each step body near 400 characters, and give any colour you add a light and a dark
+   except that the code card scrolls vertically within its own box, never sideways. Keep each step body near 400 characters, and give any colour you add a light and a dark
    value as the reference describes.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
@@ -140,7 +142,8 @@ refs add `compare`.
   class, method, route and config names.
 - Never put a secret, token, key, `.env` value or real customer data in the file. Name the config
   key instead of its value.
-- Code excerpts are trimmed copies of real code, with elisions marked `// …`. Never present code
+- Code excerpts are trimmed copies of real code, with elisions marked `// …`, and the `full-KEY`
+  copy beside each is the file as it is. Never present code
   the repository does not have as the repository's.
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.

@@ -61,7 +61,7 @@ one object; a panel reads only its own fields, and a step omits the fields of pa
 | `narration` | Step title, body and claim badge. Always on. | Everything below |
 | `flow` | Nodes, edges and animated packets: who calls whom, in order | Real components and calls |
 | `ui` | What the end user sees: bubbles, a status line, an error | The product's real strings and states |
-| `code` | Source tabs, with the lines this step runs highlighted | Real files, trimmed to the relevant methods |
+| `code` | Source tabs, with the lines this step runs highlighted and each elision expandable | Real files, trimmed to the relevant methods, each embedded whole |
 | `wire` | What crosses a boundary: an HTTP exchange, SSE frames, an event | A contract doc or a captured exchange |
 | `evidence` | Measured numbers beside the step: latency, counts, outcomes | A trace, eval run, log or benchmark |
 | `compare` | Before and after, as `side: 'a' \| 'b'` marks on one step list | Two refs, branches, variants or runs |
@@ -161,13 +161,18 @@ Keep it one file: inline CSS, JS and source excerpts, with no CDN, web font, fet
 it opens from disk and survives being attached to a pull request or a chat. Escape source text
 for HTML. Write it with `Write`, never through a shell heredoc.
 
+**Embed each quoted file whole beside its excerpt.** Every `src-KEY` excerpt gets a `full-KEY`
+block holding the entire file, so a reader can expand any elision in place and collapse it
+again. The excerpt stays the default view.
+
 **Fit the page to a 375px-wide phone.** Keep the skeleton's `min-width:375px` on `body`, and
 wrap every code excerpt, wire frame and evidence value inside its card with
 `white-space:pre-wrap` and `overflow-wrap:anywhere`. Never let a long line, URL or token scroll a
 card sideways or push it past the screen edge.
 
 **Keep the fit layout and both themes.** From 700×600px up the skeleton shows every panel at
-once and the page does not scroll, with the dataflow in the largest cell. Keep each step body
+once and the page does not scroll, with the dataflow in the largest cell. The code card is the
+exception inside the page: it scrolls vertically within its own box, never sideways. Keep each step body
 near 400 characters so narration fits its card, and give any colour you add a light and a dark
 value as the reference describes.
 
@@ -214,7 +219,8 @@ the panel set and the step count.
   class, method, route and config names.
 - Never put a secret, token, key, `.env` value or real customer data in the file. Name the config
   key instead of its value.
-- Code excerpts are trimmed copies of real code, with elisions marked `// …`. Never present code
+- Code excerpts are trimmed copies of real code, with elisions marked `// …`, and the `full-KEY`
+  copy beside each is the file as it is. Never present code
   the repository does not have as the repository's.
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.

@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Step 0 — Choose the workspace, then hand the pass to `/task`
@@ -171,6 +172,190 @@ Every evaluation starts by taking a **claim inventory** — the list of things t
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
 </script>
+<script type="text/plain" id="full-md">
+---
+description: Rewrite-for-style pass over a doc bundle via /task — cut docs down to high-signal tokens without losing a single claim
+argument-hint: "[--here|-h] [--base &lt;branch&gt;] [--bundle|-b &lt;dir&gt;] [--all|-A] [--dry-run|-n] [--yes|-y] [doc id / path / topic to scope to]"
+---
+
+Make this repo's docs lean. A doc earns its tokens by carrying claims a reader can act on — flags, defaults, paths, behavior, the non-obvious constraint. Everything else is packaging: narration, restated headings, justification nobody asked for, the same mechanism explained three times in three sections. This command strips the packaging and leaves the claims **exactly** as they were.
+
+This is the density pass [docs](docs.md) runs after reconciliation. `/docs` owns the whole correctness-then-density flow in one task; standalone `/truncate` runs the same claim-preserving rules for hand edits, an explicit scope, or a whole-bundle sweep without reconciling first.
+
+The two are wired together by a `dirty` frontmatter flag: `/docs` marks every doc it refreshes or adds as `dirty: true`, then consumes the resulting queue in its final phase. Standalone `/truncate` treats the same flag as its default work queue. See Step 2.
+
+The run happens inside a `/task` workflow (Step 0). Like `/task`, it defaults to a fresh worktree off the latest `main`.
+
+The bundle is an [OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) collection of Markdown-with-frontmatter docs, queried with [okq](https://github.com/mikevalstar/okq). Use `okq` to find and read them — not `grep`. The `okq-reference`, `okq-explore`, and `okq-maintain` skills are the contract; load them via the `Skill` tool as each step needs them.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; anything left over **scopes** the run (see Flags).
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+**Workspace** — where the pass happens. Passed through to `/task` in Step 0; they mean exactly what they mean there.
+
+- `--here` / `-h` — do NOT create a worktree. Truncate on the **current branch** as it is now.
+- `--base &lt;branch&gt;` — branch off `&lt;branch&gt;` instead of `main`. Ignored when `--here` is set.
+- With neither, the default is a fresh worktree off the latest `main`.
+
+**Selection and scope** — what gets truncated. These stay here; they are not `/task` flags.
+
+- `--bundle &lt;dir&gt;` / `-b &lt;dir&gt;` — the bundle directory. Default: discover it (Step 1).
+- `--all` / `-A` — evaluate **every** doc in the bundle, not just the dirty ones. Use after a bulk import, or the first time this command runs against a bundle that has never been truncated.
+- `--dry-run` / `-n` — report the queue and the proposed cuts, change nothing. Stop after Step 3.
+- `--yes` / `-y` — apply without pausing, including cuts past the size guard in Step 4. Without it, any doc that would lose more than 40% of its body is confirmed with me first.
+- Anything left after flags scopes the run to a concept id (`features/pr`), a path or glob (`docs/adrs/*`), or a topic (`worktree handling`) — resolve a topic with `okq --bundle &lt;dir&gt; search "&lt;topic&gt;"`. **An explicit scope overrides the dirty filter**: those docs are evaluated whether or not they are marked, and `--all` is redundant with it.
+
+**`-a` is not a flag here.** The whole-bundle flag is `--all` / `-A` precisely because `-a` already means the missing-docs pass in `/docs` and extra woven-in commands in `/task`. Never forward this command's `-A`, `-b`, `-n`, or `-y` to `/task` as flags — they belong in the criteria text, not the invocation.
+
+## Step 0 — Choose the workspace, then hand the pass to `/task`
+
+This command does no branching, committing, or PR work of its own. It resolves **where** the pass happens, then delegates to `/task`, which owns workspace setup, commits, `/clean`, `/pr`, and worktree teardown. Do this **before** Step 1 — the bundle you edit must be the one inside the workspace `/task` set up, not the checkout you started in.
+
+1. Map the workspace flag to the `/task` invocation:
+   - **Default (neither flag):** `/task &lt;criteria&gt;` — a fresh worktree off the latest `main`. The branch type is always `docs` (this command only ever changes docs), so: `docs/&lt;kebab-summary&gt;` — e.g. `docs/truncate-bundle`, or scope-specific like `docs/truncate-task-doc`.
+   - **`--here` / `-h`:** `/task --here &lt;criteria&gt;` — truncate on the current branch, no worktree. If that branch is `main`, `/task` creates a feature branch in place; let it.
+   - **`--base &lt;branch&gt;`:** `/task --base &lt;branch&gt; &lt;criteria&gt;` — worktree branched off `&lt;branch&gt;`.
+2. The `&lt;criteria&gt;` you hand `/task` is **this command's Steps 1–6 with the selection and scope already resolved** — state them in plain language rather than as flags (e.g. "run the `/truncate` density pass per Steps 1–6 over the dirty docs only, scoped to `features/`"). `/task`'s Step 2 *is* this pipeline.
+3. **Don't create the worktree yourself** — `/task` Step 1 does it. Doing both nests a worktree inside a worktree. Report the branch name once `/task` has it.
+4. `/task`'s Step 1.5 bootstrap can skip code generation (this is a docs-only change), but the workspace still needs `okq` on `PATH` — it's a device-level install, so a fresh worktree inherits it.
+5. **`--dry-run` / `-n` skips this step entirely.** A dry run writes nothing, so there is nothing to isolate, commit, or open a PR for: stay in the current checkout, run Steps 1–3 in place, report the proposed cuts, and stop. Never spin up a worktree or call `/task` for a dry run.
+
+## Step 1 — Locate the bundle and learn its rules
+
+1. Confirm `okq` is installed (`command -v okq`). If it isn't, say so, point at the install instructions in the [okq repo](https://github.com/mikevalstar/okq) (`cargo install okq`, unless this repo documents its own way), and stop.
+2. Resolve the bundle directory, in order: `--bundle` if given; the path this repo's own docs use (grep `AGENTS.md`/`CLAUDE.md`/`README.md` for `okq --bundle &lt;dir&gt;`); then a conventional directory that exists and holds Markdown with frontmatter (`docs/`, `.okf/`, `notes/`); then the repo root. Confirm with `okq --bundle &lt;dir&gt; stats`.
+3. **Read the bundle's own contract before touching a file.** Its README/index and any process spec it keeps about itself define which frontmatter keys it uses, which sections a doc type is required to carry (a folder `_template.md` is the clearest statement of this), and whether directory `index.md` files are generated. A required section is never cut, even when empty of claims — tighten it instead.
+4. **The bundle's own rules win over anything in this command.** Where they conflict, follow the bundle and say you did.
+
+## Step 2 — Build the queue
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+1. **Default — dirty docs only:** `okq --bundle &lt;dir&gt; find --where dirty=true --json`. These are the docs `/docs` (or a human following the bundle's spec) touched since the last density pass. `No concepts match` means nothing is queued — that is a clean result, not a failure; report it and stop.
+2. **`--all` / `-A`:** every concept — `okq --bundle &lt;dir&gt; find --json`.
+3. **Explicit scope:** resolve it to concrete concepts (id, path/glob, or `okq search` for a topic) and use exactly those, ignoring `dirty` entirely.
+4. Exclude from every mode: generated directory `index.md` files (they are output — regenerate, never edit) and anything the bundle marks as generated.
+5. Record each queued doc's current body size (lines and characters, frontmatter excluded) — Step 5 reports the reduction against these numbers.
+6. Report the queue before touching anything.
+
+## Step 3 — Evaluate each doc, one at a time
+
+**Dispatch each doc's evaluation to its own fresh subagent** via the `Agent` tool, with **`subagent_type: "mycommand-doc-auditor"`**, in parallel batches of about four. Each evaluation means reading a doc in full, and that is context this session does not need to keep — only the proposed edit is. That definition already carries the claim inventory, the every-claim-survives rule, and the propose-don't-edit boundary, so give each subagent this run's specifics alone: the bundle dir, the concept id, and the density rules below. Keep only the findings here.
+
+**Override the model at this dispatch: pass `model: "opus"` on every one of these `Agent` calls.** The definition declares the cheap tier because `/docs` dispatches it to inventory claims against source, and one file serves both sites. This site is the other shape: rewriting for density under a bar that every claim survives, where deciding whether a claim survived is judgement rather than inventory. The `Agent` tool's `model` parameter takes precedence over frontmatter, so the difference belongs here rather than in a second near-duplicate definition; the tier rule is that work producing a commit or judging someone else's output takes the strong tier, and reshaping text under a rule takes the cheap one.
+
+Every evaluation starts by taking a **claim inventory** — the list of things the doc asserts that a reader could act on or be wrong about:
+
+- command names, flags, and their short forms
+- defaults, exit codes, thresholds, file paths, env vars
+- described behavior and ordering ("X runs before Y")
+- guardrails — what never to do, and any non-obvious constraint or gotcha
+- an instruction's **force** — must, should, and may are three different obligations, and flattening one into another changes the doc as surely as deleting a flag
+- links to other concepts
+
+That inventory is the contract for Step 4: it must survive the edit unchanged, one for one.
+
+### Cut
+
+- **Narration and ceremony** — "This document describes…", "In this section we will…", a `## Summary` that restates the title, a sentence announcing what the next sentence says.
+- **Justification that carries no claim** — the "why" behind a decision the reader cannot act on differently. If knowing the why changes nothing a reader does, it is packaging. (**ADRs are the exception** — see Keep.)
+- **Repetition across sections** — the same mechanism explained in Summary, then Behavior, then Notes. Keep the fullest statement, cut the echoes, and let the doc's own structure carry the reader.
+- **Content duplicated from a linked doc** — replace it with the link. One canonical statement, everywhere else a pointer.
+- **Hedging and filler** — "it's worth noting that", "generally", "basically", "in order to", "please note", adverb stacks that survive deletion intact.
+- **Redundant examples** — where two examples demonstrate the same thing, keep the clearer one. Where an example only restates the sentence above it, cut the example.
+- **List items that restate their own heading.**
+
+### Keep
+
+- **Every claim in the inventory**, in the same words wherever the words are the claim (a flag spelling, a path, a command line).
+- **The non-obvious.** A gotcha, an edge case, an external constraint, a "this looks wrong but is deliberate" — that is the highest-signal content in any doc and the first thing a careless pass deletes.
+- **ADR reasoning.** An ADR's Context and Consequences *are* its payload: a decision without its reasoning cannot be revisited later. Tighten an ADR's wording; never remove why it was decided. The same holds for any doc whose stated job is to explain a rationale.
+- **Required sections** from the bundle's template or spec, even when short.
+- **Frontmatter** — `description` is what `okq search` and `find` surface, so it stays a full sentence.
+- **Code blocks, command lines, and tables** verbatim. Cut the prose *around* an example, never inside it.
+
+### Never
+
+- **Never add** a claim, a section, or an explanation. This command only removes and shortens.
+- **Never fix a claim you believe is wrong.** Drift is `/docs`' job. Record it as a finding for Step 6 and leave the words alone — a doc that is wrong and short is worse than one that is wrong and flagged.
+- **Never bump `updated` / `timestamp`.** No claim changed, and those dates feed `/docs`' staleness ranking: bumping them would make a doc *look* freshly reconciled and push it down the audit queue on the strength of a style edit. Truncating is not reconciling.
+- **Never rewrite for voice.** Match the doc's existing tone and the surrounding docs. The output should read like the same author with less to say, not like a different author.
+
+&lt;!-- include-block: shared/rewrite-toward.md --&gt;
+### Rewrite toward
+
+These govern **how a sentence you are already shortening comes out**. They are not a license to rewrite voice — the `Never rewrite for voice` rule still holds — and they are not a reason to touch a sentence you were not otherwise cutting.
+
+- **One instruction per sentence.** Split a sentence carrying two.
+- **One term per concept.** Reuse the doc's existing word every time it appears. A synonym introduced for variety reads as a second thing.
+- **The warning before the step it guards.** A caveat trailing its instruction arrives after the reader has acted.
+- **Active voice, imperative for an action.** "Run the gate", not "the gate should be run" — the passive drops the actor, and the actor is usually the claim.
+- **Literal over idiomatic.** Replace "paper over", "silently under-check", "fakes a pass" with what they actually mean.
+- **At most three nouns in a row.** Break a longer cluster with `of` or `for`.
+- **Explicit conjunction scope.** "Never do A or B" leaves how far the negation reaches ambiguous. Name each side.
+- **Uppercase MUST / MUST NOT / SHOULD / MAY** where the obligation is the point ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119)). Preserve the doc's existing force; never soften or strengthen it to fit the form.
+
+Deliberately **not** adopted from [ASD-STE100](https://asd-ste100.org) Simplified Technical English, which these rules are drawn from: its closed ~900-word dictionary, its sentence-length caps, and its restriction to simple tenses. Those serve a human reader with a limited English vocabulary. Here they cost precision and buy nothing.
+&lt;!-- /include-block --&gt;
+
+## Step 4 — Apply, with a size guard
+
+1. Apply the accepted cuts directly with `Edit`.
+2. **Verify the claim inventory survived.** Re-derive it from the edited doc and compare to the one from Step 3. Any claim that is missing is a bug in the edit, not a successful truncation — restore it. This check is the whole safety story of this command; do not skip it on a doc that looks obviously fine.
+3. **The size guard:** a doc that would lose **more than 40% of its body** is confirmed with me first — show the before/after size and the cut list — unless `--yes` / `-y` was given. A cut that deep usually means the doc was mostly duplication (legitimate) or that whole claims are going out with it (not).
+4. Remove the `dirty` key from the frontmatter of every doc you evaluated, whether or not anything was cut — the flag means "not yet evaluated for density", and evaluating it clears it. Under `--dry-run`, remove nothing.
+5. Leave every other frontmatter key exactly as it was.
+
+## Step 5 — Verify and report
+
+1. Regenerate what's generated: `okq --bundle &lt;dir&gt; index` if the bundle has generated `index.md` files.
+2. Re-run the health checks until clean: `okq --bundle &lt;dir&gt; validate`, `deadlinks --check`, `orphans` (exit code 3 means the gate tripped, not the text). Send each as its own plain Bash call — the harness reports every call's exit status on its own, so there is nothing to capture with `$?` and no reason to wrap them in a `( … ; echo … )` line, which is refused on shape. A cut that removed the last link to a doc shows up here as a new orphan; restore the link.
+3. Run the repo's own doc gate if it has one (e.g. `pnpm run check:commands`, the `docs` CI job's command). Report exactly what you ran.
+4. Report a table: doc | verdict (`truncated` / `reviewed` / `deferred`) | lines before → after | what was cut. `reviewed` means it was evaluated and already lean — a real outcome, not a miss. Then, separately, the **claims that looked wrong** — drift you noticed but deliberately left alone — since those are a `/docs` run, not this one.
+5. Apply edits directly, then let the surrounding `/task` run take it from here — its Step 2 commits the changes, and its Step 3 runs `/clean`, `/pr`, and worktree teardown. Report the table above as this pass's result rather than opening the PR yourself. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt; Under `--dry-run` there is nothing to hand off.
+
+## Notes
+
+- **A claim is never a style choice.** If you cannot decide whether a sentence carries a claim, it does — keep it. The cost of a kept sentence is a few tokens; the cost of a cut claim is a doc that silently lies by omission.
+- **This command edits docs only** — never source code, never tests, never a command's own instructions in `src/commands/`. Those are read as the source of truth, not rewritten.
+- **Shorter is not the goal; higher signal per token is.** A doc that is already lean gets `reviewed` and no edit. Never manufacture cuts to show a number.
+- `okq` over `grep` throughout: `find --where`, `get --section`, and `search` are structure-aware, and `get --section` keeps whole files out of context.
+- **Quote any Bash argument holding `*` or `?` that the invoked program — not the shell — should expand** (`okq --bundle docs find 'docs/adrs/*'`). The shell is zsh: an unquoted glob that matches nothing aborts the whole command with `no matches found`.
+- Delegating to `/task` means `/task`'s own rules apply. `--yes` / `-y` governs the size-guard confirmations, not whether a PR gets opened.
+- `--dry-run` writes nothing at all — no edits, no `dirty` clearing, and no worktree, commit, or PR either.
+- If the queue is empty, say so plainly and stop. Nothing to truncate is a real result.
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+</script>
 
 <script>
 (() => {
@@ -210,7 +395,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -305,14 +501,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -338,7 +578,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

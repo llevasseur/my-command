@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Step 1 — Read the repo's Jira contract
@@ -169,6 +170,349 @@ When a `/verify` loop (or `/task` Step 2.6) recorded a **browser** tier, its scr
 ## Step 7 — Close the run in a text-only turn
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Create and move Jira work items from the repo's own Jira contract — create, move, link, show, and a thin default that infers the move from branch and PR state
+argument-hint: "[--yes|-y] [--template &lt;name&gt;] create [&lt;issue type&gt;] &lt;summary&gt; | move &lt;KEY&gt; start|review | link &lt;KEY&gt; blocks|blocked-by|relates &lt;KEY&gt; | show &lt;KEY&gt; | &lt;KEY&gt;"
+---
+
+Create and move Jira work items for the repo you are standing in. The Jira facts — site, project,
+board, issue types, and the two transitions this command is allowed to fire — come from **that
+repo's own Jira contract**, never from anything written here. This command hardcodes no site, no
+project key, no issue type id, and no transition id.
+
+The `&lt;command-args&gt;` block above holds leading flags followed by a verb and its arguments. Parse
+the flags off the front; the first remaining token is the verb.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+- `--yes` / `-y` — skip the creation approval **and** the template question together. The
+  template is inferred from the diff instead of asked for. `/god` passes this, so an unattended
+  run never blocks on a prompt.
+- `--template &lt;story|bug|chore|spike|technical&gt;` — force the description template. Without it the
+  template is chosen by whether the change is user-visible (see Step 3), pre-filled from the diff.
+- Anything not a recognized flag is the verb and its arguments.
+
+## Verbs
+
+| Form | What it does |
+| :--- | :----------- |
+| `create [&lt;issue type&gt;] &lt;summary&gt;` | Create a work item. The optional word is a **Jira issue type name the contract declares** — whatever this repo's `issueTypes` map holds, which no fixed list here can know. Omitted, the contract's `defaultIssueType` is used. **Waits for an explicit go** unless `--yes`. |
+| `move &lt;KEY&gt; start\|review` | Fire the contract's `start` or `review` transition on `&lt;KEY&gt;`. Fires without asking. |
+| `link &lt;KEY&gt; blocks\|blocked-by\|relates &lt;KEY&gt;` | Link two existing items. Always explicit — nothing else in this command infers a link. |
+| `show &lt;KEY&gt;` | Read one item: summary, type, status, assignee, sprint, links, and the description. Reads only. |
+| `&lt;KEY&gt;` (bare) | The thin default: infer which move is due from the branch and the PR state, then fire it. |
+
+## Step 1 — Read the repo's Jira contract
+
+**Discovery mirrors `/task` Step 1.5** — the repo states its own facts, and this command reads
+them. Take the first source that answers:
+
+1. **`bash scripts/bootstrap-worktree.sh --print-jira-contract`** — parse its stdout as JSON.
+   The script is the same one `/task` Step 1.5 and `/verify` read, and the flag is handled ahead
+   of that script's main-checkout guard, so it answers from anywhere. End the probe with
+   `|| true`: a repo with no bootstrap, or a bootstrap with no Jira leg, is an expected answer
+   rather than a failure.
+2. **Nothing usable printed** — no script, a non-zero exit, empty stdout, or output that does not
+   parse — then look for a `## Jira` section in `AGENTS.md` or `CLAUDE.md` and read the contract
+   out of it.
+3. **Neither exists → this repo has no Jira.** Warn once, **skip all ticket work**, record the
+   skip in this run's report (and in the PR description when composed into `/task`), and say that
+   `/task-bootstrap` is what writes the contract. **Do not invoke `/task-bootstrap`** — adding a
+   tracker to a repo is its own decision, not a side effect of a ticket run.
+
+### The contract
+
+```json
+{
+  "site": "&lt;your-site&gt;.atlassian.net",
+  "projectKey": "&lt;KEY&gt;",
+  "board": 0,
+  "sprint": null,
+  "defaultIssueType": "&lt;name&gt;",
+  "issueTypes": {
+    "&lt;name&gt;": { "id": "&lt;id&gt;", "template": "&lt;story|bug|chore|spike|technical&gt;" }
+  },
+  "lifecycle": {
+    "start":  { "transitionId": "&lt;id&gt;", "transitionName": "&lt;name&gt;", "statusId": "&lt;id&gt;", "statusName": "&lt;name&gt;" },
+    "review": { "transitionId": "&lt;id&gt;", "transitionName": "&lt;name&gt;", "statusId": "&lt;id&gt;", "statusName": "&lt;name&gt;" }
+  },
+  "never": [
+    { "transitionId": "&lt;id&gt;", "transitionName": "&lt;name&gt;", "reason": "&lt;why this one is forbidden&gt;" }
+  ],
+  "linkType": "&lt;name&gt;"
+}
+```
+
+- `sprint` is one of three things: `null` (no sprint field is set), a sprint id, or the string
+  `"active"` — the one sprint on the contract's board whose `state` is `active`, resolved at run
+  time by the route in Step 3, item 4.
+- `issueTypes` maps a Jira issue type **name** to its `id` and the template that type usually
+  wants. The template is a default, not a rule — Step 3 picks by user-visibility and may
+  override it.
+- `lifecycle` carries exactly two entries, `start` and `review`, and each carries **four** facts:
+  the transition id, the transition name, and the target status's id and name. Both halves are
+  checked before either is used.
+- `never` lists transitions this command must refuse. Each carries a reason, and the reason is
+  what gets reported when one is asked for.
+- **`cloudId` is not in the contract and must never be pinned there.** Resolve it at run time
+  from `site`: `getAccessibleAtlassianResources`, then match the resource whose URL carries that
+  site. A pinned cloud id is a value that silently rots when a site is migrated.
+
+### When the Atlassian MCP server is not connected
+
+Check that the Atlassian MCP tools are actually available in this session before the first Jira
+call. When they are not, **state that ticket work is unavailable for this run and let the run
+continue.** Do not fail the run, do not retry, and do not infer a ticket's state from the branch
+or the PR in place of reading it. A composed `/task` run keeps going and reports the gap; a
+standalone `/ticket` run reports it and stops there.
+
+## Step 2 — Resolve the verb and the item
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+Resolve these once, in one batch, before any verb runs:
+
+- `my-command-tools state` — the branch, its base, and its `diffStat`. Pass `--cwd &lt;absolute
+  path&gt;` for another checkout rather than changing directory.
+- `my-command-tools prs view` — the PR for this branch, if there is one. A missing PR is an
+  expected answer; end that probe with `|| true`.
+- The **issue key**, where the verb needs one: taken from the verb's own argument, and otherwise
+  read off the branch name, which carries it as `&lt;PROJECT&gt;-&lt;number&gt;` in any position.
+- `getJiraIssue` for that key, to learn its current status before deciding anything.
+
+A key that appears nowhere — not in the arguments, not in the branch — is a stop, not a guess.
+Say which sources you looked in.
+
+## Step 3 — `create`
+
+**Creation is the only irreversible action this command takes**, which is why it is the only one
+that waits.
+
+1. **Pick the Jira issue type.** The word after `create`, matched against the contract's
+   `issueTypes`; absent, `defaultIssueType`. A word that is not in the map is a stop — list the
+   types the contract actually declares rather than inventing one. **There is no fixed vocabulary
+   here**: `Story` and `Bug` are common, and a project that calls them something else is the
+   normal case rather than a misconfiguration.
+2. **Pick the template — by whether the change is user-visible, not by the Jira issue type.**
+   The two are different questions and conflating them is how a backend `Story` ends up with
+   Given/When/Then about a screen nobody built. Read the branch diff in one call
+   (`my-command-tools scope --diff`) and pre-fill the guess from it: a change under the app's
+   user-facing surfaces is user-visible, one confined to build, tooling, schema, or internals is
+   not.
+   - **Without `--yes`:** show the guess and ask which template, with the guess pre-selected.
+   - **With `--yes`:** take the guess and do not ask. `--template &lt;name&gt;` overrides either path.
+3. **Render the whole ticket as text** — summary, issue type, project, sprint, and the full
+   description — and **wait for an explicit go.** `--yes` skips this approval. Nothing is written
+   to Jira before the go.
+4. **Create it** with `createJiraIssue`, then set the sprint when the contract asks for one. The
+   MCP server has no sprint tool, so the sprint goes through the Agile REST API with the Keychain
+   token Step 6 describes — probe for it first with `security find-generic-password -s
+   my-command-jira -a &lt;resolved account email&gt; -w &gt;/dev/null 2&gt;&amp;1`. A sprint id is used as given.
+   `"active"` is `GET /rest/agile/1.0/board/&lt;board&gt;/sprint`, taking the single entry whose `state`
+   is `active`; none or more than one is a stop that names what the board returned. Then
+   `POST /rest/agile/1.0/sprint/&lt;sprint id&gt;/issue` with `{"issues": ["&lt;KEY&gt;"]}`. **Token absent:
+   create the item with no sprint and say so in the report**, naming the Keychain service.
+5. **Attach this branch's PR to the new item as a remote link** — `addTeamworkGraphContext` with
+   `jira-work-item-links-jira-work-item-remote-link`, reading the PR off the `my-command-tools prs
+   view` result Step 2 already fetched. No PR is not a failure: skip the link and say so in the
+   report.
+6. **Report the key, its URL, the sprint, and the linked PR.**
+
+**`create` creates and links; it fires no transition.** Not `start`, not `review` — a freshly made
+item is already in its start status, and calling the work done is the user's judgement, left to an
+explicit `/ticket move &lt;KEY&gt; review`.
+
+### The five templates
+
+They live in this command rather than in the contract: they govern how a ticket is written, not
+how one repo's Jira is configured.
+
+**Every template carries these three sections, in this order:**
+
+- **Acceptance Criteria** — what must be true for this to be done.
+- **How to Test** — the navigation needed to *reach* the acceptance criteria: where to go, what
+  to be logged in as, what state to start from.
+- **Out of Scope** — what this ticket deliberately does not cover.
+
+**Add a fourth, `Testing Done`, only when the run actually exercised something** — a `/verify`
+loop that reached a browser or HTTP tier, a test suite that ran, a manual pass someone did. It
+records what was exercised **and what was not**, because a Testing Done that lists only successes
+reads as full coverage. Never add the section speculatively, and never write "N/A" into it — an
+absent section says the same thing with less noise.
+
+| Template | For | Shape |
+| :------- | :-- | :---- |
+| `story` | User-visible behaviour someone asked for | Context, then criteria as user-observable outcomes |
+| `bug` | User-visible behaviour that is wrong | Observed, Expected, and repro **steps** — never Given/When/Then |
+| `chore` | Maintenance with no behaviour change | What moves, and how you can tell nothing else did |
+| `spike` | A question to be answered, not code to be shipped | The question, the timebox, and what artifact ends it |
+| `technical` | Internal change a user cannot see | The interface before and after, and who consumes it |
+
+### Given/When/Then
+
+Use it **only for user-facing behaviour that branches on state** — where the outcome depends on
+which state the user is in, and the branches are the point.
+
+**Never use it for** bug repro steps (numbered steps say it better and are what a person follows),
+backend cases, chores, or spikes. Given/When/Then on a backend change reads as ceremony and hides
+the one interface fact a reader needed.
+
+### What a ticket is not
+
+**A ticket carries acceptance criteria and the navigation needed to reach them. It never carries
+full test cases.** Test cases belong to whoever owns testing; a ticket that inlines them goes
+stale the first time the suite changes and then contradicts it.
+
+**A QA exemption is one line in the description**, saying it is exempt and why. Not a section, not
+a checklist, not a label negotiation.
+
+## Step 4 — `move`, and the bare-key default
+
+Transitions fire **without asking**. They are reversible, the contract already named them, and an
+approval prompt on every status change is what makes people stop using the tool.
+
+### Before any transition, check the workflow has not moved
+
+This runs on every transition, including one fired by the bare-key default and one fired in adopt
+mode:
+
+1. `getTransitionsForJiraIssue` for the key — the **live** transitions available on that item now.
+2. Confirm the contract's declared transition **id and name both still match** a live transition.
+3. **On any mismatch — id gone, name changed, or the two now naming different transitions — stop
+   and report a workflow change.** Name what the contract declared, what Jira now offers, and say
+   the contract needs regenerating with `/task-bootstrap`. Do not fire the closest match: a
+   workflow that was edited is a workflow whose meaning may have been edited, and firing an
+   id-matched transition under a new name is how a ticket lands in a status nobody chose.
+
+### The `never` list is absolute
+
+**Check every transition about to fire against the contract's `never` list; a `lifecycle` entry
+whose id or name also appears there is refused**, with the reason the contract records. No flag
+overrides it, `--yes` included — `--yes` skips a confirmation, and a refusal is not one.
+
+### `move &lt;KEY&gt; start|review`
+
+Fire the named lifecycle transition after the check above. Confirm afterwards that the item's
+status is the contract's declared `statusId`/`statusName` for that entry, and report it.
+
+### The bare `/ticket &lt;KEY&gt;` default
+
+Thin by design. **Pick the target from the branch and the PR first, then compare it against the
+item's current status** — in that order, because doing it the other way round makes the no-op
+case unreachable: an item already sitting in a target status matches no "current status is X"
+rule and falls through to the stop.
+
+1. **Pick the target.** An **open, non-draft** PR carrying the key targets `review`. Otherwise a
+   branch carrying the key targets `start`. A **draft** PR is not review-ready, so a branch with
+   one still targets `start`.
+2. **Neither a branch nor a PR carries the key → stop** and say what you read. The default exists
+   to save a word, not to guess.
+3. **Compare.** The item is already in the target's declared status → **do nothing** and say so.
+   A no-op is a correct answer here, not a failure.
+4. **Otherwise fire that transition**, after the workflow check above.
+
+## Step 5 — `link`
+
+`link &lt;KEY&gt; blocks|blocked-by|relates &lt;KEY&gt;` links two items that already exist.
+
+- `blocks` / `blocked-by` use the contract's `linkType`. The direction is the argument's: in
+  `link A blocks B`, A is the blocker.
+- `relates` uses Jira's plain relates link.
+- **The verb is explicit and nothing else in this command creates a link.** An inferred
+  dependency is a claim about work someone else owns.
+
+**`/manage` calls this verb once a wave has landed**, one call per edge of its dependency graph
+whose two units both carry an issue key; the rule is stated in `/manage`.
+
+## Step 6 — Attach `/verify` screenshots
+
+When a `/verify` loop (or `/task` Step 2.6) recorded a **browser** tier, its screenshots are
+evidence a reviewer of the ticket wants. Read them with `my-command-tools shots read`.
+
+**Resolve the Atlassian account email first, from `atlassianUserInfo`.** It is never a contract
+field: the contract is shared, and the email belongs to whoever runs the command.
+
+**The attachment route is the REST API**, because the MCP surface has none:
+
+```bash
+security find-generic-password -s my-command-jira -a &lt;resolved account email&gt; -w | sed 's/^/user = "&lt;resolved account email&gt;:/; s/$/"/' | curl --silent --show-error --fail --config - --header "X-Atlassian-Token: no-check" --form "file=@&lt;absolute path to screenshot&gt;" --url "https://&lt;site&gt;/rest/api/3/issue/&lt;KEY&gt;/attachments"
+```
+
+Three parts of that are not optional: the endpoint `POST /rest/api/3/issue/{key}/attachments`,
+the **`X-Atlassian-Token: no-check`** header, which Jira requires on every attachment upload and
+without which the request is rejected as a cross-site forgery, and the multipart field named
+**`file`** — any other field name uploads nothing and still returns a response.
+
+**The API token comes from the macOS Keychain**, under service `my-command-jira` with that
+resolved account email as the account. Piping it into `curl --config -` keeps the token off argv,
+where every process on the machine could read it, and out of this conversation. Probe for it
+first — `security find-generic-password -s my-command-jira -a &lt;resolved account email&gt; -w
+&gt;/dev/null 2&gt;&amp;1` — and treat a non-zero exit as the absent case rather than an error.
+
+**When the token is absent, fall back to a remote link.** Attach the screenshots' location to the
+item as a remote link (`addTeamworkGraphContext` with
+`jira-work-item-links-jira-work-item-remote-link`) and say in the report that the images were
+linked rather than uploaded, and why. Never prompt for the token, and never write it anywhere.
+
+## Composing into `/task` with `--add`
+
+`/task -a ticket &lt;prompt&gt;` weaves this command into a task run. In that position it is
+deliberately narrower than the standalone command:
+
+- **It only ever adopts an existing key.** It reads the key from the branch or the prompt.
+  **It never creates.**
+- **It fires the `start` transition when the work begins**, after the workflow check in Step 4.
+- **It attaches the PR to the item as a remote link once the PR is open** — directly, with the
+  `addTeamworkGraphContext` call from Step 3 item 5. **Adopt mode never calls the bare
+  `/ticket &lt;KEY&gt;` default once a PR is open**, because that default would fire `review`.
+- **It never fires the `review` transition.** Several `/task` runs can feed one ticket, so
+  `review` stays an explicit `/ticket move &lt;KEY&gt; review`.
+
+Never block the task. A missing contract, an unavailable MCP server, a key that cannot be
+resolved, or a refused transition is **reported, recorded, and the run continues**.
+
+## Notes
+
+- A `show` on a key you do not have access to is an access answer, not a bug — report it as such.
+- &lt;!-- include: shared/approval-own-call.md --&gt;**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&amp;&amp;` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.&lt;!-- /include --&gt;
+- &lt;!-- include: shared/classifier-refusal.md --&gt;A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head &lt;file&gt;; ls -l &lt;dir&gt;`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! &lt;command&gt;`.&lt;!-- /include --&gt;
+- &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Step 7 — Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+
+Lead with the item and what happened to it — the key, its URL, and the status it is now in, or
+the ticket that was created, or the link that was made. On a skip, lead with why there was no
+ticket work: no contract in this repo, or no Atlassian MCP server connected.
 </script>
 
 <script>
@@ -211,7 +555,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -306,14 +661,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -339,7 +738,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

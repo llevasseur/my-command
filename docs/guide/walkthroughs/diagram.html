@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Step 0 — Load the diagramming skill first
@@ -165,6 +166,248 @@ Per the destination resolved above.
 ## Step 7 — Close the run in a text-only turn
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Draw the architecture a change produces as a Mermaid diagram and attach it to that change's PR
+argument-hint: "[-t &lt;pr|branch&gt;] [-k &lt;kind&gt;] [-c] [-o &lt;path&gt;] [-n] [what to focus on]"
+allowed-tools: Bash(git:*), Bash(gh:*), Bash(my-command-tools:*), Bash(mmdc:*), Read, Edit, Write, Grep, Glob, Skill
+---
+
+Draw the architecture that a change produces, as one Mermaid diagram, and put it where the
+change is being reviewed. The subject is a **change**, not a repository: the diagram exists so
+a reviewer can see the shape of the thing before reading the diff, so it renders the system
+**after** the change and marks what the change added or moved.
+
+The `&lt;command-args&gt;` block above holds leading flags followed by free text. The free text, when
+present, is a focus hint — the layer, boundary, or flow the diagram should be about.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+- `--target` / `-t &lt;PR-number-or-branch&gt;` — diagram that PR (or that branch's PR) instead of the
+  current branch's. A bare number is a PR number; anything else is a branch name.
+- `--kind` / `-k &lt;flowchart|sequence|class|er|state&gt;` — force the diagram type. Default is
+  chosen from the change itself (Step 3).
+- `--comment` / `-c` — post the diagram as a new PR comment instead of updating the block in the
+  PR body. Use when the body is owned by a template you should not touch.
+- `--out` / `-o &lt;path&gt;` — write the diagram into the Markdown file at `&lt;path&gt;` instead of
+  posting it to GitHub. Creates the file when it does not exist; otherwise replaces the block
+  between the markers and leaves the rest alone.
+- `--dry-run` / `-n` — render the diagram in the reply and change nothing: no PR edit, no
+  comment, no file write.
+- Anything not a recognized flag is the focus hint.
+
+## Where the diagram goes
+
+The block is always the same fenced Mermaid diagram wrapped in markers, so a re-run replaces
+what the last run wrote instead of stacking a second copy:
+
+````markdown
+## Architecture
+
+&lt;!-- diagram:start --&gt;
+```mermaid
+…
+```
+&lt;!-- diagram:end --&gt;
+````
+
+Resolve the destination in this order, and say which one you used:
+
+1. `--out &lt;path&gt;` given → the file. Nothing is posted to GitHub.
+2. `--dry-run` given → the reply only.
+3. An open PR exists for the subject → its body (or a new comment under `--comment`).
+4. No PR exists yet → **hand the block back rather than creating one.** `/diagram` never opens
+   a PR. Print the block, say it is unattached, and name the PR-opening step that should carry
+   it — this is the case `--add` produces, and Step 6 covers it.
+
+Editing a PR body means rewriting text a human may have written. **Only the marker block is
+yours**: preserve every other byte of the body, and when the body has no markers yet, append
+the block at the end rather than rearranging what is there.
+
+## Step 0 — Load the diagramming skill first
+
+Run this before Step 1, on every run, including `--dry-run`.
+
+A skill installed on this device may already own the Mermaid syntax and the type-selection rules
+this command otherwise applies by hand. Loading it costs one call, and it outranks the summaries
+in Steps 3 and 4: a skill is maintained against Mermaid's own grammar, while those lists only
+carry the failures seen so far.
+
+1. **Look for one.** Check the skills available in this session for one covering Mermaid or
+   software diagramming. `mermaid-diagrams` is the one that normally covers it, and it ships a
+   `references/` directory with per-diagram-type syntax. Judge by what the listing actually
+   offers, never by a name you expect to be there.
+2. **Load the match with the `Skill` tool** before writing any Mermaid, and name the skill you
+   loaded in the closing report.
+3. **A miss is an expected answer**, not a failure. When no installed skill covers diagramming,
+   say so once and apply Steps 3 and 4 as written. Never install a skill to satisfy this step.
+
+Where a loaded skill and this file disagree about **syntax or diagram-type choice**, the skill
+wins. Where they disagree about what the diagram is *for* — one claim about one change, marked
+nodes, 5–20 real names, the marker block — this file wins, because those rules are about the
+review rather than about Mermaid.
+
+## Step 1 — Resolve the subject and its diff
+
+One batch, not a sequence of probes:
+
+- `my-command-tools state` — the branch, its base, its `commits`, and the per-file `diffStat`.
+  Pass `--cwd &lt;absolute path&gt;` when the repo is not the session's cwd; never `cd` into it.
+- `gh pr view &lt;target&gt; --json number,url,title,body,headRefName,baseRefName,state` — omit
+  `&lt;target&gt;` for the current branch. **A missing PR is an expected answer here**, not a failure:
+  end that probe with `|| true` and fall through to destination 4.
+- `git diff --stat &lt;base&gt;...HEAD` for the file list when there is no PR to read it from.
+
+The subject is the diff between the base and the head, plus the code that diff touches. A file
+the change did not touch still belongs on the diagram when it is what the change plugs into —
+the diagram is of the architecture, not of the diff.
+
+Stop and say so, rather than guessing, when the subject resolves to an empty diff: there is no
+architecture to draw for a change that made none.
+
+## Step 2 — Read the change
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+Read for structure, not for review: which modules exist afterwards, what calls what, where a
+request enters, where state is written, which boundary the change moved. Follow an import or a
+route registration one hop past the diff when that hop is what the new code attaches to; do not
+walk the whole graph.
+
+## Step 3 — Decide what the diagram claims
+
+A diagram that redraws the repository is worth nothing. Pick the one claim a reviewer needs and
+draw that:
+
+- **What changed shape.** A node the change added, a call that now goes somewhere else, a
+  boundary that moved. Mark those nodes; leave the untouched context plain.
+- **Direction.** Arrows follow data or control, one direction per edge, labelled when the label
+  is not obvious from the two ends.
+- **Scale.** Roughly 5–20 nodes. Over that, the diagram is a map nobody reads — collapse a layer
+  into one node, or narrow to the focus hint.
+- **Names are real.** A node is a module, route, table, service, or command that exists by that
+  name — `server/src/api.ts`, `/api/sessions`, `suggestion-status.json`. Never `Component A`.
+- **One diagram.** Not a set. If the change genuinely spans two unrelated flows, diagram the one
+  the focus hint names, and say in the reply what you left out.
+
+Pick the kind from the change unless `--kind` forced one:
+
+- `flowchart` — the default, and right for a module/data-flow change.
+- `sequence` — a request/response or multi-actor protocol change, where **order** is the point.
+- `er` — a schema or persistence change.
+- `class` — a type/interface hierarchy change.
+- `state` — a lifecycle or status-machine change.
+
+## Step 4 — Write Mermaid that renders
+
+GitHub renders an invalid diagram as a red error block in the PR, so syntax is not a detail.
+Write to the skill Step 0 loaded where there was one; the list below is what this command knows
+on its own, and it is the whole of the rule only when Step 0 found nothing. The forms that break
+most often:
+
+- **Quote any label holding `(`, `)`, `[`, `]`, `{`, `}`, `:`, `,`, `#`, or `"`** —
+  `A["parse(args)"]`, never `A[parse(args)]`.
+- **`end` is reserved.** Never use it as a node id; `subgraph` blocks close with it.
+- **Node ids are bare identifiers** — no slashes, dots, or spaces. Put the path in the label:
+  `api["server/src/api.ts"]`.
+- **Edge labels** are `A --&gt;|writes| B` or `A -- writes --&gt; B`, not both forms mixed.
+- **`subgraph` needs a quoted title** when the title has spaces: `subgraph "HTTP layer"`.
+- **No HTML** beyond `&lt;br/&gt;` for a line break.
+- **Direction is declared once**: `flowchart LR` (or `TD`). `LR` reads better in a PR's width.
+- A `sequenceDiagram` uses `participant`/`-&gt;&gt;`, and none of the flowchart forms above.
+
+Mark what the change touched with a class rather than colour words in the label:
+
+```mermaid
+flowchart LR
+  classDef added stroke-width:2px,stroke-dasharray:0,stroke:#2da44e
+  …
+  class newNode added
+```
+
+Validate before attaching. `mmdc --input &lt;file&gt; --output &lt;file&gt;.svg` when `mmdc` is on PATH
+(`command -v mmdc` — a miss is an expected answer, not a failure). When it is not installed,
+**do not install it**: re-read the diagram against the list above instead, and say in the reply
+that it was checked by inspection rather than rendered.
+
+## Step 5 — Attach it
+
+Per the destination resolved above.
+
+- **PR body.** Read the current body from Step 1's `gh pr view` output, replace the text between
+  the markers (or append the whole block when they are absent), and write it back with
+  `gh pr edit &lt;number&gt; --body-file &lt;path&gt;` — compose the file with the `Write` tool, never a
+  heredoc. &lt;!-- include: shared/gh-identity.md --&gt;This device is logged in as more than one GitHub account, and `gh`'s GraphQL-backed writes (`gh pr create`, `gh pr edit`) authenticate as whichever one is active — so on a repo owned by another of them GitHub answers `must be a collaborator`. That is the wrong identity, not a permission to request, and the right account is not a guess: it is the remote's owner. `my-command-tools pr` resolves it internally and reports the `identity` that worked, so nothing extra is needed there. For any other `gh` write, ask the toolkit — `my-command-tools identity` names the `owner`, the `active` account, and the one plain `select` command, and `my-command-tools identity --select` runs it. **Never compose `GH_TOKEN="$(gh auth token --user &lt;login&gt;)" &lt;command&gt;`**: an assignment wrapping a command substitution is refused on shape, and it guesses at a login the remote already states.&lt;!-- /include --&gt;
+- **Comment** (`--comment`). `gh pr comment &lt;number&gt; --body-file &lt;path&gt;`. A comment cannot be
+  replaced in place, so on a re-run edit your own previous diagram comment
+  (`gh pr comment --edit-last`) rather than adding another.
+- **File** (`--out`). `Read` the target first when it exists, then `Edit` between the markers.
+  A new file gets the heading plus the block and nothing else.
+- **Dry run** (`--dry-run`). Nothing is written.
+
+Never touch code, tests, or any file other than the `--out` target. `/diagram` does not commit
+and does not push; a run inside `/task` leaves that to `/task`.
+
+## Step 6 — Composing into `/task` with `--add`
+
+`/task -a diagram &lt;prompt&gt;` weaves this command into a task run, and there are only two
+positions worth using:
+
+- **After `/pr`** — the normal one. The PR exists, so the diagram lands in its body in one pass:
+  `/task -a diagram once the PR is open, diagram the new ingest path &lt;criteria&gt;`.
+- **Before `/pr`** — the pre-PR case. There is no PR to attach to, so this run produces the
+  block and hands it back for `/pr` to include in the description it writes. Say plainly that
+  the block is unattached and must be carried into the PR body; if `/pr` opens the PR without
+  it, run `/diagram` again afterwards, which attaches it to the now-existing PR.
+
+Either way `/diagram` opens nothing, commits nothing, and never blocks the task: a subject that
+cannot be resolved or a diagram that cannot be attached is reported, and the task run continues.
+
+## Notes
+
+- **The diagram is a claim about the code, so it must be true.** Every node comes from something
+  read in Step 2. A plausible-looking box for a service the repo does not have is worse than no
+  diagram, because a reviewer will believe it.
+- Re-running is safe and expected — the markers make it a replacement, never an append.
+- A subject with no architectural content (a copy change, a version bump, a comment cleanup) is
+  a legitimate "nothing to draw". Say that instead of drawing a diagram of two boxes.
+- &lt;!-- include: shared/classifier-refusal.md --&gt;A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head &lt;file&gt;; ls -l &lt;dir&gt;`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! &lt;command&gt;`.&lt;!-- /include --&gt;
+- &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Step 7 — Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+
+Lead with what the diagram claims and where it landed — PR number and URL, the file path, or
+"unattached, handed to `/pr`" — or with why there was nothing to draw. Name the skill Step 0
+loaded, or say that no installed skill covered diagramming.
 </script>
 
 <script>
@@ -211,7 +454,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -306,14 +560,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -339,7 +637,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

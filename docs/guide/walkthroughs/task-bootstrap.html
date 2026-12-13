@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Step 1 — Set up the workspace
@@ -195,6 +196,310 @@ Design the bootstrap around these, and explain each as you apply it:
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
 </script>
+<script type="text/plain" id="full-md">
+---
+description: Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a "Worktree Setup" doc section) that /task's Step 1.5 discovers and /verify reads. One-time per repo; keeps /task device- and project-agnostic.
+argument-hint: "[--here|-h] [--base &lt;branch&gt;] [--draft|-d] [notes about the stack]"
+---
+
+Set up a **repo-local worktree bootstrap** so a fresh `git worktree` behaves like the main checkout — and so the device-wide `/task` command never has to hardcode this repo's paths. `/task` Step 1.5 looks for exactly this: a `scripts/bootstrap-worktree.sh` (or a "Worktree Setup" section in `AGENTS.md`/`CLAUDE.md`).
+
+Run it **once per repo** — or to update an existing bootstrap when the stack changes.
+
+The `&lt;command-args&gt;` block above: parse leading flags off the front; anything else is free-text **notes about the stack** that seed the interview.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags (where the work happens — mirrors /task)
+
+- `--here` / `-h` — work on the current branch; no worktree.
+- `--base &lt;branch&gt;` — branch the worktree off `&lt;branch&gt;` instead of `main`.
+- `--draft` / `-d` — open the PR as a draft (passed to `/pr`).
+
+## Step 1 — Set up the workspace
+
+Same as `/task` Step 1, based on **live** git state from `my-command-tools state`:
+
+- **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`, then `EnterWorktree` at the `path` it reports. &lt;!-- include: shared/enter-worktree.md --&gt;**The `path` `worktree begin` printed is this run's working root: resolve every read, edit, commit and `--cwd` under it as an absolute path, whether or not the session itself ever moves.** That is the documented mode rather than a recovery from something refused. **`EnterWorktree` only moves the session, and only a run you invoked directly, in the repo this session started in, has any reason to call it.** A run dispatched with the `Agent` tool starts with its cwd already *at* a repository root, where the tool refuses — "the current working directory … is the repository root" — so a dispatched run does not call it at all and works by absolute path from its first call (ADR 0023). Where it is called, the form is `EnterWorktree({path: "&lt;absolute path&gt;"})` with the path copied byte for byte from the `path` field — never `name`, which asks for a *new* worktree and is refused for a session that already made one another way, and never a relative or reassembled path, which is not in `git worktree list`. **Decide teardown with entry, because it is not `ExitWorktree({action: "remove"})`:** a worktree `my-command-tools worktree begin` created is not the session tool's to remove, so step out with `ExitWorktree({action: "keep"})` and then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the path.&lt;!-- /include --&gt;
+- **`--base &lt;branch&gt;`:** the same call plus `--base &lt;branch&gt;`.
+- **`--here`:** stay on the current branch; if `state` reports `onDefaultBranch`, create a feature branch first and say so.
+
+Don't pass `--bootstrap` — the bootstrap you're creating doesn't exist yet, so this command's own worktree can't use it. That's expected; a fresh worktree here only needs git, which it has.
+
+## Step 2 — Detect the stack (before asking anything)
+
+Read the repo so you ask only about what you can't infer:
+
+- **Package manager + install:** lockfile decides it — `pnpm-lock.yaml`→`pnpm install`, `package-lock.json`→`npm ci`, `yarn.lock`→`yarn install`, `bun.lockb`→`bun install`. Non-JS stacks: `Cargo.toml`, `go.mod`, `pyproject.toml`/`poetry.lock`, `Gemfile`, etc.
+- **Monorepo layout:** `workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`.
+- **Gitignored env files:** find `.env` / `.env.*`, then test each with `git check-ignore` — only the **gitignored** ones are symlink candidates (tracked env like `.env.example` stays put).
+- **Derived/generated code + its generator:** `schema.prisma`→`prisma generate`; `codegen.ts`/`codegen.yml`→`graphql-codegen`; TanStack route trees; `*.proto`; etc. Map each generator to the `package.json` script that runs it **and the package dir it runs in**.
+- **Repo conventions:** existing `scripts/` shebang style + `set -euo pipefail`; whether a `CHANGELOG.md` or changelog command exists; `shellcheck` availability.
+- **Boot + routes:** a `dev`, `start`, or `preview` script in `package.json`; a health or readiness endpoint; the route directories a framework implies (`app/`, `pages/`, `routes/`, `src/routes/`).
+- **Jira signal — and only signal.** Four things count, and the first outranks the rest because it is also the *answer*: a **Jira board URL in the notes** passed to this command (`https://&lt;site&gt;/jira/software/projects/&lt;KEY&gt;/boards/&lt;ID&gt;`, and the variants Step 3.6 parses), the **Atlassian MCP server connected** in this session, a **Jira URL in the README** (`*.atlassian.net/browse/…`, or a project or board link), and **issue keys in branch names** (`git branch -a` carrying `&lt;PROJECT&gt;-&lt;number&gt;`). None of the four present means this repo has no Jira, which is a complete answer — record it and ask nothing. There is no `--board-url` flag: the notes are the fast path.
+- **A recorded opt-out outranks every one of those.** An existing bootstrap carrying the `jira-contract: declined` marker Step 3.6 writes means this repo was already asked and already said no. Record no-Jira and ask nothing, however loud the signal.
+
+## Step 3 — Interview to confirm + fill gaps
+
+Present what you detected and ask only for the unknowns and confirmations — one tight round, using AskUserQuestion for structured choices. If the notes in the arguments already answer something, don't re-ask.
+
+- Confirm the **env files** to symlink.
+- Confirm the **install** command.
+- For each **generator**: confirm command + package dir; add any you missed.
+- **Generation granularity:** lazy by target (recommended for monorepos) vs all-at-once; name the targets.
+- **Extra setup:** native builds, `docker compose up`, DB migrate/seed, config-file copies, tool installs.
+- **Output form:** committed `scripts/bootstrap-worktree.sh` (recommended) / a "Worktree Setup" doc section / both.
+
+## Step 3.5 — Second round: the run contract
+
+`/verify` and `/task` Step 2.6 boot this repo's app and check the change inside it. They need
+four facts. Ask for them in one round; skip whatever Step 2 already settled.
+
+- **Boot** — the command that starts the app. `pnpm dev`, `make serve`, whatever it is.
+- **Health** — a URL that answers once the app is up, path included.
+- **Login** — a seeded dev account, in the repo's own shape. Optional. Say plainly when asking:
+  it is used only against a localhost URL the verification run itself booted, and never against
+  any other host.
+- **Routes** — a map of source glob to route. `src/settings/**` → `/settings`. Several entries
+  is normal, and a diff matching none is what lets a verification round skip itself.
+- **API suite** — optional, and only for a repo with its own API tests. The command that runs
+  them from the repo root, the directory holding their HTML report's `index.html`, and any URL
+  that returns the app's outbound-call journal as JSON. It becomes the contract's `api` object,
+  and an API-only change is then verified by that suite and photographed from its report rather
+  than probed with ad hoc `curl`. Detect it first: a `test:api`, `test:e2e` or similar script, or
+  a report directory the test config names.
+
+Nothing to boot — a library, a CLI, a docs repo — is a real answer. Record it, emit no contract,
+and `/verify` skips. Never invent a boot command to fill the field.
+
+**The browser driver is not a fifth fact, so never ask for one.** A verification run reads it
+off `my-command-tools doctor` as a device fact and reaches its browser tier through a global
+`playwright-cli` when the repo has no Playwright of its own — so the contract stays these four
+facts, and the generated bootstrap never installs Playwright or downloads a browser to raise a
+tier.
+
+## Step 3.6 — Third round: the Jira contract
+
+`/ticket` creates and moves this repo's Jira work items, and it hardcodes none of this repo's
+values — it reads them from a contract this step writes.
+
+**Ask only when Step 2 saw signal and found no opt-out marker.** No signal means no Jira: record
+that, emit no contract, and move on.
+
+**Open the round with a yes/no — write a Jira contract for this repo?** Ask it once, before any of
+the lookups below.
+
+**On a no, write the opt-out marker where the contract would have gone**, then stop. In
+`scripts/bootstrap-worktree.sh` that is the spot the `--print-jira-contract` branch would have
+occupied; in a doc section it is the `## Jira` heading's spot:
+
+```bash
+# jira-contract: declined — this repo was asked and opted out.
+# Delete this line to re-open the question on the next /task-bootstrap run.
+```
+
+Emit **no** `--print-jira-contract` flag beside it.
+
+With a yes, **query Jira for the facts rather than asking me to recite them.**
+
+1. **Resolve the site and project — from a board URL when the notes carry one.** It answers site,
+   project key, and board id at once. Four shapes:
+
+   - `https://&lt;site&gt;/jira/software/projects/&lt;KEY&gt;/boards/&lt;ID&gt;` — team-managed.
+   - `https://&lt;site&gt;/jira/software/c/projects/&lt;KEY&gt;/boards/&lt;ID&gt;` — company-managed. The `/c/`
+     segment is the only difference, and it is the part that gets dropped when a URL is retyped
+     rather than copied.
+   - Either shape with a trailing `/backlog`. That is what the backlog view puts in the address
+     bar, so it is what most people actually copy.
+   - `https://&lt;site&gt;/secure/RapidBoard.jspa?rapidView=&lt;ID&gt;&amp;projectKey=&lt;KEY&gt;` — the legacy form,
+     still what an old bookmark or a wiki page hands you. `rapidView` is the board id.
+
+   **Confirm what you parsed instead of trusting it.** `getAccessibleAtlassianResources` for the
+   sites this account can reach, then `getVisibleJiraProjects` for the key. A URL naming a site
+   this account cannot reach, or a key that site does not have, is a URL pasted from the wrong
+   Jira — say so and ask for the right one, because the alternative is a contract that resolves
+   to nothing the first time `/ticket` runs.
+
+   With no URL in the notes, resolve the same two facts the same way: the sites from
+   `getAccessibleAtlassianResources`, and the project key from the signal Step 2 found, confirmed
+   with `getVisibleJiraProjects`.
+2. **Read the project's issue types** — `getJiraProjectIssueTypesMetadata` — and record each one's
+   **name and id**.
+3. **Read the transition ids from a real item.** `getTransitionsForJiraIssue` against one existing
+   issue in the project returns the live transition ids and names. Ask which transition means
+   *work has started* and which means *ready for review*, and record for each: the transition id,
+   the transition name, **and the target status's id and name**. All four, because `/ticket`
+   checks the declared name and id against the live workflow before it fires anything, and
+   confirms the resulting status afterwards.
+4. **Ask which transitions are forbidden**, and why. Closing an item, skipping QA, reopening —
+   whatever this team does not let a tool do. Each entry carries its reason, because that reason
+   is what `/ticket` reports when one is asked for.
+5. **Ask the remaining four:** the board, the sprint policy, the default issue type, and the link
+   type used for a blocking relationship. The last two are plain `AskUserQuestion` choices off
+   what steps 2 and `getIssueLinkTypes` already returned. The board and the sprint are not.
+
+   **The board is three paths tried in order, and only the last of them asks.**
+
+   1. **A board URL parsed in step 1** already carries the id. Ask nothing.
+   2. **Otherwise look the boards up — when the API token is there.** The Atlassian MCP server
+      exposes no board or sprint tool, but the Agile REST API does, and the auth is the one
+      `/ticket` already uses for attachments: an API token from the macOS Keychain under service
+      `my-command-jira`, the account being the email `atlassianUserInfo` resolves, piped into
+      `curl --config -` so it never reaches argv. Probe first — `security find-generic-password
+      -s my-command-jira -a &lt;resolved account email&gt; -w &gt;/dev/null 2&gt;&amp;1` — and treat a non-zero
+      exit as the absent case rather than an error:
+
+      ```bash
+      security find-generic-password -s my-command-jira -a &lt;resolved account email&gt; -w | sed 's/^/user = "&lt;resolved account email&gt;:/; s/$/"/' | curl --silent --show-error --fail --config - --url "https://&lt;site&gt;/rest/agile/1.0/board?projectKeyOrId=&lt;KEY&gt;"
+      ```
+
+      That returns the project's boards under `values`, each with an `id` and a `name`.
+      **Present them by name through `AskUserQuestion`** — the name is the only part of a board
+      anyone recognizes, and the id is the part this contract needs. A project with exactly one
+      board needs no question at all: take it, and say which one you took.
+   3. **No URL and no token — then ask, in prose.** Not `AskUserQuestion`: a URL is free text
+      rather than a discrete choice, and a picker with nothing to pick is a worse way to ask for
+      one. Ask for the board's **URL** — whatever the address bar shows on the board or its
+      backlog — never "the board id", which nobody knows and everybody would have to go look up.
+      Offer **skipping Jira for this repo** in the same breath, because someone who cannot
+      produce a board URL may be telling you this repo does not want a contract after all; a skip
+      here takes the decline path above, marker and all.
+
+   **The sprint policy is the one answer with no URL behind it**, so ask it outright: `null` for
+   no sprint, a specific sprint id, or `"active"` for whichever sprint is open when a ticket is
+   created. **Offer `"active"` as the default** — it is what a team working off a board almost
+   always means, and it is the only one of the three that cannot go stale. With a board id in
+   hand the answer is checkable rather than taken on trust: `GET
+   /rest/agile/1.0/board/&lt;ID&gt;/sprint` through the same authenticated `curl` lists that board's
+   sprints, each carrying a `state` of `future`, `active`, or `closed`. A board with an open
+   sprint confirms `"active"` means something here; a board with none is worth saying out loud
+   before recording it.
+6. Map each issue type to the template it usually wants — `story`, `bug`, `chore`, `spike`, or
+   `technical`. It is a default: `/ticket` picks by whether the change is user-visible and may
+   override it.
+
+**Never write `cloudId` or an Atlassian account email into the contract.** `/ticket` resolves
+both at run time — the cloud id from `site`, the email from whoever is authenticated.
+
+**This leg is additive and re-runnable.** A repo that already has `scripts/bootstrap-worktree.sh`
+gains **only** the Jira contract: existing flags, guards, symlinks, install, and codegen are left
+as they are, and an existing Jira contract is updated in place.
+
+## Step 4 — Recommendations (rules the generated bootstrap MUST follow)
+
+Design the bootstrap around these, and explain each as you apply it:
+
+- **Auto-detect the main checkout** via `git rev-parse --git-common-dir` → its parent dir. Never hardcode absolute paths. This is what makes the script portable *and* independent of which branch the worktree sits on.
+- **Branch/base-agnostic.** `/task` and its callers create worktrees off `main`, off a `--base &lt;branch&gt;`, or check out an existing `--target &lt;branch&gt;` — so the bootstrap must never assume `main` or any branch. Operate only on (a) the worktree's own working tree and (b) the main checkout as the env source of truth. Regenerate derived code from the **worktree's own** schema so a non-`main` base with a different schema is handled correctly — never symlink or copy generated artifacts in (they'd reflect the wrong branch and hide drift).
+- **Symlink gitignored env** from the main checkout (single source of truth) — never copy or edit; skip any missing; never overwrite an existing file.
+- **Install** with the repo's package manager at the worktree root.
+- **Regenerate lazily** by target; docs-only work can skip generation.
+- **Refuse to run from the main checkout** (guard: detected main == worktree root → exit non-zero).
+- **Commit it, don't gitignore it.** Only *tracked* files land in fresh worktrees (where `/task` looks for it), and teammates who share the `/task` command should get the bootstrap too. Keeping it free of machine-specific paths (via auto-detection) is what makes committing safe.
+- **Print the run contract behind `--print-verify-contract`.** It prints `{boot, health, login, routes}` as JSON on stdout, exits 0, and does nothing else — no install, no symlink, no codegen. Add an optional `stop` command when the repo has its own teardown, such as freeing ports or deleting build output: `my-command-tools worktree end` runs it inside the worktree before it reaps processes and removes the checkout. Add an optional `api` object when the repo has its own API test suite: `{"suite": "&lt;shell command run from repo root&gt;", "report": "&lt;repo-relative dir holding the suite's HTML report index.html&gt;", "journal": ["&lt;URL returning the outbound-call journal as JSON&gt;", ...]}`. Only `suite` is required. The verifier's `http` tier then runs that suite instead of ad hoc `curl`, and screenshots the report and each journal URL as the PR's evidence (ADR 0035). Handle it **first**, ahead of the main-checkout guard: a caller asking what the contract is has no worktree yet, and the guard would refuse it.
+- **Print the Jira contract behind `--print-jira-contract`**, on the same terms: JSON on stdout, exit 0, nothing else, handled first alongside `--print-verify-contract` and ahead of the main-checkout guard, since `/ticket` asks for it from wherever it is standing. It prints `{site, projectKey, board, sprint, defaultIssueType, issueTypes, lifecycle, never, linkType}` and **never a `cloudId`**. Emit the flag only where Step 3.6 got a yes; a repo with no Jira — and a repo that declined — omits it and `/ticket` skips. Where the answer was a decline, the `jira-contract: declined` comment goes in the flag's place so the next run of this command reads it instead of re-asking.
+- **Omitting the contract is allowed.** A bootstrap without the flag makes `/verify` fall through to detection — the `dev`/`start`/`preview` script, and the real bound port read out of the startup log. Emit the flag when the answers are worth pinning; leave it out for a repo with no app.
+- Match repo conventions: shebang + `set -euo pipefail`, `chmod +x`.
+
+## Step 5 — Write the bootstrap
+
+- Write `scripts/bootstrap-worktree.sh` (and/or the doc section) per the answers, following every rule in Step 4; `chmod +x` the script.
+- If emitting a doc section, add a short **Worktree Setup** heading to `AGENTS.md`/`CLAUDE.md` (whichever the repo uses) that points at the script or lists the steps.
+- Skeleton to adapt (JS/monorepo shown — swap in the detected stack):
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+# The run contract, first: /verify asks for it from anywhere, worktree or not.
+if [ "${1:-}" = "--print-verify-contract" ]; then
+  cat &lt;&lt;'JSON'
+{
+  "boot": "pnpm dev",
+  "health": "http://localhost:3000/api/health",
+  "login": {"email": "dev@example.com", "password": "dev-only"},
+  "routes": {"src/settings/**": "/settings", "src/api/**": "/api/health"},
+  "api": {
+    "suite": "pnpm test:api",
+    "report": "reports/api",
+    "journal": ["http://localhost:3000/__journal"]
+  }
+}
+JSON
+  exit 0
+fi
+# The Jira contract, on the same terms. Emit this branch only where Step 3.6 got a yes.
+if [ "${1:-}" = "--print-jira-contract" ]; then
+  cat &lt;&lt;'JSON'
+{
+  "site": "example.atlassian.net",
+  "projectKey": "ENG",
+  "board": 12,
+  "sprint": "active",
+  "defaultIssueType": "Task",
+  "issueTypes": {"Task": {"id": "10002", "template": "technical"}},
+  "lifecycle": {
+    "start":  {"transitionId": "21", "transitionName": "Start work", "statusId": "3", "statusName": "In Progress"},
+    "review": {"transitionId": "31", "transitionName": "Ready for review", "statusId": "10004", "statusName": "In Review"}
+  },
+  "never": [{"transitionId": "41", "transitionName": "Done", "reason": "only QA closes an item"}],
+  "linkType": "Blocks"
+}
+JSON
+  exit 0
+fi
+WORKTREE_ROOT="$(git rev-parse --show-toplevel)"
+# --git-common-dir points at the MAIN checkout's .git even from a linked worktree
+GIT_COMMON_DIR="$(cd "$WORKTREE_ROOT" &amp;&amp; cd "$(git rev-parse --git-common-dir)" &amp;&amp; pwd)"
+MAIN_CHECKOUT="$(dirname "$GIT_COMMON_DIR")"
+cd "$WORKTREE_ROOT"
+[ "$MAIN_CHECKOUT" = "$WORKTREE_ROOT" ] &amp;&amp; { echo "run from a linked worktree, not the main checkout" &gt;&amp;2; exit 1; }
+# symlink gitignored env from "$MAIN_CHECKOUT" (skip missing, never overwrite) …
+# install deps at the worktree root …
+# regenerate derived code lazily by target arg (default all) …
+```
+
+## Step 6 — Verify
+
+- `bash -n scripts/bootstrap-worktree.sh`; run `shellcheck` if it's available.
+- If the script emits a contract, prove it parses: `bash scripts/bootstrap-worktree.sh --print-verify-contract | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"`. Run it from the main checkout too — the flag must answer before the guard, not be refused by it. Prove `--print-jira-contract` the same way where Step 3.6 emitted one, and confirm its JSON carries no `cloudId`.
+- **Dry-run the logic without a slow real install:** shim the package manager onto `PATH` (a stub that just echoes its args), run the script, and confirm — env symlinks point at the main checkout, missing files are skipped, a re-run keeps existing files, target selection works, and it refuses to run from the main checkout.
+- Optionally offer a real run to confirm install + codegen actually succeed.
+
+## Step 7 — Changelog, then /clean and /pr
+
+- If the repo tracks a changelog, add an entry.
+- Commit only the files you created: `my-command-tools commit --message &lt;text&gt; &lt;path&gt; [&lt;path&gt;...]`, or `--message-file &lt;absolute path&gt;` for a multi-line message written out with `Write` — never a heredoc on stdin, which a `PreToolUse` gate refuses. Staging is always explicit — the verb refuses whole-tree staging — so nothing you didn't author comes along. Invoking this command is standing permission to commit on this branch (never on `main`).
+  - &lt;!-- include: shared/signing-retry.md --&gt;`1Password: failed to fill whole buffer` with `fatal: failed to write commit object` is an unapproved signing prompt, not a repository problem: the commit did not happen and the tree is untouched. Retry the same commit once after the prompt is approved. Never rewrite the commit, pass `--no-gpg-sign`, or change the repo's signing configuration to get around it.&lt;!-- /include --&gt;
+- Run **`/clean`**, commit any edits it makes (it deliberately leaves them uncommitted for the invoker — that's you — and `/pr` never commits), then **`/pr`** (`/pr --draft` if `--draft`/`-d`).
+- **Tear the worktree down yourself** if Step 1 created one; `/pr` skips teardown for a worktree its session didn't create. &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt; Here that branch is `chore/worktree-bootstrap`.
+
+## Notes
+
+- One-time per repo. If a bootstrap already exists, **update** it rather than scaffolding a new one — inspect it first.
+- Keep this command device- and project-agnostic: everything project-specific comes from detection + the interview, never hardcoded here.
+- Report the branch up front and the PR number/URL at the end. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+</script>
 
 <script>
 (() => {
@@ -243,7 +548,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -338,14 +654,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -371,7 +731,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

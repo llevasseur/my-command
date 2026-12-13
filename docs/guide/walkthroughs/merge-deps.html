@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Preconditions (once, up front)
@@ -169,6 +170,195 @@ List open, non-draft PRs carrying the label, based on main:
 1. Return to the starting branch: `git checkout $START_BRANCH`.
 …
 3. Report a concise summary:
+</script>
+<script type="text/plain" id="full-md">
+---
+description: &gt;
+  Batch-merge open non-draft Dependabot PRs into main, one by one. For each, first run
+  /mc -t &lt;branch&gt; to merge main in and resolve conflicts, verify in an isolated worktree,
+  then merge into main and clean the worktree. Invoke on /merge-deps.
+argument-hint: "[--label &lt;name&gt;] [--squash | --merge | --rebase] [--auto] [--dry-run | -n]"
+allowed-tools: Bash, Read, Edit, Write
+---
+
+# merge-deps — Batch-merge Dependabot PRs
+
+Merge every open, non-draft dependency PR (Dependabot) into `main`, one at a time:
+`/mc` it up to date with `main`, verify it green in an isolated worktree, then merge
+through GitHub so branch protection is respected. Worktrees are cleaned up as you go.
+
+**Announce at start** the label filter, merge method, and whether this is a dry run.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+Parse leading flags off `$ARGUMENTS`:
+
+- `--label &lt;name&gt;` — the label a PR must carry to be in scope. Default: `dependencies`
+  (Dependabot's default). Pass to widen/narrow (e.g. `--label "dependencies,security"`
+  matches PRs with **any** of those labels).
+- `--squash` / `--merge` / `--rebase` — the merge method handed to `gh pr merge`.
+  Mutually exclusive; if more than one is given, stop and ask which. Default: `--squash`
+  (clean single commit per dependency bump).
+- `--auto` — don't wait on CI. Enable GitHub auto-merge for each PR (merges when its
+  required checks pass) and move on. Without it, each PR is merged immediately and, only
+  if GitHub blocks on still-pending required checks, auto-merge is enabled as a fallback.
+- `--dry-run` / `-n` — list the PRs that would be processed, in order, then stop. No
+  branches touched, no merges, no worktrees.
+
+## Preconditions (once, up front)
+
+1. `my-command-tools doctor` — confirms `git` and `gh` are available. Then `gh auth status`
+   for authentication, which `doctor` doesn't check.
+2. `my-command-tools state` — it errors if you are not inside a git repo, and reports
+   `branch` (record as `START_BRANCH`), `defaultBranch` (call it `MAIN`; `main` below is
+   shorthand), and `changes`.
+3. **Working tree must be clean** — both `changes.tracked` and `changes.untracked` empty.
+   If dirty, first check for an
+   in-progress merge (`.git/MERGE_HEAD`) before stopping — do **not** stash, reset, or
+   abort the user's work. Tell them to commit or stash and stop.
+4. Update and fast-forward local main: `git fetch --all --prune`, then
+   `git checkout main`, then `git pull --ff-only origin main` as its own call. If the fast-forward fails, stop
+   and report — local `main` diverged and needs a human.
+
+## Select the PRs
+
+List open, non-draft PRs carrying the label, based on main:
+
+```
+my-command-tools prs list --base main --label &lt;label&gt; --draft false --limit 200
+```
+
+One read-only call, JSON on stdout, with every field below already in it — no `--json` list to
+name and no `| jq` to pipe it through.
+
+- Keep only PRs where `isDraft == false` (belt-and-suspenders alongside `--draft false`).
+- **Skip cross-repo / fork PRs** (`isCrossRepository == true`) — you cannot push the `/mc`
+  conflict resolution to a fork. Collect them and report as skipped.
+- Process in **ascending PR number** (oldest first) for a deterministic order.
+- If there are none, say so and stop.
+- **`--dry-run`:** print the ordered list (number, branch, title) and stop here.
+
+## Per-PR loop (sequential — one PR fully done before the next)
+
+&lt;!-- include-block: shared/merge-command-forms.md --&gt;
+### Merge command forms
+
+The merge steps are where this pipeline's failed shell calls concentrate, and almost every one is a rejected merge re-issued verbatim. Read the error text and branch on it; never send the same call twice.
+
+- **Merging a PR into the default branch** is `gh pr merge &lt;number&gt; --&lt;method&gt;`, issued **once**, and **never with `--delete-branch`**. That flag runs a local branch cleanup after the merge, which fails with `fatal: '&lt;default&gt;' is already used by worktree at …` on any device that keeps the default branch checked out — so the merge lands and the call still exits 1, reporting a failure for work that succeeded. Delete the branch as its own step instead — see the cleanup bullet below. Its rejections are states, not usage errors:
+  - `Merge already in progress`, or a failing `mergePullRequest` GraphQL call — GitHub accepted a merge and is still processing it. **Do not re-issue it.** Read the outcome instead: `my-command-tools prs view &lt;number&gt;`, whose result already carries `state`, `mergedAt`, and `mergeStateStatus`. `MERGED` is success, and the run continues at its next step. Only a PR that settles back to `OPEN` is merged again, and then once.
+  - Pending required checks — a wait, not a refusal. Re-issue the identical command **with `--auto`** and record the PR as queued.
+  - `not mergeable`, `BLOCKED`, or `BEHIND` — the default branch moved. Run `/mc -t &lt;branch&gt;`, then retry the merge once.
+  - Never reach for `--admin`, `gh api -X PUT .../merge`, or a `GH_TOKEN=` re-run to get past any of these.
+- **Deleting a branch once its PR is merged** is `my-command-tools cleanup --branch &lt;branch&gt;`, and it replaces composing the local and remote deletions by hand. It settles both halves from the PR rather than from git's answer, which is what makes the two recurring post-merge errors unreachable rather than merely explained: a squash merge leaves no shared history, so `git branch -d` calls the branch unmerged and the verb deletes it on the PR's evidence instead; GitHub's auto-delete setting takes the remote ref at merge time, so the verb asks `git ls-remote` first and reports `already-absent` as an outcome rather than pushing a delete that exits 1. Its answer names both halves — read `local.reason` and `remote.reason` and move on. `local.reason: "not-merged"` is the one refusal that means something: no merged PR was found and the branch's commits exist nowhere else, so escalating to `git branch -D` by hand would discard them. `--keep-remote` and `--keep-local` skip a half deliberately. A worktree still holding the branch reports `checked-out` with the path; `my-command-tools worktree end --branch &lt;branch&gt;` removes that first.
+- **Merging the default branch into a branch** addresses a worktree by path rather than by changing directory: `git -C &lt;path&gt; merge --no-edit origin/main`, `git -C &lt;path&gt; diff --name-only --diff-filter=U`, `git -C &lt;path&gt; push origin HEAD`. Never `cd &lt;dir&gt; &amp;&amp; git …`: a worktree session is rarely where that path resolves (ADR 0026). The toolkit takes the path as a flag for the same reason: `my-command-tools verify --cwd &lt;path&gt;`.
+- A refusal that comes from the harness rather than from `gh` is final. Surface it and carry on with the rest of the run.
+&lt;!-- /include-block --&gt;
+
+Merging one PR changes `main`, so the next PR must be resolved and verified against the
+**new** `main`. Process strictly one at a time. If a PR can't be safely merged, record it
+and move on — never leave a branch mid-merge or a worktree behind.
+
+For each PR (number `N`, branch `B`):
+
+1. **Refresh the branch, then resolve conflicts with `/mc`.** Dependabot force-pushes its
+   branches, so the ref you fetched in preconditions may already be stale by the time the
+   loop reaches this PR — first `git fetch origin B` so `/mc` branches off the current tip
+   rather than a stale one (branching off a stale base makes its push get rejected as a
+   non-fast-forward). If a stale local `B` already exists from an earlier iteration, delete
+   it (`git branch -D B`) so `/mc` recreates it from the fresh `origin/B`. Then invoke
+   **`/mc -t B`** — it merges the latest `main` into `B` one conflict at a time and pushes
+   `B`. If `/mc` reports `B` in its 🔴 "needs human" list (a conflict it could not
+   resolve), **do not merge**: record `B` as blocked (unresolved conflict), skip to the
+   next PR.
+
+2. **Verify in an isolated worktree.** After `/mc`, `B` is up to date with `main` and
+   checked out nowhere — `/mc -t` does its merge in its own worktree and tears that worktree
+   down before returning. Check `B` out in a throwaway worktree and
+   confirm the dependency bump is green before it touches `main`:
+   - `my-command-tools worktree begin --branch B --existing --bootstrap`. `--existing`
+     checks `B` out rather than creating it — creating it would throw away the bump `/mc`
+     just pushed. It reports the `path`, and runs the repo's own
+     `scripts/bootstrap-worktree.sh` if it has one. If git says `B` is already checked out,
+     `git worktree prune` and retry.
+   - If `bootstrapScript` came back `null`, the repo has no bootstrap of its own: follow a
+     "Worktree Setup" section in `AGENTS.md`/`CLAUDE.md` if there is one, otherwise run the
+     repo's install (`pnpm install` / `npm ci` / …) only if verification needs it. Symlink
+     gitignored `.env` files from the main checkout — never copy or edit them.
+   - `my-command-tools verify --cwd &lt;path&gt;` — it discovers and runs the repo's own gates in
+     that worktree, and returns a bounded log for each failure. If it **fails because of
+     this update**, record `B` as blocked (failed verification), remove the worktree, skip
+     to the next PR.
+
+3. **Merge into main.** Merge through GitHub so branch protection is honored (never push
+   to `main` directly):
+   - `--auto` given → `gh pr merge N --&lt;method&gt; --auto` and record `B` as queued.
+   - Otherwise → `gh pr merge N --&lt;method&gt;`. If GitHub rejects it because required checks
+     are still pending, fall back to the same command **with `--auto`** and record `B` as
+     queued; on a clean merge record `B` as merged.
+   - On a merged (not queued) PR, delete the branch in its own call:
+     `my-command-tools cleanup --branch B --keep-local` — the worktree still holds `B`
+     here, and step 4 removes it.
+
+4. **Clean the worktree.** `my-command-tools worktree end --branch B --force`. The verb
+   normally refuses to remove a worktree whose HEAD isn't on origin; `--force` is right
+   here and only here, because these worktrees hold no authored work — just install
+   artifacts that left the tree dirty. Never force-remove a worktree that holds real work;
+   these never do.
+
+5. **Refresh local main** before the next PR so its `/mc` resolves against the just-merged
+   result: `git checkout main`, then `git pull --ff-only origin main` as its own call. (Skip the pull effect for
+   queued/auto PRs whose merge hasn't landed yet — `/mc` fetches main itself regardless.)
+
+## Finish
+
+1. Return to the starting branch: `git checkout $START_BRANCH`.
+2. Confirm no leftover worktrees: `my-command-tools worktree list`; prune any you created.
+3. Report a concise summary:
+   - ✅ merged into `main`
+   - 🟡 had conflicts `/mc` resolved, then merged (name the files `/mc` touched)
+   - ⏳ queued — auto-merge enabled, will merge when checks pass
+   - 🔴 left for a human — with the reason (fork/cross-repo, unresolved conflict, or failed
+     verification)
+4. Never mark the run complete if anything is 🔴 without saying so explicitly.
+5. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Notes
+
+- **Dependency PRs only.** Scope is the label filter — never touch unlabeled or feature
+  PRs. Non-draft only.
+- Delegate all conflict resolution to `/mc` — never hand-merge here. Never force-push;
+  merges only.
+- Never merge a PR whose `/mc` conflicts are unresolved or whose verification failed.
+- Respect branch protection: merge via `gh pr merge`, never a direct push to `main`.
+- Worktrees live under `.claude/worktrees/`; remove each when its PR is done.
+- `$ARGUMENTS` holds only the flags — this command takes no free-text criteria.
+- &lt;!-- include: shared/approval-own-call.md --&gt;**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&amp;&amp;` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.&lt;!-- /include --&gt;
+- &lt;!-- include: shared/classifier-refusal.md --&gt;A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head &lt;file&gt;; ls -l &lt;dir&gt;`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! &lt;command&gt;`.&lt;!-- /include --&gt;
+- &lt;!-- include: shared/refusal-final.md --&gt;A refusal of a **PR merge or a remote-ref deletion is final.** Surface it to the human and carry on with the rest of the work. Re-expressing the same operation is refused for the same reason and costs a second turn: `gh api -X PUT .../pulls/N/merge` is `gh pr merge`, and `gh api --method DELETE .../git/refs/heads/...` is `git push origin --delete`, so neither is a narrow retry — nor is re-running one under `GH_TOKEN=...`.&lt;!-- /include --&gt; Step 3's `gh pr merge N --&lt;method&gt;` and the remote half of its `cleanup` call are where this fires.
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
 </script>
 
 <script>
@@ -220,7 +410,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -315,14 +516,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -348,7 +593,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>
