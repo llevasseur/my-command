@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ### Default (no `--target`)
@@ -148,6 +149,87 @@ Run `/task --here &lt;feedback request&gt;` on the **current branch**.
 ## Close the run in a text-only turn
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Implement a feedback request via /task — on the current branch by default, or inside a worktree of a named existing branch with --target; --no-implement verifies, cleans and PRs existing work without implementing
+argument-hint: "[--target|-t &lt;branch&gt;] [--no-implement] [&lt;feedback request&gt;]"
+---
+
+Implement a feedback request. This is a thin wrapper around `/task`: it decides **where** the work happens, then hands the feedback to `/task` to take it from criteria to a PR.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; everything else is the **feedback request** (the task criteria for `/task`).
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before the first step and follow it alongside this command.
+
+## Flags
+
+- `--target &lt;branch&gt;` / `-t &lt;branch&gt;` — apply the feedback onto an **existing** branch inside a fresh worktree.
+- `--worktree &lt;path&gt;` — that worktree already exists; whoever invoked this run made it and owns it. Work through absolute paths under `&lt;path&gt;`, create nothing, enter nothing, and skip teardown, reporting the path as still standing. Set by a dispatching command rather than typed by hand.
+- `--no-implement` — implement nothing. Passed straight through to `/task --here`, which then skips its Step 2 and runs the rest of its pipeline — anti-slop lint, the verify loop against the running app, `/clean`, `/pr` — over the work the branch already carries. Composes with both modes below: on the current branch by default, or on the existing branch `--target &lt;branch&gt;` checks out. **The feedback request changes meaning under this flag:** it is no longer what to build but what the verifier should prove, and `/task` Step 2.6 hands it to the `mycommand-verifier` subagent as the intent to demonstrate. It is optional here — with none supplied, the verifier infers intent from the diff and the PR body, as `/verify` does. This is the wrapper the flag lives on because only `/fb` can check an *existing* branch out into a worktree; `/task` alone can cut a new branch or stay on the current one.
+- Anything not a recognized flag is part of the feedback request.
+
+## Behavior
+
+&lt;!-- include-block: shared/one-diff-call.md --&gt;
+**One diff call.** `my-command-tools scope --diff` returns every hunk with its line numbers, so read `diff.committed` and `diff.workingTree` off that result and open a file only when a hunk is not enough. There is no second diff call; a `PreToolUse` gate refuses one and explains why when it does.
+&lt;!-- /include-block --&gt;
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+### Default (no `--target`)
+
+Run `/task --here &lt;feedback request&gt;` on the **current branch**.
+
+- `/task -h` stays on the current branch and does not create a worktree.
+- If the current branch is `main` (or the repo's default branch), `/task` will create a feature branch in place — that's expected; let it.
+- With `--no-implement`, run `/task --here --no-implement &lt;feedback request&gt;` instead. `/task` skips its Step 2, verifies, cleans and PRs what the branch already holds, and its Step 3 `hasWork` check is the only guard: a branch with commits gets `/clean` and `/pr`, which is what attaches the screenshots the verify loop recorded, and a branch with none stops without opening an empty PR. Nothing owns teardown in this mode, exactly as without the flag.
+
+### `--target &lt;branch&gt;` / `-t &lt;branch&gt;` given
+
+**Read `~/.claude/my-command/references/fb.md` only when `worktree begin` refuses the branch, the target repo is not the repo this session started in, or `worktree end` refuses the teardown.** It holds what to do in each case.
+
+1. `my-command-tools worktree begin --branch &lt;branch&gt; --existing --bootstrap`. It fetches first, then checks out that **existing** branch into a worktree and reports the `path`. `--existing` is what makes this safe: without it the verb would create a new branch, silently abandoning the work already on `&lt;branch&gt;`.
+2. When the target and session-start repo are the same, switch into the reported `path` with the `EnterWorktree` tool. For a cross-repo run, stay outside it and use absolute paths under `path`. &lt;!-- include: shared/enter-worktree.md --&gt;**The `path` `worktree begin` printed is this run's working root: resolve every read, edit, commit and `--cwd` under it as an absolute path, whether or not the session itself ever moves.** That is the documented mode rather than a recovery from something refused. **`EnterWorktree` only moves the session, and only a run you invoked directly, in the repo this session started in, has any reason to call it.** A run dispatched with the `Agent` tool starts with its cwd already *at* a repository root, where the tool refuses — "the current working directory … is the repository root" — so a dispatched run does not call it at all and works by absolute path from its first call (ADR 0023). Where it is called, the form is `EnterWorktree({path: "&lt;absolute path&gt;"})` with the path copied byte for byte from the `path` field — never `name`, which asks for a *new* worktree and is refused for a session that already made one another way, and never a relative or reassembled path, which is not in `git worktree list`. **Decide teardown with entry, because it is not `ExitWorktree({action: "remove"})`:** a worktree `my-command-tools worktree begin` created is not the session tool's to remove, so step out with `ExitWorktree({action: "keep"})` and then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the path.&lt;!-- /include --&gt;
+3. Run `/task --here &lt;feedback request&gt;` against the reported worktree: from inside it for a same-repo run, or through its absolute paths for a cross-repo run. `-h` keeps `/task` on the checked-out branch — no nested worktree, no new branch. Under `--no-implement`, the call is `/task --here --no-implement &lt;feedback request&gt;`: `/task` skips implementation and verifies, cleans and PRs the work already on `&lt;branch&gt;`, with the request, if any, handed to the verifier as what to prove. The worktree is still this run's to remove in step 4 — the flag changes what `/task` does inside it, not who tears it down.
+4. Tear the worktree down yourself once `/task` reports the PR — **`/pr` will not do it for you.** It skips teardown for any worktree its session didn't create, and this one is yours.
+   - **Same repo:** you entered it with `EnterWorktree({path})`, so `ExitWorktree` refuses to remove it. Call `ExitWorktree` with `action: "keep"` to step back out to the original checkout, then run `my-command-tools worktree end --branch &lt;branch&gt;` from there.
+
+## Notes
+
+- Either path ends by delegating to `/task`, so `/task`'s own rules apply.
+- If the feedback request is too vague to act on, ask me one focused clarifying question before setting anything up. Under `--no-implement` an empty request is not vague — it means the verifier infers intent from the diff and the PR body.
+- Report the branch name up front and the PR number/URL at the end (from `/task`/`/pr`). &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
 </script>
 
 <script>
@@ -192,7 +274,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -287,14 +380,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -320,7 +457,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

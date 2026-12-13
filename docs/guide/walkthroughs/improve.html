@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 ## Step 1 — Resolve the claude-proxy dependency
 …
@@ -160,6 +161,225 @@ Mark only what was implemented, one call per bucket, with the PR as the note:
 …
 ## Close the run in a text-only turn
 …
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Turn claude-proxy's session suggestions into an implemented improvement — read what the agent keeps doing the slow way, hand it to /task as criteria, escalate the ones whose last fix didn't hold, and flag what shipped as done
+argument-hint: "[--range|-r &lt;spec&gt;] [--regressed|-g] [--dry-run|-n] [--here|-h] [--base &lt;branch&gt;] [--draft|-d] [--add|-a &lt;list&gt;] [extra context]"
+---
+
+Improve the agentic workflow from evidence. claude-proxy reads every ten recorded sessions and reports what would have reached the same outcome in fewer steps. This command has [judge](judge.md) check those findings against the raw transcripts, turns the confirmed ones into task criteria, runs `/task` on them in one subagent per target repo, and marks what shipped so the next run does not re-propose it.
+
+It reads the suggestions store and nothing else. The ideas ledger belongs to [work](work.md): this command never reads, claims, or marks an idea.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; anything left over is extra context that narrows which pending suggestions to act on and never adds work they do not support.
+
+**The suggestions are the criteria.** Every change traces back to a suggestion with its own evidence and source sessions; add no improvement of your own. A suggestion whose last fix did not hold (`regressed`) takes its own track: Step 4's escalation ladder and Step 6's attempt chain.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before the first step and follow it alongside this command.
+
+## Flags
+
+- `--range &lt;spec&gt;` / `-r &lt;spec&gt;` — session buckets to read: `9`, `2,3,9`, `2-9`, or a mix. Default: every bucket.
+- `--regressed` / `-g` — the regression track only. Combines with `--range` and `--dry-run`. Without it both tracks run, regressions first.
+- `--dry-run` / `-n` — judge, report the suggestions and composed criteria, then stop: no subagent, branch, PR, or mark.
+- Flags `/task` recognizes (`--here`/`-h`, `--base &lt;branch&gt;`, `--draft`/`-d`, `--add`/`-a &lt;list&gt;`, and any others in its Flags section) pass straight through to every Step 5 `/task`.
+- Anything else is extra context.
+
+## Step 1 — Resolve the claude-proxy dependency
+
+&lt;!-- include-block: shared/claude-proxy-checkout.md --&gt;
+**claude-proxy is required unless this command declares it optional at its own step** (the last bullet below), and its location is not hardcoded — it comes from the environment, exactly as [revive](revive.md) resolves the transcript store.
+
+- **`CLAUDE_PROXY_STORE` (required)** — the directory the proxy writes session transcripts into. Read it from the environment (`printenv CLAUDE_PROXY_STORE`); never guess a path and never derive one from a repo checkout or clone location.
+- **Probe an optional variable as `printenv &lt;NAME&gt; || true`, and never in the same call as the required one.** `printenv A; printenv B` exits on B's status, so one unset optional variable reports the whole probe as failed even though A resolved — a half-success read as a failure, and then re-run. One call per variable, with `|| true` on every optional one.
+- Derive the two paths the claude-proxy CLI needs from it: the **log directory** is its parent (the store is `&lt;logDir&gt;/sessions`), and the **claude-proxy checkout** is the directory above that. Confirm the checkout by looking for its `server/package.json`.
+- **If `CLAUDE_PROXY_STORE` is unset, or its path is missing, or the derived checkout has no `server/package.json`, stop.** Say which of the three failed, what this command reads through claude-proxy, and that it must be exported in the shell environment — e.g. in `~/.zshrc`:
+
+  ```sh
+  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+  ```
+
+  Do not search the filesystem for a claude-proxy checkout yourself, and do not fall back to a hardcoded path.
+- **Where a command declares claude-proxy an _optional_ dependency, those three failures mean it is *absent* rather than that the run is over.** Only a command that says so at its own step, and names what it falls back to, may read them that way; anything that does not say otherwise takes the stop above. **An error is still a stop even then.** A store that exists and fails to read or write is not absence — continuing past it writes a second copy of something that already has one, and two stores that each look complete is worse than no store.
+&lt;!-- /include-block --&gt;
+
+## Step 2 — Read the pending suggestions
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+Statuses are `pending`, `done`, `skipped`, and `dismissed` (a judge found the rule misread the session). Read only `pending`; `-s pending` excludes the other three. Run the CLI from the derived checkout with `LOG_DIR` pinned to the derived log directory (no server needed):
+
+```sh
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions list -s pending -d --json          # every bucket
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions list -r 2-9 -s pending -d --json   # with --range
+```
+
+- `-d` adds `detail`, `evidence`, and `sources`; each row also has `bucket`, `label`, `id`, `severity`, `title`. `meta.missing` lists buckets that do not exist yet: name them and continue.
+- Over HTTP, if a server is up: `GET $CLAUDE_PROXY_API/api/sessions/suggestions/status?status=pending&amp;detail=1&amp;range=&lt;spec&gt;` (default `http://127.0.0.1:8788`). Prefer the CLI.
+- Nothing pending in the range: stop and say so.
+
+### The two fields that decide the track
+
+A regressed row is still `pending`; only `recurrence` tells it apart. Keep `recurrence` and `resolved` on every row.
+
+- `recurrence`: `none`, `historical`, `mixed`, or `regressed`. Only `regressed` takes the regression track. `mixed` straddles the claim and proves nothing, so it stays an ordinary finding; `historical` is hidden by default and not this command's business.
+- `resolved`: `{ bucket, updated, note }`, the `done` claim the regression broke; `note` is usually the prior PR URL and the only pointer to what was tried.
+- Report `meta.recurrences`' `regressed` count when there is one.
+
+With `--regressed`, narrow at the CLI (`--recurrence` takes a comma-separated subset); if nothing is regressed, stop and say so:
+
+```sh
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions list -s pending --recurrence regressed -d --json
+```
+
+## Step 3 — Judge the dirty buckets before composing any criterion
+
+A rule cannot see what the agent was doing, so a fired rule is not evidence. Criteria come from **judged** suggestions only: `/judge` reads each transcript and records CONFIRMED with a note, or DISMISSED with a reason. Find the complete, unjudged buckets:
+
+```sh
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions buckets --dirty --json          # every bucket
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions buckets --dirty -r 2-9 --json   # with --range
+```
+
+- **None dirty:** go to Step 4.
+- **Otherwise:** state the dirty count and read cost (about 55 KB per bucket, 180 KB worst case), then run `/judge -r &lt;buckets&gt;` at most 5 buckets per call, sequentially, until all are judged. There is no cap: never narrow or drop buckets. Read no transcripts and compose no verdicts here. Re-read the suggestions once, after the last chunk.
+- **A failed judge run stops the command.** An errored call, fewer verdicts than fired suggestions, or `/judge` reporting it could not finish: name the bucket, what failed, and what is still unjudged, and bring me in. Never compose criteria from unjudged rule output.
+- **Amnesty** (`suggestions judge --amnesty`) records verdicts nobody read. Offer it only if I ask to skip the backlog.
+
+`--dry-run` still judges, and the failure stop still applies: judging records verdicts, not fixes.
+
+## Step 4 — Compose the task criteria
+
+Write criteria a `/task` run can implement without the proxy.
+
+- **Exclude every dismissed row** entirely, not even as a note.
+- **A confirmed row's judge note is the criterion's reason**, with its `detail` kept as the count. A note saying it adds nothing beyond `detail` means use `detail`.
+- **Split tracks first:** `regressed` rows go to the regression track, which leads the brief; everything else is an ordinary finding.
+
+### Every criterion, both tracks
+
+1. **Group by what would change**, within a track and never across one.
+2. **Keep the evidence attached:** the behavior to change, the reason, and the `bucket/id` pairs. The subagent sees nothing of this conversation.
+3. **Name where it lands:** usually instructions (a command in `src/commands/`, an `AGENTS.md` rule, a repo convention). Name the repo and absolute path when the evidence supports one, else say undetermined.
+4. **Extra context filters;** it never adds criteria.
+5. **Another checkout is in scope** (Step 5 dispatches there), and so is a defective claude-proxy rule (below).
+6. Report the criteria with their `bucket/id` pairs before going on, the regression block called out.
+
+### The regression track
+
+Only `regressed` rows enter; a dismissed row never does, because escalating against a finding that was never true builds a gate for nothing. For each:
+
+1. **Recover the prior fix** from `resolved.note`. A PR URL may point at any repo:
+
+   ```sh
+   gh pr view &lt;url&gt; --json title,url,files,mergedAt
+   gh pr diff &lt;url&gt;
+   ```
+
+   Write the files it touched and a one-or-two-line summary into the criterion; the subagent cannot see this read.
+2. **No recoverable prior fix** (`resolved` absent, empty note, or no resolvable PR URL): compose it as an ordinary finding and report it as regressed but unattributable.
+3. **Name the prior fix's rung and require a higher one:**
+   1. a prose rule an agent must remember (`AGENTS.md`/`CLAUDE.md`);
+   2. a step written into the command that needs it;
+   3. a mechanical gate (hook, script, verify check, changed tool default);
+   4. removing the affordance, so the slow path no longer exists.
+
+   Restating the rule at the same rung, however much firmer, is forbidden: the rung is the mechanism class, not the wording.
+4. **Say what a rung-4 answer would be**, even when proposing rung 2 or 3. If the rule itself measures the wrong thing, propose that explicitly rather than implementing nothing.
+
+### A defective rule gets a criterion
+
+```sh
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions defects --json
+```
+
+A rule reported defective becomes an ordinary criterion against claude-proxy:
+
+- **Target:** `packages/core/src/suggestions.ts` in the Step 1 checkout, by absolute path.
+- **Evidence:** the buckets it was dismissed in and the dismissal reasons themselves; that gap is the specification.
+- **Ask:** narrow what it matches so the dismissed cases stop firing without silencing the confirmed ones in the same buckets.
+
+Otherwise a wrong rule bills attention on every run and never resolves (ADR 0032). A fix that belongs to claude-proxy's dashboard or recurrence model stays `pending` and is reported as out of scope.
+
+**`--dry-run` stops here**, reporting the confirmed suggestions (regression track first, with each prior fix and rung), the dismissals excluded, any defective rule, and the criteria. Nothing is marked.
+
+## Step 5 — Run the task: one subagent per repo
+
+Group criteria by repo and dispatch one subagent per repo with `subagent_type: "mycommand-delegate"`, one at a time (briefs may reference each other across the ladder, and concurrent runs would race):
+
+```
+/task &lt;pass-through flags&gt; &lt;the composed criteria for this repo&gt;
+```
+
+- One subagent per repo, not per suggestion, so each repo gets one PR. More than one repo happens because the ladder can move a fix between checkouts.
+- **Name the repo's absolute checkout path in the brief** and tell `/task` to run there.
+- Each brief stands alone: the criteria, their source sessions, and for a regression the prior PR, its files, and the rung to climb past. The regression block leads.
+- `/task` owns the workspace, verification, commits, and PR. Create no worktree, edit nothing, and commit nothing here.
+- Record each return: repo, branch, PR number/URL, and which criteria were implemented versus dropped.
+
+## Step 6 — Flag what shipped
+
+Mark only what was implemented, one call per bucket, with the PR as the note:
+
+```sh
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions mark -r &lt;bucket&gt; -i &lt;id&gt;[,&lt;id&gt;...] -s done -n "&lt;PR url&gt;"
+```
+
+- Dropped, deferred, or unactioned suggestions stay `pending`. No PR means mark nothing.
+- `-s skipped -n "&lt;why&gt;"` only for a suggestion deliberately passed over for a stated reason.
+- **Never mark a dismissed suggestion**, as `done` or `skipped`.
+- A criterion spanning repos is marked only once every repo landed a PR.
+- Never mark anything in the ideas ledger.
+
+### Marking a suggestion that had already regressed
+
+`resolved` keeps only the latest claim, so the note carries the history. Mark `done` as normal (re-dating the claim so a third failure shows against this attempt):
+
+```sh
+LOG_DIR="&lt;logDir&gt;" pnpm --filter server suggestions mark -r &lt;bucket&gt; -i &lt;id&gt; -s done \
+  -n "attempt 2 (rung 1 → rung 3); &lt;new PR url&gt; supersedes &lt;prior PR url&gt;"
+```
+
+Report at the end: the range read, buckets judged with confirmed versus dismissed counts, pending and regressed counts, any defective rule dispatched, the criteria shipped, each repo's PR, what was marked `done` or `skipped`, and what stays `pending` and why. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Notes
+
+- If the pending set is thin, the run is small. An idea of your own goes to [ideate](ideate.md), then [work](work.md).
+- `done` is a dated claim that the change is in the noted PR in every repo it needed. Mark after the subagents return, never before.
+- An unset `CLAUDE_PROXY_STORE` is a stop with an explanation, never a guessed path.
+- Suggestions are recomputed on each read, and buckets are fixed windows of ten sessions numbered oldest-first, so a bucket means the same sessions tomorrow and the flags survive.
+- A regressed suggestion has two honest readings: the fix did not hold at its rung (escalate), or the rule measures something no change here can address (report out of scope, leave `pending`).
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
 </script>
 
 <script>
@@ -204,7 +424,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -299,14 +530,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -332,7 +607,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

@@ -9,6 +9,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Added
 
+- **A walkthrough's code can be expanded where it skips lines.** Each `…` in a walkthrough's code panel is now a toggle that shows the hidden lines in place and hides them again, and quoted lines show in full instead of cut short. The code panel scrolls vertically to hold them. `/artifact` builds new pages this way, and `node scripts/build-guide.mjs` keeps each walkthrough's copy of the files it quotes current.
 - **Every command page in the guide plays a walkthrough of one run.** Each of the 37 commands has an `/artifact --template command-run` page that steps through its dataflow, the command text behind each step, and what you see. The page is embedded in a frame on the command's guide page, with a link to open it full screen. `pnpm check:guide` fails when a command has no walkthrough.
 - **The guide fills in every command.** Each command page now shows an example, an "Ends with" line, and what it runs and is run by. The Pick a command table lists every command.
 - **The guide has a new look, in light and dark.** On a wide screen each command page is two columns: the command's name, example and related commands stay pinned on the left, and tabs on the right hold its steps, walkthrough and flags. The theme follows your browser's preference until you pick one with the sun or moon button, which stays reachable on the collapsed rail and in the mobile top bar.

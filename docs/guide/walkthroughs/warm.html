@@ -48,7 +48,8 @@ body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem
 .bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
 .status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
 pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.code{max-height:340px;overflow-x:hidden;overflow-y:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
 .player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
@@ -129,7 +130,7 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 …
 ## Steps
@@ -156,6 +157,90 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
 ## Close the run in a text-only turn
 …
 **How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Register this session with the claude proxy's cache-warming endpoint, armed by this run's own closing reply
+argument-hint: "[--TTL &lt;hours&gt;]"
+allowed-tools: Bash(curl:*)
+---
+
+Register this Claude Code session with the claude proxy's cache-warming control endpoint, so that a resume after a break can reuse a warm prompt cache instead of paying to rebuild one. The whole command is a single HTTP request. It reads no files and keeps no state, and it takes one optional argument: `--TTL &lt;hours&gt;`, how long to hold the cache open for. The registration is scoped to this session and expires on its own, so an ordinary run leaves nothing to undo — but it can be released early when the user asks, and the Notes say how.
+
+Your input is the text in the `&lt;command-args&gt;` block above: an optional `--TTL &lt;hours&gt;` and nothing else.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Steps
+
+1. **Decide the body from the invocation, before sending anything.** `--TTL &lt;hours&gt;` is the only argument, and the number after it is the window to hold this session's cache open for. **Absent the flag, send no `hours` key at all** — the proxy has its own default and applying it is its job, so inventing a number here silently overrides an operator's setting with a guess.
+
+2. **Send exactly one request.** With no `--TTL`, run this and nothing else:
+
+   ```bash
+   curl -s -XPOST http://127.0.0.1:${CLAUDE_PROXY_PORT:-8787}/__warm \
+     -d "{\"sessionId\":\"$CLAUDE_CODE_SESSION_ID\"}"
+   ```
+
+   With `--TTL 12`, add `hours` and send that instead — one request either way, never both:
+
+   ```bash
+   curl -s -XPOST http://127.0.0.1:${CLAUDE_PROXY_PORT:-8787}/__warm \
+     -d "{\"sessionId\":\"$CLAUDE_CODE_SESSION_ID\",\"hours\":12}"
+   ```
+
+   Write the number the invocation gave, literally, in place of `12`. Both variables are read from the environment by the shell, so pass the rest of the line through unchanged: `CLAUDE_CODE_SESSION_ID` is set by Claude Code, and `CLAUDE_PROXY_PORT` falls back to `8787`, which is the proxy's own default. Never substitute a literal port or paste a session id in place of either.
+
+3. **Report the registration as armed by this run's own reply, with no further message needed.** The response says `"state":"pending"` because nothing has matched the registration at the instant the proxy answers. The match is the very next request this session sends: the one that carries this curl's output back to the model, which is the turn this run closes in. Claude Code sends it through the proxy as soon as the curl returns, under this session's id, and the proxy arms the registration once the upstream answers that request with a 2xx. So the closing turn is the matching request, by construction, and the user does not have to send another message. Report that: the registration is made, this reply arms it, and how long it holds.
+
+   **Never tell the user to send another message to arm it, and never report the registration as waiting on one.** That wording is what made people stay at the keyboard for a step that had already happened. The proxy still drops a registration that nothing matches within 2 minutes, but in this command that happens only when the closing request itself fails upstream or the session's traffic does not pass through this proxy at all. Neither is something to warn about on a success.
+
+   **State the granted window as the response's `hours` says it, in hours, and leave it there.** The body carries `requestedHours` beside it, and the two agree — the proxy grants what it is asked for — so there is no ceiling to mention and nothing was clamped. Say what the registration is good for; do not narrate the arithmetic behind it.
+
+   **Never write "session kept warm", "cache warmed", or any other wording that reports the cache as already held.** Arming schedules pings; the first one fires near the end of the cache's own TTL, so nothing has been kept warm yet when this run ends. Where the response body says something more specific, quote it; otherwise the three facts above are the whole report.
+
+4. **Treat a `400` as a bad `--TTL`, and do not send a second request.** The proxy rejects a TTL that is not a positive number, so a `400` means the invocation asked for one — zero, a negative, or something that is not a number at all. Report it as a usage error, quote what the proxy said, and stop. Re-sending it unchanged fails identically, and re-sending it with a number nobody asked for registers a window the user did not choose.
+
+5. **Treat a refused connection as "the proxy is not running."** Say that in one line and stop. Do not retry, do not loop, do not wait and try again, and do not reach for another port — nothing about a refused connection changes on a second attempt, and the fallback port is already in the command. Carry on with whatever else the run was doing: registration is an optimization, so its absence costs speed and breaks nothing.
+
+## Notes
+
+- **Register when you are actually stepping away, rather than at session start.** The campaign that built this endpoint measured how often a session registered up front is ever resumed and found the rate below break-even: most such registrations expire unused. Reached as a `/task --add` entry it fires at the start of a run anyway, which one request is cheap enough to justify; invoked by hand, invoke it on the way out the door.
+- **One request is the entire behaviour.** No repository reading, no state file, no follow-up poll to see whether it armed, and no second call to confirm the first. The closing turn already does the arming, so a check sent before it could only report a state the next request is about to change.
+- **The run must end with a model request, and it always does.** The arming depends on one request reaching the proxy after the curl returns. An outermost run's text-only close is that request. A run nested in another command's pipeline hands back beside the parent's next tool call, and that request is also from this session, so it arms the registration the same way. Neither case needs anything extra from the user.
+- **A longer `--TTL` is not free.** An armed registration pings until its deadline whether or not anyone comes back, so the window is a bet on being resumed. Pass the flag when the user names how long they are stepping away for; otherwise let the proxy's default stand.
+- **The registration ends by itself, and it can also be ended early.** Its deadline is the ordinary ending, and the proxy's state is in memory only, so restarting the proxy clears every registration too — which is why a run that registers has no teardown step of its own. But early release exists and is a real option: the claude-proxy dashboard lists the live registrations and releases any of them, and the same endpoint takes a `DELETE`:
+
+  ```bash
+  curl -s -XDELETE http://127.0.0.1:${CLAUDE_PROXY_PORT:-8787}/__warm \
+    -d "{\"sessionId\":\"$CLAUDE_CODE_SESSION_ID\"}"
+  ```
+
+  It answers `{"ok":true,"sessionId":"…","released":true}`. Do this only when asked; registering and then immediately releasing wastes the registration.
+
+  Worth telling the user once, because it is the cheaper path and they may not know it: **the same `DELETE` run from any other shell costs no tokens at all.** Asking an agent to release a registration replays this session's whole prompt to send an 80-byte request, which spends the thing the registration exists to save. `GET /__warm` lists the live entries, so a session id is recoverable from outside without this session's environment.
+- **Closing the session does not stop it.** From inside the proxy an abandoned session and a long away-stretch are the same thing — silence is the only signal it has — so an armed registration keeps pinging until its deadline whatever happens to the window it was made from. That is the waste the guidance above is about, and the `DELETE` is how to avoid paying it when the user is finished rather than stepping away.
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
 </script>
 
 <script>
@@ -191,7 +276,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -286,14 +382,58 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+function view(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
   $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}">${esc(lines[n]) || ' '}</span>`;
+  const box = $('code'), top = box.scrollTop;
+  box.innerHTML = rows.map((r) => {
+    if (!r.fold) return line(r.k);
+    const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+    if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+    let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+    for (let k = a; k < b; k++) out += line(k, true);
+    return out;
+  }).join('');
+  box.querySelectorAll('.fold').forEach((b) => {
+    b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+  });
+  if (keep) { box.scrollTop = top; return; }
   // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
-  const box = $('code'), hl = box.querySelector('.hl');
+  const hl = box.querySelector('.hl');
   if (hl) box.scrollTop += hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 
@@ -319,7 +459,7 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
 go(0);
 })();
 </script>

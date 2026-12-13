@@ -5,8 +5,9 @@
 // Two kinds of check:
 // - Content: a walkthrough quotes its sources, so every excerpt line and code marker must still
 //   occur in the file its steps cite, every claim must point at the line of its first marker,
-//   and every `STEP n/N` must name a real step of the command. Claim lines are mechanical and
-//   `build-guide` rewrites them; the rest needs the walkthrough rebuilt.
+//   and every `STEP n/N` must name a real step of the command. Beside each excerpt sits the whole
+//   file it quotes, which the player expands an elision from. Claim lines and those full copies
+//   are mechanical and `build-guide` rewrites them; the rest needs the walkthrough rebuilt.
 // - Links: docs/guide/links.json holds a hash of each of the four files. Changing any one of
 //   them fails the check until someone has reviewed the other three and re-stamped with
 //   `node scripts/build-guide.mjs --stamp <name>`.
@@ -33,20 +34,23 @@ const unescapeHtml = (text) =>
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, '&');
 
-const STEPS_RE = /const STEPS = (\[[\s\S]*?\n\]);/;
+const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** A walkthrough's STEPS array and its `src-<key>` excerpt blocks, unescaped. */
+const STEPS_RE = /const STEPS = (\[[\s\S]*?\n\]);/;
+const blockRe = (prefix) =>
+  new RegExp(`^<script type="text\\/plain" id="${prefix}-([\\w-]+)">\\n?([\\s\\S]*?)<\\/script>`, 'gm');
+
+/** A walkthrough's STEPS array, its `src-<key>` excerpt blocks and its `full-<key>` source copies, unescaped. */
 export const parseWalkthrough = (html) => {
   const match = html.match(STEPS_RE);
   const steps = match ? runInNewContext(`(${match[1]})`) : [];
-  const blocks = {};
-  for (const [, key, body] of html.matchAll(
-    /^<script type="text\/plain" id="src-([\w-]+)">\n?([\s\S]*?)<\/script>/gm,
-  )) {
-    blocks[key] = unescapeHtml(body);
-  }
-  return { steps, blocks };
+  const read = (prefix) =>
+    Object.fromEntries([...html.matchAll(blockRe(prefix))].map(([, key, body]) => [key, unescapeHtml(body)]));
+  return { steps, blocks: read('src'), full: read('full') };
 };
+
+/** The `full-<key>` block that carries a whole source file, escaped as the page stores it. */
+const fullBlock = (key, source) => `<script type="text/plain" id="full-${key}">\n${escapeHtml(source)}</script>`;
 
 /** Which repo file each code key quotes, read off the claims of the steps that show it. */
 const keyPaths = (steps) => {
@@ -75,7 +79,7 @@ const lineOf = (source, marker) => source.split('\n').findIndex((line) => line.i
 /** Content problems with one walkthrough against the files it quotes. */
 export const walkthroughProblems = (root, name, html) => {
   const where = `docs/guide/walkthroughs/${name}.html`;
-  const { steps, blocks } = parseWalkthrough(html);
+  const { steps, blocks, full } = parseWalkthrough(html);
   if (!steps.length) return [`${where} has no STEPS array`];
   const problems = [];
   const sources = {};
@@ -90,6 +94,11 @@ export const walkthroughProblems = (root, name, html) => {
     const shown = source.replace(/<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g, '');
     const gone = excerptLines(blocks[key] ?? '').filter((line) => !source.includes(line) && !shown.includes(line));
     for (const line of gone) problems.push(`${where} quotes a line ${path} no longer has: "${line.slice(0, 80)}"`);
+    if (full[key] !== source) {
+      problems.push(
+        `${where} ${key in full ? 'embeds a stale copy of' : 'does not embed'} ${path}; run \`node scripts/build-guide.mjs\``,
+      );
+    }
   }
   steps.forEach((s, i) => {
     const src = s.code && sources[s.code.f];
@@ -149,14 +158,40 @@ export const fixClaims = (root, html) => {
   );
 };
 
+/**
+ * The walkthrough with a current `full-<key>` copy of every file its excerpts quote, each placed
+ * right after that key's excerpt block. A key whose file is missing keeps what it has.
+ */
+export const fillSources = (root, html) => {
+  const { steps } = parseWalkthrough(html);
+  let out = html;
+  for (const [key, path] of Object.entries(keyPaths(steps))) {
+    if (!existsSync(join(root, path))) continue;
+    const block = fullBlock(key, readFileSync(join(root, path), 'utf8'));
+    const existing = [...out.matchAll(blockRe('full'))].find((m) => m[1] === key);
+    if (existing) {
+      out = out.slice(0, existing.index) + block + out.slice(existing.index + existing[0].length);
+      continue;
+    }
+    const excerpt = [...out.matchAll(blockRe('src'))].find((m) => m[1] === key);
+    if (!excerpt) continue;
+    const at = excerpt.index + excerpt[0].length;
+    out = `${out.slice(0, at)}\n${block}${out.slice(at)}`;
+  }
+  return out;
+};
+
 // What a link hash covers. Shared-snippet text expanded into a command is left out, so editing
-// a snippet that every command includes does not ask for 37 reviews; claim line numbers are left
-// out of a walkthrough, so a line shift that `build-guide` repairs does not either.
+// a snippet that every command includes does not ask for 37 reviews; claim line numbers and the
+// full source copies are left out of a walkthrough, so a change `build-guide` repairs does not either.
 const normalise = {
   command: (text) => text.replace(/(<!-- include(?:-block)?: [^>]+ -->)[\s\S]*?<!-- \/include(?:-block)? -->/g, '$1'),
   skill: (text) => text,
   doc: (text) => text,
-  walkthrough: (text) => text.replace(/("ref":"[^":]+):\d+"/g, '$1"'),
+  walkthrough: (text) =>
+    text
+      .replace(/("ref":"[^":]+):\d+"/g, '$1"')
+      .replace(/\n?<script type="text\/plain" id="full-[\w-]+">[\s\S]*?<\/script>/g, ''),
 };
 
 /** The current hash of each of a command's four files, or null for one that is missing. */

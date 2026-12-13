@@ -171,7 +171,9 @@ The stamp is a promise that someone looked, not a proof. The walkthrough also ge
 that is a proof: `--check` fails when a walkthrough quotes an excerpt line or a code marker
 its source no longer has, when a claim is not on its first marker's line, or when it shows a
 `STEP n/N` the command does not have. A failure names the page, the step and the missing
-text. Fix the excerpt and markers, or rebuild the page with `/artifact --template command-run
+text. It also fails when a walkthrough's `full-<key>` copy of a quoted file, which the player
+expands elisions from, no longer matches that file; `node scripts/build-guide.mjs` rewrites
+those copies, as it does claim lines. Fix the excerpt and markers, or rebuild the page with `/artifact --template command-run
 --out docs/guide/walkthroughs/<name>.html <name>` when the command was rewritten.
 
 Shared-snippet text expanded into a command is left out of its hash, so editing a snippet

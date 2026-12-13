@@ -14,7 +14,7 @@ import {
   parseSteps,
   parseSummary,
 } from './build-guide.mjs';
-import { fixClaims, LINKS_PATH, linkHashes, renderLinks } from './guide-links.mjs';
+import { fillSources, fixClaims, LINKS_PATH, linkHashes, parseWalkthrough, renderLinks } from './guide-links.mjs';
 
 const COMMAND = `---
 description: Do the thing, then report it
@@ -192,7 +192,7 @@ test('--check fails on stale generated data and writes nothing', () => {
     const before = readFileSync(join(root, GENERATED_PATH), 'utf8');
     const result = buildGuide(root, { check: true });
     assert.equal(result.ok, false);
-    assert.match(result.problems[0], /commands\.generated\.js is out of date/);
+    assert.ok(result.problems.some((p) => /commands\.generated\.js is out of date/.test(p)));
     assert.equal(readFileSync(join(root, GENERATED_PATH), 'utf8'), before);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -313,10 +313,12 @@ test('changing any of the four linked files fails --check until it is stamped ag
   }
 });
 
-test('shared-snippet text and claim line numbers do not count as a linked change', () => {
+test('shared-snippet text, claim line numbers and full source copies do not count as a linked change', () => {
   const root = fixture(['alpha'], nav('alpha'));
   try {
     const before = linkHashes(root, 'alpha');
+    buildGuide(root);
+    assert.deepEqual(linkHashes(root, 'alpha'), before);
     const cmd = join(root, 'src', 'commands', 'alpha.md');
     writeFileSync(cmd, readFileSync(cmd, 'utf8').replace('### Mark each step', '### Mark every step, reworded'));
     const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
@@ -336,6 +338,36 @@ test('--check names a command with no stamp, and a stamp for a command that is g
       '/alpha has no entry in docs/guide/links.json; check its four files agree, then run `node scripts/build-guide.mjs --stamp alpha`',
       'docs/guide/links.json stamps /ghost, which is not in src/commands/',
     ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a build embeds each quoted file whole beside its excerpt, and --check reports a stale copy', () => {
+  const root = fixture(['alpha'], nav('alpha'));
+  try {
+    const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
+    assert.ok(
+      buildGuide(root, { check: true }).problems.includes(
+        'docs/guide/walkthroughs/alpha.html does not embed src/commands/alpha.md; run `node scripts/build-guide.mjs`',
+      ),
+    );
+    assert.deepEqual(buildGuide(root).problems, []);
+    const html = readFileSync(page, 'utf8');
+    assert.equal(parseWalkthrough(html).full.md, COMMAND);
+    assert.match(html, /<\/script>\n<script type="text\/plain" id="full-md">\n---\n/);
+    assert.match(html, /&lt;!-- include-block: shared\/step-marker\.md --&gt;/);
+    assert.equal(fillSources(root, html), html);
+
+    const cmd = join(root, 'src', 'commands', 'alpha.md');
+    writeFileSync(cmd, `${COMMAND}\nOne more line.\n`);
+    buildGuide(root, { stamp: ['alpha'] });
+    writeFileSync(page, html);
+    assert.deepEqual(buildGuide(root, { check: true }).problems, [
+      'docs/guide/walkthroughs/alpha.html embeds a stale copy of src/commands/alpha.md; run `node scripts/build-guide.mjs`',
+    ]);
+    assert.deepEqual(buildGuide(root).problems, []);
+    assert.equal(parseWalkthrough(readFileSync(page, 'utf8')).full.md, `${COMMAND}\nOne more line.\n`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
