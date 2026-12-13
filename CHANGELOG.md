@@ -7,6 +7,12 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-12
 
+### Changed
+
+- **Walkthroughs hold 60 fps.** Packets were SVG `<animateMotion>`, which laid out and repainted the whole dataflow every frame, forever. They are now HTML dots moved by `transform`, which the compositor runs, so the page does no layout or paint between steps. They pause off screen and hold still under reduced motion. A step change fades the highlight instead of rebuilding the diagram and code panel.
+- **The guide drops anime.js, Shoelace and Google Fonts.** Its motion is CSS and `element.animate()` on transform and opacity, its tabs are native buttons modelled on transitions.dev's sliding tabs, and its two fonts ship beside the page.
+- **One walkthrough player.** `node scripts/build-guide.mjs` copies the `/artifact` player into every walkthrough, and `check:guide` fails on an animation the compositor cannot run.
+
 ### Added
 
 - **A walkthrough's code can be expanded where it skips lines.** Each `…` in a walkthrough's code panel is now a toggle that shows the hidden lines in place and hides them again, and quoted lines show in full instead of cut short. The code panel scrolls vertically to hold them. `/artifact` builds new pages this way, and `node scripts/build-guide.mjs` keeps each walkthrough's copy of the files it quotes current.

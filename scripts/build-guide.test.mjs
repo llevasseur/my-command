@@ -324,6 +324,15 @@ test('shared-snippet text, claim line numbers and full source copies do not coun
     const page = join(root, 'docs', 'guide', 'walkthroughs', 'alpha.html');
     writeFileSync(page, walkthrough('alpha', { line: 99 }));
     assert.deepEqual(linkHashes(root, 'alpha'), before);
+    // The style and player come from the /artifact template, so a new copy of either is not a change either.
+    const withPlayer = (style, code) =>
+      walkthrough('alpha')
+        .replace('<!doctype html>', `<!doctype html>\n<style>${style}</style>`)
+        .replace(/<\/script>\n$/, `// ── Player: keep as is\n${code}\n</script>\n`);
+    writeFileSync(page, withPlayer('.pk{fill:red}', 'go(0);'));
+    const old = linkHashes(root, 'alpha');
+    writeFileSync(page, withPlayer('.pk{background:red}', 'placePackets(); go(0);'));
+    assert.deepEqual(linkHashes(root, 'alpha'), old);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

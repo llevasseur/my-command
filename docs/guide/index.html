@@ -5,12 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyCommand guide</title>
 <meta name="description" content="How the MyCommand workflow commands carry a change from a typed request to a merged pull request.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.20.1/cdn/themes/light.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.20.1/cdn/themes/dark.css">
-<script type="module" src="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.20.1/cdn/shoelace-autoloader.js"></script>
 <script>
   (() => {
     let saved = null;
@@ -21,6 +15,9 @@
   })();
 </script>
 <style>
+  /* Both fonts ship beside this page (SIL Open Font License, see fonts/): no font CDN to wait on, and it works from file://. */
+  @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
   :root {
     --open: #1a7f37; --merged: #8250df; --failed: #cf222e; --unsure: #9a6700; --idle: #6e7781;
     --scrim: rgb(20 26 36 / 0.45);
@@ -191,6 +188,7 @@
     --sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif; --display: var(--sans);
     --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
     --col: 1240px;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   }
   [data-theme="dark"] {
     --page: #0e1220; --side: #0a0d18; --surface: #161b2c; --ink: #e8ecf6; --soft: #97a2ba; --line: #262d42; --track: #4a546e;
@@ -204,11 +202,13 @@
   .a-body { min-width: 0; }
   .a-body > h2:not(:first-child) { margin-top: 40px; }
 
-  sl-tab-group { --indicator-color: var(--accent); --track-color: var(--line); --track-width: 2px; }
-  sl-tab::part(base) { font-family: var(--sans); font-size: 0.9375rem; font-weight: 500; color: var(--soft); padding: 10px 16px; }
-  sl-tab[active]::part(base), sl-tab::part(base):hover { color: var(--ink); }
-  sl-tab-panel::part(base) { padding: 24px 0 0; }
-  sl-tab-panel { font: inherit; color: inherit; }
+  /* Tabs: the transitions.dev sliding-tabs pattern, with the indicator moved and sized by transform alone. */
+  .tabs { position: relative; display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--line); }
+  .tabs [role="tab"] { font: 500 0.9375rem var(--sans); color: var(--soft); background: none; border: 0; border-radius: 6px 6px 0 0; padding: 10px 16px; cursor: pointer; transition: color 0.25s var(--ease-out); }
+  .tabs [role="tab"]:hover, .tabs [aria-selected="true"] { color: var(--ink); }
+  .tabs .ink { position: absolute; left: 0; bottom: -2px; width: 1px; height: 2px; background: var(--accent); transform-origin: 0 0; transform: scaleX(0); transition: transform 0.25s var(--ease-out); pointer-events: none; }
+  .tab-panel { padding-top: 24px; }
+  @media (prefers-reduced-motion: reduce) { .tabs [role="tab"], .tabs .ink { transition: none; } }
   .count { margin-left: 8px; font-family: var(--mono); font-size: 0.75rem; padding: 1px 7px; border-radius: 99px; background: var(--chip); color: var(--soft); }
   .walk-head { display: flex; justify-content: space-between; gap: 16px; }
 
@@ -222,7 +222,6 @@
 <noscript><p style="padding:24px">This guide needs JavaScript to switch between pages.</p></noscript>
 <script src="curated.js"></script>
 <script src="commands.generated.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
 <script>
   // Data, routing, the sidebar and the theme. The page templates below hand theirs to MCV.mount().
   // curated.js is hand-written; commands.generated.js comes from `pnpm build:guide`.
@@ -291,7 +290,7 @@
           : `<p class="intro">This command has no numbered steps. The full reference describes its behavior.</p>`,
         note: p.note ? `<div class="note"><h2>${esc(p.note[0])}</h2><p>${fmt(p.note[1])}</p></div>` : "",
         walkHref: c.walkthrough ?? "",
-        walkFrame: c.walkthrough ? `<iframe class="walk-frame" src="${esc(c.walkthrough)}" title="Walkthrough of one /${id} run" loading="lazy"></iframe>` : "",
+        walkFrame: c.walkthrough ? `<iframe class="walk-frame" data-src="${esc(c.walkthrough)}" title="Walkthrough of one /${id} run"></iframe>` : "",
         runs: (p.runs ?? []).map(cmdLink).join(""),
         runBy: (p.runBy ?? []).map(cmdLink).join(""),
         refs,
@@ -415,8 +414,7 @@
           localStorage.setItem("mc-guide-side", collapse ? "collapsed" : "open");
         } catch {}
         paintSide();
-        window.dispatchEvent(new Event("resize"));
-      });
+        });
       paintSide();
 
       const THEME_KEY = "mc-guide-theme";
@@ -424,7 +422,6 @@
       const sendTheme = (frame) => frame.contentWindow?.postMessage({ mcTheme: root.dataset.theme }, "*");
       const paintTheme = () => {
         const dark = root.dataset.theme === "dark";
-        root.classList.toggle("sl-theme-dark", dark);
         for (const frame of document.querySelectorAll(".walk-frame")) sendTheme(frame);
         const word = dark ? "Switch to light theme" : "Switch to dark theme";
         for (const button of themeButtons) {
@@ -517,27 +514,106 @@
   const command = (h, id) => {
     const k = h.commandParts(id);
     const left = `${k.title}${k.lede}${h.run(h.esc(k.example), k.ends ? `<p class="run-out">${k.ends}</p>` : "")}${k.summary ? `<p class="when">${h.fmt(k.summary)}</p>` : ""}${k.rel}`;
-    const tab = (name, text, count) => `<sl-tab slot="nav" panel="${name}">${text}${count ? `<span class="count">${count}</span>` : ""}</sl-tab>`;
-    const right = `<sl-tab-group>
+    const tab = (name, text, count) =>
+      `<button type="button" role="tab" id="tab-${name}" aria-controls="panel-${name}" aria-selected="false" tabindex="-1" data-tab="${name}">${text}${count ? `<span class="count">${count}</span>` : ""}</button>`;
+    const panel = (name, body) => `<div class="tab-panel" role="tabpanel" id="panel-${name}" aria-labelledby="tab-${name}" hidden>${body}</div>`;
+    const right = `<div class="tabs" role="tablist" aria-label="About /${id}">
         ${tab("steps", "What happens", k.c.steps.length)}
         ${k.walkFrame ? tab("walk", "Walkthrough") : ""}
         ${k.c.flags.length ? tab("flags", "Flags", k.c.flags.length) : ""}
-        <sl-tab-panel name="steps">${k.steps}${k.note}</sl-tab-panel>
-        ${k.walkFrame ? `<sl-tab-panel name="walk"><div class="walk-head"><p class="intro">One run of /${id}, step by step. Use the player at the bottom of the frame.</p><a class="intro" href="${k.walkHref}" data-full="${id}">Open full screen</a></div>${k.walkFrame}</sl-tab-panel>` : ""}
-        ${k.c.flags.length ? `<sl-tab-panel name="flags">${h.defs(k.c.flags)}</sl-tab-panel>` : ""}
-      </sl-tab-group>`;
+        <span class="ink" aria-hidden="true"></span>
+      </div>
+      ${panel("steps", `${k.steps}${k.note}`)}
+      ${k.walkFrame ? panel("walk", `<div class="walk-head"><p class="intro">One run of /${id}, step by step. Use the player at the bottom of the frame.</p><a class="intro" href="${k.walkHref}" data-full="${id}">Open full screen</a></div>${k.walkFrame}`) : ""}
+      ${k.c.flags.length ? panel("flags", h.defs(k.c.flags)) : ""}`;
     return split(left, right, h, id);
   };
 
+  // The transitions.dev text reveal: rise 12px into place over 400ms, 40ms apart, with the whole
+  // stagger held under 300ms however long the list. Opacity and transform only, run by the
+  // compositor; `fill: backwards` holds the start state through the delay and leaves nothing behind.
+  const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   const rise = (targets, delay = 0) => {
-    if (!window.anime || !MCV.motion) return;
-    anime({ targets, opacity: [0, 1], translateY: [10, 0], delay: anime.stagger(35, { start: delay }), duration: 420, easing: "easeOutCubic" });
+    if (!MCV.motion) return;
+    const els = [...targets];
+    const gap = Math.min(40, 300 / Math.max(1, els.length));
+    for (const [k, el] of els.entries()) {
+      el.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], {
+        duration: 400,
+        easing: EASE,
+        delay: delay + k * gap,
+        fill: "backwards",
+      });
+    }
+  };
+
+  // Tabs. The indicator is a 1px bar scaled to the active tab's width, so sliding it never lays out.
+  let tabsObserver = null;
+  const setupTabs = (main) => {
+    tabsObserver?.disconnect();
+    const list = main.querySelector(".tabs");
+    if (!list) return null;
+    const buttons = [...list.querySelectorAll('[role="tab"]')];
+    const ink = list.querySelector(".ink");
+    let current = null;
+    const place = (button, animate) => {
+      if (!animate) ink.style.transition = "none";
+      ink.style.transform = `translateX(${button.offsetLeft}px) scaleX(${button.offsetWidth})`;
+      if (!animate) {
+        void ink.offsetWidth;
+        ink.style.transition = "";
+      }
+    };
+    const show = (name, animate = true) => {
+      const next = buttons.find((b) => b.dataset.tab === name) ?? buttons[0];
+      if (next === current) return;
+      current = next;
+      for (const b of buttons) {
+        const on = b === next;
+        b.setAttribute("aria-selected", String(on));
+        b.tabIndex = on ? 0 : -1;
+        main.querySelector(`#panel-${b.dataset.tab}`).hidden = !on;
+      }
+      place(next, animate);
+      if (animate) rise(main.querySelectorAll(`#panel-${next.dataset.tab} :is(.steps li, .defs > div, .walk-frame)`));
+    };
+    list.addEventListener("click", (event) => {
+      const b = event.target.closest('[role="tab"]');
+      if (b) show(b.dataset.tab);
+    });
+    list.addEventListener("keydown", (event) => {
+      const at = buttons.indexOf(current);
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: buttons.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      const b = buttons[(to + buttons.length) % buttons.length];
+      show(b.dataset.tab);
+      b.focus();
+    });
+    tabsObserver = new ResizeObserver(() => current && place(current, false));
+    tabsObserver.observe(list);
+    show(buttons[0].dataset.tab, false);
+    return { show };
+  };
+
+  // The walkthrough frame loads once the page is idle, so it is ready before its tab opens
+  // without competing with the page's own first paint.
+  const loadFrames = (main) => {
+    const load = () => {
+      for (const frame of main.querySelectorAll(".walk-frame[data-src]")) {
+        frame.src = frame.dataset.src;
+        frame.removeAttribute("data-src");
+      }
+    };
+    if ("requestIdleCallback" in window) requestIdleCallback(load, { timeout: 1500 });
+    else setTimeout(load, 300);
   };
 
   MCV.mount({
     render: (id, h) => (pages[id] ?? command)(h, id),
     after: (main, id) => {
-      const tabs = main.querySelector("sl-tab-group");
+      const tabs = setupTabs(main);
+      loadFrames(main);
       main.querySelector("[data-full]")?.addEventListener("click", (event) => {
         try {
           sessionStorage.setItem(RETURN_KEY, event.currentTarget.dataset.full);
@@ -545,15 +621,7 @@
       });
       rise(main.querySelectorAll(".a-id > *"));
       rise(main.querySelectorAll(".steps li, .links li, .pick tbody tr, .crow"), 120);
-      tabs?.addEventListener("sl-tab-show", (event) => {
-        rise(main.querySelectorAll(`sl-tab-panel[name="${event.detail.name}"] :is(.steps li, .defs > div, .walk-frame)`));
-      });
-      if (tabs && takeReturn(id)) {
-        // The autoloader defines the three elements one by one, and show() only reaches panels that are already upgraded.
-        Promise.all(["sl-tab-group", "sl-tab", "sl-tab-panel"].map((tag) => customElements.whenDefined(tag)))
-          .then(() => tabs.updateComplete)
-          .then(() => tabs.show("walk"));
-      }
+      if (tabs && takeReturn(id)) tabs.show("walk", false);
     },
   });
 </script>

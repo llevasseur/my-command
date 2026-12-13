@@ -8,13 +8,15 @@
 //
 // It also keeps each command's walkthrough, Codex skill and feature doc linked to its source
 // (scripts/guide-links.mjs): a build moves every walkthrough claim to its marker's line and
-// refreshes the full copy of each file a walkthrough quotes, and `--stamp <name>...` (or
-// `--stamp-all`) records the four files as reviewed together.
+// refreshes the full copy of each file a walkthrough quotes and its copy of the player
+// (scripts/guide-player.mjs), and `--stamp <name>...` (or `--stamp-all`) records the four files
+// as reviewed together.
 //
 // `--check` writes nothing and exits 1 when a command is missing from the guide or has no
 // walkthrough, a curated entry names a command that does not exist, the generated file is out
-// of date, a walkthrough quotes text its source no longer has or carries a stale full copy of it, or one of a command's four files
-// changed since its stamp.
+// of date, a walkthrough quotes text its source no longer has or carries a stale full copy of it
+// or a stale player, the guide breaks the motion rule, or one of a command's four files changed
+// since its stamp.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,6 +31,7 @@ import {
   renderLinks,
   walkthroughProblems,
 } from './guide-links.mjs';
+import { motionProblems, playerProblems, syncPlayer } from './guide-player.mjs';
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -250,12 +253,13 @@ export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
     const pagePath = join(root, 'docs', 'guide', c.walkthrough);
     let html = readFileSync(pagePath, 'utf8');
     if (!check) {
-      const fixed = fillSources(root, fixClaims(root, html));
+      const fixed = syncPlayer(root, fillSources(root, fixClaims(root, html)));
       if (fixed !== html) writeFileSync(pagePath, fixed);
       html = fixed;
     }
-    problems.push(...walkthroughProblems(root, name, html));
+    problems.push(...walkthroughProblems(root, name, html), ...playerProblems(root, name, html));
   }
+  problems.push(...motionProblems(root));
   const links = readLinks(root);
   for (const name of stamp) {
     if (!commands.includes(name)) throw new Error(`--stamp ${name}: no src/commands/${name}.md`);
