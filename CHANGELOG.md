@@ -13,6 +13,8 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Added
 
+- **The guide is online.** GitHub Pages serves it at <https://llevasseur.github.io/my-command/guide/>, so it opens on any device, a phone included, and updates on every merge to main.
+
 - **Walkthrough boxes open their pages.** Click a command, `my-command-tools` verb or subagent box in any walkthrough to open its guide page. Browser Back returns to the step you left, both full screen and inside the guide, because the step is kept in the URL as `#s=<n>`.
 - **The guide has a page for every toolkit verb and every subagent.** The new Tools and Agents groups list each verb's usage, flags, the output fields its help names, and the commands that call it. Each subagent page shows its tier, its tool boundary and the commands that dispatch it. The pages are generated from the source, so they stay current.
 - **Eight verbs have walkthroughs of their own:** `worktree`, `verify`, `app`, `pr`, `commit`, `state`, `shots` and `sandbox`. `pnpm check:guide` fails when one of these verbs changes until its walkthrough is brought in line and re-stamped.

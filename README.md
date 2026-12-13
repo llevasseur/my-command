@@ -7,6 +7,10 @@
   to a merged pull request and keeping long sessions focused.
 </p>
 
+<p align="center">
+  <a href="https://llevasseur.github.io/my-command/guide/">Browse the guide</a>: every command, toolkit verb and subagent, with step-by-step walkthroughs.
+</p>
+
 ---
 
 ## What's inside
