@@ -1,5 +1,5 @@
 // The walkthrough player has one source: the skeleton in src/references/artifact.md. Every
-// walkthrough under docs/guide/walkthroughs/ carries a copy of its <style> block and of its
+// walkthrough under docs/guide/walkthroughs/ (tools/ included) carries a copy of its <style> block and of its
 // player script, from `// ── Player: keep as is` to the end of that script. A build overwrites
 // both copies with the template's, so a player fix reaches every walkthrough without a rebuild.
 //
@@ -96,12 +96,15 @@ const scan = (where, raw) => {
 /** Motion-rule problems in the guide, the player template and every walkthrough, plus template drift. */
 export const motionProblems = (root) => {
   const files = [join('docs', 'guide', 'index.html'), TEMPLATE_PATH];
-  const dir = join(root, 'docs', 'guide', 'walkthroughs');
-  if (existsSync(dir))
+  // Command walkthroughs, then the tool walkthroughs one folder down.
+  for (const sub of [['walkthroughs'], ['walkthroughs', 'tools']]) {
+    const dir = join(root, 'docs', 'guide', ...sub);
+    if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)
       .filter((f) => f.endsWith('.html'))
       .sort())
-      files.push(join('docs', 'guide', 'walkthroughs', f));
+      files.push(join('docs', 'guide', ...sub, f));
+  }
   const read = (f) => {
     const text = readFileSync(join(root, f), 'utf8');
     if (f !== TEMPLATE_PATH) return text;

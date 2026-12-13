@@ -126,6 +126,10 @@
   .rel dd.stack p { margin: 0 0 4px; }
   .rel dd.stack p:last-child { margin: 0; }
 
+  .kicker { margin: 0 0 6px; font-family: var(--mono); font-size: 0.8125rem; color: var(--soft); }
+  .title.is-long { font-size: clamp(1.5rem, 1.2rem + 1vw, 2.1rem); overflow-wrap: anywhere; }
+  .help { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 0.8125rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
   .walk-frame { display: block; width: 100%; height: min(820px, 80vh); min-height: 540px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 
   .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 56px; }
@@ -223,13 +227,16 @@
 <noscript><p style="padding:24px">This guide needs JavaScript to switch between pages.</p></noscript>
 <script src="curated.js"></script>
 <script src="commands.generated.js"></script>
+<script src="reference.generated.js"></script>
 <script>
   // Data, routing, the sidebar and the theme. The page templates below hand theirs to MCV.mount().
-  // curated.js is hand-written; commands.generated.js comes from `pnpm build:guide`.
+  // curated.js is hand-written; commands.generated.js and reference.generated.js come from `pnpm build:guide`.
   window.MCV = (() => {
     const REPO = "https://github.com/llevasseur/my-command/blob/main/";
     const { NAV, STAGES, COVER, CHOOSE, IDEAS, GLOSSARY, PAGES } = window.MC_GUIDE_CURATED;
     const COMMANDS = window.MC_GUIDE_COMMANDS;
+    const TOOLS = window.MC_GUIDE_TOOLS ?? {};
+    const AGENTS = window.MC_GUIDE_AGENTS ?? {};
     const PAGE_TITLES = { "": "Overview", choose: "Pick a command", ideas: "Shared ideas" };
     const ORDER = NAV.flatMap((group) => group.pages);
     const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -237,13 +244,22 @@
 
     const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const cmdLink = (id) => `<a class="cmd" href="#/${id}">/${id}</a>`;
+    const toolLink = (verb) => `<a class="cmd" href="#/tools/${verb}">${verb}</a>`;
     const fmt = (text) =>
       esc(text)
         .replace(/`([^`]+)`/g, "<code>$1</code>")
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\[\[([a-z-]+)\]\]/g, (_, id) => cmdLink(id));
-    const label = (id) => PAGE_TITLES[id] ?? `/${id}`;
+    // A tool or agent page is `tools/<verb>` or `agents/<name>`, and its label is the part after the slash.
+    const ref = (id) => {
+      const [kind, name] = id.split("/");
+      if (kind === "tools" && name in TOOLS) return { kind, name, data: TOOLS[name] };
+      if (kind === "agents" && name in AGENTS) return { kind, name, data: AGENTS[name] };
+      return null;
+    };
+    const label = (id) => PAGE_TITLES[id] ?? (ref(id)?.name || `/${id}`);
     const isCmd = (id) => id in COMMANDS;
+    const isMono = (id) => isCmd(id) || ref(id) !== null;
 
     const defs = (rows) =>
       `<dl class="defs">${rows.map(([term, desc]) => `<div><dt>${fmt(term)}</dt>${desc ? `<dd>${fmt(desc)}</dd>` : ""}</div>`).join("")}</dl>`;
@@ -292,7 +308,6 @@
           : `<p class="intro">This command has no numbered steps. The full reference describes its behavior.</p>`,
         note: p.note ? `<div class="note"><h2>${esc(p.note[0])}</h2><p>${fmt(p.note[1])}</p></div>` : "",
         walkHref: c.walkthrough ?? "",
-        walkFrame: c.walkthrough ? `<iframe class="walk-frame" data-src="${esc(c.walkthrough)}" title="Walkthrough of one /${id} run"></iframe>` : "",
         runs: (p.runs ?? []).map(cmdLink).join(""),
         runBy: (p.runBy ?? []).map(cmdLink).join(""),
         refs,
@@ -303,7 +318,7 @@
     const pager = (id) => {
       const at = ORDER.indexOf(id);
       const link = (target, cls, word) =>
-        target === undefined ? "" : `<a class="${cls}" href="#/${target}"><small>${word}</small><b${isCmd(target) ? ' class="is-cmd"' : ""}>${label(target)}</b></a>`;
+        target === undefined ? "" : `<a class="${cls}" href="#/${target}"><small>${word}</small><b${isMono(target) ? ' class="is-cmd"' : ""}>${label(target)}</b></a>`;
       return `<nav class="pager" aria-label="Previous and next page">${link(ORDER[at - 1], "prev", "Previous")}${link(ORDER[at + 1], "next", "Next")}</nav>`;
     };
 
@@ -347,7 +362,7 @@
       nav.innerHTML = NAV.map((group, at) => {
         const open = !folded.has(group.title);
         return `<div class="group"><h2><button type="button" aria-expanded="${open}" aria-controls="nav-${at}">${group.title}</button></h2><ul id="nav-${at}"${open ? "" : " hidden"}>${group.pages
-          .map((id) => `<li><a href="#/${id}" data-page="${id}"${isCmd(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
+          .map((id) => `<li><a href="#/${id}" data-page="${id}"${isMono(id) ? ' class="is-cmd"' : ""}>${label(id)}</a></li>`)
           .join("")}</ul></div>`;
       }).join("");
       // A fold lands at once; each later group slides from its old position by transform (FLIP).
@@ -405,7 +420,7 @@
         if (event.key === "Escape") closeMenu();
       });
 
-      const h = { NAV, STAGES, COVER, CHOOSE, IDEAS, GLOSSARY, PAGES, COMMANDS, ORDER, esc, fmt, cmdLink, label, isCmd, defs, run, chart, commandParts, pager, motion };
+      const h = { NAV, STAGES, COVER, CHOOSE, IDEAS, GLOSSARY, PAGES, COMMANDS, TOOLS, AGENTS, ORDER, REPO, esc, fmt, cmdLink, toolLink, label, isCmd, ref, defs, run, chart, commandParts, pager, motion };
       const render = (moveFocus) => {
         const id = location.hash.replace(/^#\/?/, "");
         const known = ORDER.includes(id);
@@ -570,21 +585,62 @@
     location.hash = to;
   });
 
+  // A tab list and its panels from [name, label, count, body] rows; a row with no body is left out.
+  const tabbed = (h, about, rows) => {
+    const shown = rows.filter((r) => r[3]);
+    const tab = ([name, text, count]) =>
+      `<button type="button" role="tab" id="tab-${name}" aria-controls="panel-${name}" aria-selected="false" tabindex="-1" data-tab="${name}">${text}${count ? `<span class="count">${count}</span>` : ""}</button>`;
+    const panel = ([name, , , body]) => `<div class="tab-panel" role="tabpanel" id="panel-${name}" aria-labelledby="tab-${name}" hidden>${body}</div>`;
+    return `<div class="tabs" role="tablist" aria-label="${h.esc(about)}">${shown.map(tab).join("")}<span class="ink" aria-hidden="true"></span></div>${shown.map(panel).join("")}`;
+  };
+
+  const walkPanel = (h, id, href, what) =>
+    `<div class="walk-head"><p class="intro">${what}, step by step. Use the player at the bottom of the frame.</p><a class="intro" href="${href}" data-full="${id}">Open full screen</a></div><iframe class="walk-frame" data-src="${h.esc(href)}" title="Walkthrough: ${h.esc(what)}"></iframe>`;
+
   const command = (h, id) => {
     const k = h.commandParts(id);
     const left = `${k.title}${k.lede}${h.run(h.esc(k.example), k.ends ? `<p class="run-out">${k.ends}</p>` : "")}${k.summary ? `<p class="when">${h.fmt(k.summary)}</p>` : ""}${k.rel}`;
-    const tab = (name, text, count) =>
-      `<button type="button" role="tab" id="tab-${name}" aria-controls="panel-${name}" aria-selected="false" tabindex="-1" data-tab="${name}">${text}${count ? `<span class="count">${count}</span>` : ""}</button>`;
-    const panel = (name, body) => `<div class="tab-panel" role="tabpanel" id="panel-${name}" aria-labelledby="tab-${name}" hidden>${body}</div>`;
-    const right = `<div class="tabs" role="tablist" aria-label="About /${id}">
-        ${tab("steps", "What happens", k.c.steps.length)}
-        ${k.walkFrame ? tab("walk", "Walkthrough") : ""}
-        ${k.c.flags.length ? tab("flags", "Flags", k.c.flags.length) : ""}
-        <span class="ink" aria-hidden="true"></span>
-      </div>
-      ${panel("steps", `${k.steps}${k.note}`)}
-      ${k.walkFrame ? panel("walk", `<div class="walk-head"><p class="intro">One run of /${id}, step by step. Use the player at the bottom of the frame.</p><a class="intro" href="${k.walkHref}" data-full="${id}">Open full screen</a></div>${k.walkFrame}`) : ""}
-      ${k.c.flags.length ? panel("flags", h.defs(k.c.flags)) : ""}`;
+    const right = tabbed(h, `About /${id}`, [
+      ["steps", "What happens", k.c.steps.length, `${k.steps}${k.note}`],
+      ["walk", "Walkthrough", 0, k.walkHref && walkPanel(h, id, k.walkHref, `One run of /${id}`)],
+      ["flags", "Flags", k.c.flags.length, k.c.flags.length && h.defs(k.c.flags)],
+    ]);
+    return split(left, right, h, id);
+  };
+
+  const relRow = (term, body, cls = "") => (body ? `<div><dt>${term}</dt><dd${cls}>${body}</dd></div>` : "");
+
+  // A my-command-tools verb: its help text, as `<verb> --help` prints it, split into flags and the fields it names.
+  const tool = (h, id) => {
+    const { name, data: t } = h.ref(id);
+    const synopsis = t.synopsis
+      .split("\n")
+      .map((line) => h.esc(`my-command-tools ${line}`))
+      .join("<br>");
+    const refs = `<p><a href="${h.REPO}src/toolkit/verbs/${name}.mjs">Verb source</a></p>`;
+    const left = `<p class="kicker">my-command-tools</p><h1 class="title is-cmd is-long">${h.esc(name)}</h1>${t.summary ? `<p class="lede">${h.fmt(t.summary)}</p>` : ""}${h.run(synopsis)}<dl class="rel">${relRow("Used by", t.usedBy.map(h.cmdLink).join(""))}${relRow("Reference", refs, ' class="stack"')}</dl>`;
+    const fields = t.fields.length
+      ? `<p class="intro">Fields its help names in the JSON it prints. Run <code>my-command-tools ${h.esc(name)} --help</code> for what each one holds.</p><ul class="chips">${t.fields.map((f) => `<li><code>${h.esc(f)}</code></li>`).join("")}</ul>`
+      : "";
+    const right = tabbed(h, `About my-command-tools ${name}`, [
+      ["flags", "Flags", t.flags.length, t.flags.length && h.defs(t.flags.map(([term, desc]) => [`\`${term}\``, desc]))],
+      ["walk", "Walkthrough", 0, t.walkthrough && walkPanel(h, id, t.walkthrough, `One call of my-command-tools ${name}`)],
+      ["output", "Output", t.fields.length, fields],
+      ["help", "Full help", 0, `<pre class="help">${h.esc(t.help)}</pre>`],
+    ]);
+    return split(left, right, h, id);
+  };
+
+  // An agents/*.md definition: what it is for, its model tier, the tools it may use and who dispatches it.
+  const agent = (h, id) => {
+    const { name, data: a } = h.ref(id);
+    const tier = `${a.tier === "strong" ? "Strong" : "Cheap"} tier, <code>model: ${h.esc(a.model)}</code>`;
+    const refs = `<p><a href="${h.REPO}agents/${name}.md">Definition</a></p>`;
+    const left = `<p class="kicker">subagent</p><h1 class="title is-cmd is-long">${h.esc(name)}</h1><p class="lede">${h.fmt(a.description)}</p><dl class="rel">${relRow("Tier", tier)}${relRow("Run by", a.dispatchedBy.map(h.cmdLink).join(""))}${relRow("Reference", refs, ' class="stack"')}</dl>`;
+    const tools = a.tools.includes("*")
+      ? `<p class="intro">Every tool the session has.</p>`
+      : `<ul class="chips">${a.tools.map((t) => `<li><code>${h.esc(t)}</code></li>`).join("")}</ul>`;
+    const right = `<h2>Role</h2><p class="when" style="margin-top:0">${h.fmt(a.role)}</p><h2>Tools it may use</h2>${tools}<p class="intro" style="margin-top:16px">The tool list is a boundary: a tool left off it cannot be called, whatever the prompt asks.</p>`;
     return split(left, right, h, id);
   };
 
@@ -669,7 +725,7 @@
   };
 
   MCV.mount({
-    render: (id, h) => (pages[id] ?? command)(h, id),
+    render: (id, h) => (pages[id] ?? { tools: tool, agents: agent }[h.ref(id)?.kind] ?? command)(h, id),
     after: (main, id) => {
       const tabs = setupTabs(main);
       const back = takeReturn(id);
