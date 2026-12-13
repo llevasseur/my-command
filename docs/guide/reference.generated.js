@@ -62,7 +62,7 @@ window.MC_GUIDE_TOOLS = {
       "task",
       "verify"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/app.html"
   },
   "artifact": {
     "summary": "The /artifact store: one directory of HTML files and the index that says which of them are throwaway and when they go.",
@@ -174,7 +174,7 @@ window.MC_GUIDE_TOOLS = {
       "task",
       "task-bootstrap"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/commit.html"
   },
   "concepts": {
     "summary": "The hosted concept store, read and written from one place.",
@@ -378,7 +378,7 @@ window.MC_GUIDE_TOOLS = {
       "task",
       "wayfinder"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/pr.html"
   },
   "prs": {
     "summary": "The read-only GitHub lookups, named.",
@@ -447,7 +447,7 @@ window.MC_GUIDE_TOOLS = {
     "usedBy": [
       "ab"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/sandbox.html"
   },
   "scope": {
     "summary": "The review scope of a branch, in one read-only call.",
@@ -585,7 +585,7 @@ window.MC_GUIDE_TOOLS = {
       "ticket",
       "verify"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/shots.html"
   },
   "stash": {
     "summary": "The /cp clipboard stash ring, owned by one verb instead of pasted into a prompt.",
@@ -643,7 +643,7 @@ window.MC_GUIDE_TOOLS = {
       "verify",
       "wayfinder"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/state.html"
   },
   "trim": {
     "summary": "The deterministic half of /trim's six-gate rubric, computed rather than argued.",
@@ -702,7 +702,7 @@ window.MC_GUIDE_TOOLS = {
       "task",
       "wayfinder"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/verify.html"
   },
   "workflow": {
     "summary": "The repository's workflow contract, and the state of one spec folder.",
@@ -788,7 +788,7 @@ window.MC_GUIDE_TOOLS = {
       "wayfinder",
       "work"
     ],
-    "walkthrough": null
+    "walkthrough": "walkthroughs/tools/worktree.html"
   }
 };
 window.MC_GUIDE_AGENTS = {

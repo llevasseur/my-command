@@ -1,6 +1,8 @@
 // Keep each command's four faces in step: the Claude command (src/commands/<name>.md), the
 // Codex skill (skills/<name>/SKILL.md), the feature doc (docs/features/<name>.md) and the guide
-// walkthrough (docs/guide/walkthroughs/<name>.html). build-guide.mjs calls these.
+// walkthrough (docs/guide/walkthroughs/<name>.html). A tool with a walkthrough has two: its verb
+// source (src/toolkit/verbs/<verb>.mjs) and docs/guide/walkthroughs/tools/<verb>.html, linked
+// under the name `tools/<verb>`. build-guide.mjs calls these.
 //
 // Two kinds of check:
 // - Content: a walkthrough quotes its sources, so every excerpt line and code marker must still
@@ -20,13 +22,28 @@ import { playerParts } from './guide-player.mjs';
 
 export const LINKS_PATH = join('docs', 'guide', 'links.json');
 
-/** The four files that describe one command, relative to the repo root. */
-export const linkedPaths = (name) => ({
-  command: join('src', 'commands', `${name}.md`),
-  skill: join('skills', name, 'SKILL.md'),
-  doc: join('docs', 'features', `${name}.md`),
-  walkthrough: join('docs', 'guide', 'walkthroughs', `${name}.html`),
-});
+/**
+ * The files that describe one linked subject, relative to the repo root: a command's four, or a
+ * tool's two, its verb source and its walkthrough, for a name of the form `tools/<verb>`.
+ */
+export const linkedPaths = (name) => {
+  if (name.startsWith('tools/')) {
+    const verb = name.slice('tools/'.length);
+    return {
+      source: join('src', 'toolkit', 'verbs', `${verb}.mjs`),
+      walkthrough: join('docs', 'guide', 'walkthroughs', 'tools', `${verb}.html`),
+    };
+  }
+  return {
+    command: join('src', 'commands', `${name}.md`),
+    skill: join('skills', name, 'SKILL.md'),
+    doc: join('docs', 'features', `${name}.md`),
+    walkthrough: join('docs', 'guide', 'walkthroughs', `${name}.html`),
+  };
+};
+
+// How a problem names its subject: `/task` for a command, `tools/worktree` for a tool.
+const subject = (name) => (name.startsWith('tools/') ? name : `/${name}`);
 
 const unescapeHtml = (text) =>
   text
@@ -118,8 +135,10 @@ export const walkthroughProblems = (root, name, html) => {
       problems.push(`${where} step ${i + 1} claims ${s.claim?.ref}, but its marker is at ${src.path}:${line}`);
     }
   });
-  const commandPath = join(root, linkedPaths(name).command);
-  if (existsSync(commandPath)) {
+  // Only a command has `## Step` headings to hold a STEP marker to; a tool walkthrough shows none.
+  const command = linkedPaths(name).command;
+  const commandPath = command && join(root, command);
+  if (commandPath && existsSync(commandPath)) {
     const numbers = [...readFileSync(commandPath, 'utf8').matchAll(/^## Step (\d+(?:\.\d+)?)/gm)].map((m) => m[1]);
     for (const [, n, total] of html.matchAll(/STEP ([\d.]+)\/(\d+)/g)) {
       if (+total !== numbers.length || !numbers.includes(n)) {
@@ -192,6 +211,7 @@ const normalise = {
   command: (text) => text.replace(/(<!-- include(?:-block)?: [^>]+ -->)[\s\S]*?<!-- \/include(?:-block)? -->/g, '$1'),
   skill: (text) => text,
   doc: (text) => text,
+  source: (text) => text,
   walkthrough: (text) =>
     stripNodeLinks(text)
       .replace(/("ref":"[^":]+):\d+"/g, '$1"')
@@ -202,7 +222,7 @@ const normalise = {
       .join(''),
 };
 
-/** The current hash of each of a command's four files, or null for one that is missing. */
+/** The current hash of each of a subject's linked files, or null for one that is missing. */
 export const linkHashes = (root, name) => {
   const out = {};
   for (const [kind, path] of Object.entries(linkedPaths(name))) {
@@ -233,14 +253,17 @@ export const renderLinks = (links) =>
     2,
   )}\n`;
 
-/** Link problems: a command never stamped, a stamp for a command that is gone, or a changed file. */
-export const linkProblems = (root, commands, links) => {
+/**
+ * Link problems: a subject never stamped, a stamp for a subject that is gone, or a changed file.
+ * `names` holds every command and every tool with a walkthrough (`tools/<verb>`).
+ */
+export const linkProblems = (root, names, links) => {
   const problems = [];
-  for (const name of commands) {
+  for (const name of names) {
     const stamp = links[name];
     if (!stamp) {
       problems.push(
-        `/${name} has no entry in ${LINKS_PATH}; check its four files agree, then run \`node scripts/build-guide.mjs --stamp ${name}\``,
+        `${subject(name)} has no entry in ${LINKS_PATH}; check its ${name.startsWith('tools/') ? 'two' : 'four'} files agree, then run \`node scripts/build-guide.mjs --stamp ${name}\``,
       );
       continue;
     }
@@ -250,13 +273,18 @@ export const linkProblems = (root, commands, links) => {
     const paths = linkedPaths(name);
     const others = Object.keys(paths).filter((kind) => !changed.includes(kind));
     problems.push(
-      `/${name}: ${changed.map((k) => paths[k]).join(', ')} changed since its last stamp. ` +
-        `Bring ${others.length ? others.map((k) => paths[k]).join(', ') : 'the four files'} in line with it, ` +
+      `${subject(name)}: ${changed.map((k) => paths[k]).join(', ')} changed since its last stamp. ` +
+        `Bring ${others.length ? others.map((k) => paths[k]).join(', ') : `its ${name.startsWith('tools/') ? 'two' : 'four'} files`} in line with it, ` +
         `then run \`node scripts/build-guide.mjs --stamp ${name}\``,
     );
   }
   for (const name of Object.keys(links)) {
-    if (!commands.includes(name)) problems.push(`${LINKS_PATH} stamps /${name}, which is not in src/commands/`);
+    if (names.includes(name)) continue;
+    problems.push(
+      name.startsWith('tools/')
+        ? `${LINKS_PATH} stamps ${name}, which has no walkthrough at docs/guide/walkthroughs/${name}.html`
+        : `${LINKS_PATH} stamps /${name}, which is not in src/commands/`,
+    );
   }
   return problems;
 };

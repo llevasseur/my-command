@@ -558,16 +558,25 @@
   };
 
   // Set when "Open full screen" or a box in the walkthrough is followed, so coming back reopens the
-  // walkthrough tab, and for a box, the step the reader left.
+  // walkthrough tab, and for a box, the step the reader left. A box leads to another page of this
+  // guide, whose render runs first: that render arms the mark instead of clearing it, and only a
+  // later render of some other page clears it.
   const RETURN_KEY = "mc-guide-return";
-  const RETURN_STEP_KEY = "mc-guide-return-step";
+  const setReturn = (id, step, armed) => {
+    try {
+      sessionStorage.setItem(RETURN_KEY, JSON.stringify({ id, step, armed }));
+    } catch {}
+  };
   const takeReturn = (id) => {
     try {
-      const back = sessionStorage.getItem(RETURN_KEY) === id;
-      const step = Number(sessionStorage.getItem(RETURN_STEP_KEY)) || 0;
+      const mark = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? "null");
+      if (!mark) return null;
+      if (mark.id !== id && !mark.armed) {
+        setReturn(mark.id, mark.step, true);
+        return null;
+      }
       sessionStorage.removeItem(RETURN_KEY);
-      sessionStorage.removeItem(RETURN_STEP_KEY);
-      return back ? { step } : null;
+      return mark.id === id ? { step: Number(mark.step) || 0 } : null;
     } catch {
       return null;
     }
@@ -578,10 +587,7 @@
     const to = event.data?.mcFollow;
     const from = [...document.querySelectorAll(".walk-frame")].some((frame) => frame.contentWindow === event.source);
     if (!from || typeof to !== "string" || !to.startsWith("#/")) return;
-    try {
-      sessionStorage.setItem(RETURN_KEY, location.hash.replace(/^#\/?/, ""));
-      sessionStorage.setItem(RETURN_STEP_KEY, String(Number(event.data.mcStep) || 1));
-    } catch {}
+    setReturn(location.hash.replace(/^#\/?/, ""), Number(event.data.mcStep) || 1, false);
     location.hash = to;
   });
 
@@ -732,11 +738,8 @@
       const frame = main.querySelector(".walk-frame[data-src]");
       if (frame && back?.step) frame.dataset.src += `#s=${back.step}`;
       loadFrames(main);
-      main.querySelector("[data-full]")?.addEventListener("click", (event) => {
-        try {
-          sessionStorage.setItem(RETURN_KEY, event.currentTarget.dataset.full);
-        } catch {}
-      });
+      // Full screen is another document, so nothing renders before the way back: armed already.
+      main.querySelector("[data-full]")?.addEventListener("click", (event) => setReturn(event.currentTarget.dataset.full, 0, true));
       rise(main.querySelectorAll(".a-id > *"));
       rise(main.querySelectorAll(".steps li, .links li, .pick tbody tr, .crow"), 120);
       if (tabs && back) tabs.show("walk", false);

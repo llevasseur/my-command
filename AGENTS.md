@@ -153,6 +153,15 @@ when a walkthrough quotes an excerpt line or marker its command no longer has, o
 See *Four files, one link* in
 [`docs/specs/adding-a-command.md`](docs/specs/adding-a-command.md).
 
+**Every toolkit verb and every agent has a generated guide page.** `node scripts/build-guide.mjs`
+writes them from each verb's `usage` and opening comment and each `agents/*.md` frontmatter
+into `docs/guide/reference.generated.js`. `check:guide` fails when that file is stale, or when a
+verb or agent is missing from the Tools or Agents group of `NAV`. A walkthrough box links to the
+page its `kind` and label name, through a `node-links` block the build writes; never write that
+block by hand. A verb with a walkthrough at `docs/guide/walkthroughs/tools/<verb>.html` is
+linked to its source under the name `tools/<verb>`. When that verb changes, bring the
+walkthrough in line and run `node scripts/build-guide.mjs --stamp tools/<verb>`.
+
 Docs also validate: `okq --bundle docs validate` (and `okq --bundle docs index` to refresh
 the generated `docs/**/index.md` after adding a feature doc).
 

@@ -12,7 +12,8 @@
 // (scripts/guide-links.mjs): a build moves every walkthrough claim to its marker's line and
 // refreshes the full copy of each file a walkthrough quotes, its copy of the player
 // (scripts/guide-player.mjs) and the page each of its boxes links to (scripts/guide-nodes.mjs),
-// and `--stamp <name>...` (or `--stamp-all`) records the four files as reviewed together.
+// and `--stamp <name>...` (or `--stamp-all`) records the four files as reviewed together. A tool
+// with a walkthrough is stamped as `tools/<verb>`, tying its verb source to that walkthrough.
 //
 // `--check` writes nothing and exits 1 when a command, tool or agent is missing from the guide,
 // a command has no walkthrough, a curated entry names a page that does not exist, a generated
@@ -263,6 +264,14 @@ export const curatedProblems = (curated, commands, { tools = [], agents = [] } =
   return [...new Set(problems)];
 };
 
+/** Every linked subject: each command, and `tools/<verb>` for each tool with a walkthrough. */
+export const linkedNames = (root, commands = listCommands(root), tools = collectTools(root)) => [
+  ...commands,
+  ...Object.keys(tools)
+    .filter((verb) => tools[verb].walkthrough)
+    .map((verb) => `tools/${verb}`),
+];
+
 /** Build or check the guide under `root`. Returns `{ ok, problems, wrote }`. */
 export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
   const commands = listCommands(root);
@@ -293,9 +302,16 @@ export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
   }
   for (const [verb, t] of Object.entries(tools)) if (t.walkthrough) walk(`tools/${verb}`, toolWalkthroughHref(verb), 2);
   problems.push(...motionProblems(root));
+  const linked = linkedNames(root, commands, tools);
   const links = readLinks(root);
   for (const name of stamp) {
-    if (!commands.includes(name)) throw new Error(`--stamp ${name}: no src/commands/${name}.md`);
+    if (!linked.includes(name)) {
+      throw new Error(
+        name.startsWith('tools/')
+          ? `--stamp ${name}: no walkthrough at docs/guide/walkthroughs/${name}.html`
+          : `--stamp ${name}: no src/commands/${name}.md`,
+      );
+    }
     links[name] = linkHashes(root, name);
   }
   if (stamp.length) writeFileSync(join(root, LINKS_PATH), renderLinks(links));
@@ -313,7 +329,7 @@ export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
       wrote = true;
     }
   }
-  problems.push(...linkProblems(root, commands, links));
+  problems.push(...linkProblems(root, linked, links));
   return { ok: problems.length === 0, problems, wrote };
 };
 
@@ -321,7 +337,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = process.argv.slice(2);
   const check = args.includes('--check');
   const stamp = args.includes('--stamp-all')
-    ? listCommands(REPO_ROOT)
+    ? linkedNames(REPO_ROOT)
     : args.includes('--stamp')
       ? args.slice(args.indexOf('--stamp') + 1).filter((a) => !a.startsWith('--'))
       : [];

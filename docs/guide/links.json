@@ -179,6 +179,38 @@
     "doc": "a7fb0f6cfe0d",
     "walkthrough": "53f7e5528300"
   },
+  "tools/app": {
+    "source": "a4475d9edcdd",
+    "walkthrough": "a96677aa356b"
+  },
+  "tools/commit": {
+    "source": "b4305103f86d",
+    "walkthrough": "733927e8750e"
+  },
+  "tools/pr": {
+    "source": "fe0ab2391e8b",
+    "walkthrough": "b42b7c8762ad"
+  },
+  "tools/sandbox": {
+    "source": "bb8f461f123c",
+    "walkthrough": "110ca405348b"
+  },
+  "tools/shots": {
+    "source": "5e58b043c397",
+    "walkthrough": "16389589a127"
+  },
+  "tools/state": {
+    "source": "bfb39b0bf3a2",
+    "walkthrough": "3cb4cfdbec18"
+  },
+  "tools/verify": {
+    "source": "3110a3a59bdc",
+    "walkthrough": "9c7609c8a954"
+  },
+  "tools/worktree": {
+    "source": "2fd6c8656534",
+    "walkthrough": "4e35a25ac58b"
+  },
   "trim": {
     "command": "6bf94db56684",
     "skill": "373713e92780",
