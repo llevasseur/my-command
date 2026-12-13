@@ -68,7 +68,7 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    fixed, committed on this branch, and re-checked by messaging the same live agent against the
    same booted server. Stop at the ceiling and record the round count.
 6. Stop the application through the repository helper on every path — green, red, skipped,
-   refused, or stopped early — then record the loop's driver tier, verdict, and round count
+   refused, or stopped early, and only what that helper started, never by process name — then record the loop's driver tier, verdict, and round count
    beside the screenshots through the same helper, passing it each screenshot's label and
    sentence exactly as the agent wrote them, each gap the agent named, and one failure entry
    per failure the loop hit, plus the directory the screenshots were saved in when it is not

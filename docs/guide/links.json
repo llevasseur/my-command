@@ -156,8 +156,8 @@
     "walkthrough": "75858c112b52"
   },
   "task": {
-    "command": "54b92046e945",
-    "skill": "df343c8a9ac6",
+    "command": "b586a630b29b",
+    "skill": "adbd4a5ebf66",
     "doc": "0fb414297545",
     "walkthrough": "42010b6444e2"
   },
@@ -198,9 +198,9 @@
     "walkthrough": "d18840ae21bf"
   },
   "verify": {
-    "command": "8566d6e4e058",
-    "skill": "1caf70c97afc",
-    "doc": "fa0045a878fd",
+    "command": "8278f2291c8a",
+    "skill": "2bc7406284fa",
+    "doc": "8e8d61c8c3ca",
     "walkthrough": "21f362ea0bdb"
   },
   "warm": {

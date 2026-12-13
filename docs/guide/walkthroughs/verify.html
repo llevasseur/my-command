@@ -337,7 +337,8 @@ interaction, and the observed result reports `unverified` instead.
 
 **`my-command-tools app stop`, always.** Green, red, skipped, refused, or stopped early — a
 booted server outlives this run otherwise, and `worktree reap` misses one whose argv does not
-carry the worktree path.
+carry the worktree path. A run stops only what `app start` recorded, never by name with
+`pkill`/`killall`.
 
 **Then record what this loop did, in the same turn:**
 
@@ -490,7 +491,7 @@ const STEPS = [
   {"t":"Repair happens here, not in the verifier","b":"This run holds the intent, so it fixes and commits. The verifier never edits code; each re-check is a \u003ccode>SendMessage\u003c/code> to the same agent against the same server.","nodes":["verify","verifier"],"edges":["e_ver"],"packets":[{"p":["-e_ver"],"c":"err"},{"p":["e_ver"],"c":"req"}],"ui":{"error":"red: the theme resets after a reload (example)","status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Repair, then re-check","Repair happens **here**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:141"}},
   {"t":"The app is always stopped","b":"\u003ccode>app stop\u003c/code> runs on every exit: green, red, skipped or refused. A booted server would outlive the run otherwise.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report","**`my-command-tools app stop`, always.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:162"}},
   {"t":"The verdict is recorded for /pr","b":"\u003ccode>shots record\u003c/code> stores the tier, verdict, rounds and each screenshot’s caption. That record is what lets \u003ccode>/pr\u003c/code> publish the screenshots.","nodes":["verify","shots"],"edges":["e_shots"],"packets":[{"p":["e_shots"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report"]},"claim":{"kind":"code","ref":"src/commands/verify.md:162"}},
-  {"t":"Close in a text-only turn","b":"The verdict is advisory: it goes in the report and the PR, and blocks nothing. The last message ends with \u003ccode>RETURN /verify\u003c/code>. The round count is an example.","nodes":["verify"],"edges":[],"ui":{"reply":"Green on playwright after 2 rounds: the theme persists across a reload. RETURN /verify","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/verify.md:236"}},
+  {"t":"Close in a text-only turn","b":"The verdict is advisory: it goes in the report and the PR, and blocks nothing. The last message ends with \u003ccode>RETURN /verify\u003c/code>. The round count is an example.","nodes":["verify"],"edges":[],"ui":{"reply":"Green on playwright after 2 rounds: the theme persists across a reload. RETURN /verify","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/verify.md:237"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

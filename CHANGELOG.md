@@ -5,6 +5,12 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-13
+
+### Added
+
+- **A run can no longer kill another checkout's processes by name.** The PreToolUse gate refuses `pkill -f <pattern>`, `killall <name>`, and `pgrep`/`lsof -t` output piped to `kill` unless the pattern contains the run's worktree path. The refusal points at `my-command-tools app stop` and `worktree reap --path`. A kill by pid passes, and `MY_COMMAND_ALLOW_KILL=1` lets a deliberate machine-wide kill through.
+
 ## 2026-12-12
 
 ### Changed
