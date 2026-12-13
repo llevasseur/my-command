@@ -641,8 +641,10 @@ it. Three things close it:
 - **Every Claude install surface arms them**, so there is no longer a way to arrive with
   the commands and without the gates. See [Install and off switch](#install-and-off-switch).
 - **`doctor.hooks`** answers it from the two places that decide. For every entry the
-  settings fragment declares, it reports whether that exact command is registered in the
-  `settings.json` the harness reads, and whether the installed hooks directory is current —
+  settings fragment declares, it reports whether that script is registered in the
+  `settings.json` the harness reads, skipping a leading node interpreter so the older bare
+  command and the `'<node>' <script>` command both count as armed, and whether the
+  installed hooks directory is current —
   a symlink to *this* checkout, or the copy the wizard left and runs the toolkit from
   beside. `armed: false` names the missing entries, states the consequence —
   "they are files nobody executes" — and carries the `hint` that fixes it. **That hint
@@ -705,6 +707,12 @@ Two surfaces arm the gates, and both do the same two things: put the scripts at
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/my-command/hooks`, then run
 `install-hooks.mjs` to merge the registration into `settings.json`. Shipping the scripts
 alone would do nothing: the harness only runs what `settings.json` registers.
+
+The installer registers each hook as `'<node>' <script>`, not the bare script. A GUI app
+that launches Claude Code hands it a PATH without node, where the scripts'
+`#!/usr/bin/env node` exits 127 and every gate is off. `<node>` is the first `node` on the
+installer's PATH, falling back to `process.execPath`. Re-install replaces the older bare
+entries.
 
 - **`scripts/install-personal.sh`** — the clone install. It **symlinks** `src/hooks` to
   that path, so `git pull` updates the gates like it updates the commands.
