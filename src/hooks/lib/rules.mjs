@@ -36,6 +36,7 @@ import { asRecord, asText, text } from './parse.mjs';
 const GATES = {
   watched: 'Re-reading a file a live watch is already following, instead of waiting on the watch.',
   cleanup: 'Hand-rolled branch cleanup instead of `my-command-tools cleanup`.',
+  kill: 'A pkill/killall/xargs kill whose pattern matches processes outside this worktree.',
   anchor: 'A TodoWrite whose only effect is marking the closing-turn anchor done.',
   glob: 'An unquoted glob that matches nothing, which zsh aborts the whole command on.',
   sleep: 'A foreground sleep used as a wait.',

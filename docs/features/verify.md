@@ -74,7 +74,8 @@ tradeoff](#the-advisory-tradeoff).
    code; the caller holds the criteria and does the fixing, then messages the
    same live agent to re-check.
 6. **Stop the app, always.** `my-command-tools app stop`, on every exit path. It
-   stops a static server too. Then `shots record` writes the verdict beside the
+   stops a static server too, and only what `app start` recorded: a run never
+   kills by process name. Then `shots record` writes the verdict beside the
    screenshots. A run with no `shotsDir` from `worktree begin` asks
    `my-command-tools shots dir` for it before capturing, and screenshots saved
    anywhere else are passed with `--dir`, which copies them into the run.

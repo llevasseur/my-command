@@ -163,7 +163,8 @@ interaction, and the observed result reports `unverified` instead.
 
 **`my-command-tools app stop`, always.** Green, red, skipped, refused, or stopped early — a
 booted server outlives this run otherwise, and `worktree reap` misses one whose argv does not
-carry the worktree path.
+carry the worktree path. A run stops only what `app start` recorded, never by name with
+`pkill`/`killall`.
 
 **Then record what this loop did, in the same turn:**
 
