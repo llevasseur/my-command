@@ -12,7 +12,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **Walkthrough boxes open their pages.** Click a command, `my-command-tools` verb or subagent box in any walkthrough to open its guide page. Browser Back returns to the step you left, both full screen and inside the guide, because the step is kept in the URL as `#s=<n>`.
 - **The guide has a page for every toolkit verb and every subagent.** The new Tools and Agents groups list each verb's usage, flags, the output fields its help names, and the commands that call it. Each subagent page shows its tier, its tool boundary and the commands that dispatch it. The pages are generated from the source, so they stay current.
 - **Eight verbs have walkthroughs of their own:** `worktree`, `verify`, `app`, `pr`, `commit`, `state`, `shots` and `sandbox`. `pnpm check:guide` fails when one of these verbs changes until its walkthrough is brought in line and re-stamped.
-
+- **`/bundle` and `/use-bundle` install on GitHub Copilot CLI.** The wizard's Copilot choice now writes both skills under `~/.copilot/skills`, so a Copilot session can turn a scratch folder into a vault and work from it, instead of reaching only the `my-command-tools bundle` verbs. See [copilot-surface](docs/specs/copilot-surface.md).
 - **A run can no longer kill another checkout's processes by name.** The PreToolUse gate refuses `pkill -f <pattern>`, `killall <name>`, and `pgrep`/`lsof -t` output piped to `kill` unless the pattern contains the run's worktree path. The refusal points at `my-command-tools app stop` and `worktree reap --path`. A kill by pid passes, and `MY_COMMAND_ALLOW_KILL=1` lets a deliberate machine-wide kill through.
 
 ## 2026-12-12

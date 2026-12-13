@@ -4,7 +4,7 @@ title: GitHub Copilot CLI install surface
 description: How the workflows that need no claude-proxy install on GitHub Copilot CLI — skills patched from the Codex ones at install time, custom agents ported from the Claude definitions, the toolkit at ~/.copilot/my-command, and no gates.
 tags: [process, wizard, install, copilot, skills]
 timestamp: 2026-10-15
-updated: 2026-12-10
+updated: 2026-12-13
 dirty: true
 ---
 
@@ -21,10 +21,12 @@ decision and the alternatives it beat are in [ADR 0036](../adrs/0036-copilot-ski
 
 ## Scope
 
-**Installed:** `artifact`, `changelog`, `clean`, `cp`, `diagram`, `docs`, `fb`, `god`, `manage`,
-`mc`, `merge-deps`, `pr`, `review`, `standup`, `task`, `task-bootstrap`, `ticket`, `truncate`,
-`verify`.
-`COPILOT_SKILLS` in `src/copilot/patch.mjs` is the list.
+**Installed:** `artifact`, `bundle`, `changelog`, `clean`, `cp`, `diagram`, `docs`, `fb`, `god`,
+`manage`, `mc`, `merge-deps`, `pr`, `review`, `standup`, `task`, `task-bootstrap`, `ticket`,
+`truncate`, `use-bundle`, `verify`.
+`COPILOT_SKILLS` in `src/copilot/patch.mjs` is the list. `bundle` and `use-bundle` take no
+patch of their own: their vaults are local folders and the device registry, both reached
+through `my-command-tools bundle`, which the Copilot toolkit install carries.
 
 **Excluded, because they need the Claude proxy, a hosted store, or a Claude transcript:**
 `ideate`, `improve`, `judge`, `work`, `revive`, `learn`, `lookup`, `teach`, `warm`, `trim`.
