@@ -7,18 +7,20 @@
 // GLOSSARY and the per-command PAGES extras) stays hand-written in docs/guide/curated.js.
 //
 // It also keeps each command's walkthrough, Codex skill and feature doc linked to its source
-// (scripts/guide-links.mjs): a build moves every walkthrough claim to its marker's line, and
-// `--stamp <name>...` (or `--stamp-all`) records the four files as reviewed together.
+// (scripts/guide-links.mjs): a build moves every walkthrough claim to its marker's line and
+// refreshes the full copy of each file a walkthrough quotes, and `--stamp <name>...` (or
+// `--stamp-all`) records the four files as reviewed together.
 //
 // `--check` writes nothing and exits 1 when a command is missing from the guide or has no
 // walkthrough, a curated entry names a command that does not exist, the generated file is out
-// of date, a walkthrough quotes text its source no longer has, or one of a command's four files
+// of date, a walkthrough quotes text its source no longer has or carries a stale full copy of it, or one of a command's four files
 // changed since its stamp.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import {
+  fillSources,
   fixClaims,
   LINKS_PATH,
   linkHashes,
@@ -248,7 +250,7 @@ export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
     const pagePath = join(root, 'docs', 'guide', c.walkthrough);
     let html = readFileSync(pagePath, 'utf8');
     if (!check) {
-      const fixed = fixClaims(root, html);
+      const fixed = fillSources(root, fixClaims(root, html));
       if (fixed !== html) writeFileSync(pagePath, fixed);
       html = fixed;
     }
