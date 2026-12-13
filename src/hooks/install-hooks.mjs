@@ -6,9 +6,13 @@
 // The merge is additive and identified: entries are recognized by the hooks directory in
 // their command path, so re-running replaces exactly this install's entries and touches no
 // hook the user added. Every unrelated setting survives.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+//
+// Each hook is registered as `'<node>' <script>` rather than the bare script. A GUI app that
+// launches Claude Code (T3 Code) hands it a PATH without node, where the scripts'
+// `#!/usr/bin/env node` exits 127 and every gate is silently off.
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asRecord, asText } from './lib/parse.mjs';
 
@@ -21,6 +25,31 @@ const MANAGED_EVENTS = ['PreToolUse', 'Stop'];
 function claudeDir() {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 }
+
+/**
+ * The node binary the hooks are registered under. The first `node` on the installer's PATH
+ * wins over `process.execPath`: the PATH entry is usually a link that survives an upgrade
+ * (`/opt/homebrew/bin/node`), where `execPath` is resolved into a versioned directory the
+ * upgrade deletes.
+ * @param {NodeJS.ProcessEnv} [env] @returns {string}
+ */
+export function nodeBinary(env = process.env) {
+  const name = process.platform === 'win32' ? 'node.exe' : 'node';
+  for (const dir of (env.PATH ?? '').split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const candidate = join(dir, name);
+    try {
+      accessSync(candidate, constants.X_OK);
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Not here; keep walking PATH.
+    }
+  }
+  return process.execPath;
+}
+
+/** POSIX single-quoting, so a node path with spaces or `$` reaches the shell intact. */
+const shellQuote = (/** @type {string} */ value) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /**
  * A settings document's fields. Anything on disk that is not a JSON object carries no settings
@@ -106,22 +135,37 @@ function removeOurs(doc, hooksDir) {
 
 /**
  * The bundled fragment, decoded with this install's hooks directory written into it, into the
- * same settled sections the document on disk already has.
- * @param {string} hooksDir
+ * same settled sections the document on disk already has. Each hook command gains the node
+ * binary in front of its script.
+ * @param {string} hooksDir @param {string} node
  * @returns {{hooks: Record<string, any>, allow: any[]}}
  */
-function readFragment(hooksDir) {
+function readFragment(hooksDir, node) {
   const fragment = asRecord(JSON.parse(readFileSync(FRAGMENT, 'utf8').replaceAll('{{HOOKS_DIR}}', hooksDir)));
+  const hooks = asRecord(fragment.hooks);
+  for (const event of MANAGED_EVENTS) {
+    const list = hooks[event];
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      const inner = asRecord(entry).hooks;
+      if (!Array.isArray(inner)) continue;
+      for (const hook of inner) {
+        const command = asText(asRecord(hook).command);
+        if (command !== undefined) hook.command = `${shellQuote(node)} ${command}`;
+      }
+    }
+  }
   const allow = asRecord(fragment.permissions).allow;
-  return { hooks: asRecord(fragment.hooks), allow: Array.isArray(allow) ? allow : [] };
+  return { hooks, allow: Array.isArray(allow) ? allow : [] };
 }
 
 /**
- * @param {{hooksDir: string, settingsPath: string, uninstall: boolean}} opts
+ * @param {{hooksDir: string, settingsPath: string, uninstall: boolean, node?: string}} opts
+ *   `node` overrides the binary the hooks run under; it defaults to `nodeBinary()`.
  * @returns {Record<string, any>}
  */
 export function install(opts) {
-  const { hooksDir, settingsPath, uninstall } = opts;
+  const { hooksDir, settingsPath, uninstall, node = nodeBinary() } = opts;
   const doc = readSettings(settingsPath);
 
   // Clearing ours first is what keeps a re-run idempotent instead of stacking a second copy
@@ -133,7 +177,7 @@ export function install(opts) {
     return { settingsPath, hooksDir, uninstalled: removed, registered: 0, allowAdded: 0 };
   }
 
-  const fragment = readFragment(hooksDir);
+  const fragment = readFragment(hooksDir, node);
 
   const hooks = doc.hooks;
   doc.fields.hooks = hooks;
@@ -161,7 +205,7 @@ export function install(opts) {
   permissions.allow = merged;
 
   write(settingsPath, doc.fields);
-  return { settingsPath, hooksDir, uninstalled: 0, registered, allowAdded, replaced: removed };
+  return { settingsPath, hooksDir, node, uninstalled: 0, registered, allowAdded, replaced: removed };
 }
 
 /** @param {string} path @param {Record<string, any>} settings */

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { install } from './install-hooks.mjs';
+import { install, nodeBinary } from './install-hooks.mjs';
 import {
   dumpedFiles,
   foregroundSleep,
@@ -2636,12 +2636,15 @@ test('install registers the gates and the allowlist, idempotently', () => {
   assert.ok(first.allowAdded > 0);
 
   const settings = JSON.parse(execFileSync('cat', [settingsPath], { encoding: 'utf8' }));
-  assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, join(hooksDir, 'pre-tool-use.mjs'));
+  // Run under an absolute node, so a PATH without node still executes the gates.
+  const node = `'${nodeBinary()}'`;
+  assert.equal(first.node, nodeBinary());
+  assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, `${node} ${join(hooksDir, 'pre-tool-use.mjs')}`);
   // The editor tools have to be matched or the read-before-write gate never sees a call.
   for (const tool of ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'NotebookEdit']) {
     assert.ok(settings.hooks.PreToolUse[0].matcher.split('|').includes(tool), `matcher must cover ${tool}`);
   }
-  assert.equal(settings.hooks.Stop[0].hooks[0].command, join(hooksDir, 'stop.mjs'));
+  assert.equal(settings.hooks.Stop[0].hooks[0].command, `${node} ${join(hooksDir, 'stop.mjs')}`);
   assert.ok(settings.permissions.allow.includes('Bash(my-command-tools:*)'));
 
   // A second run must not stack a second copy, which would refuse twice per violation.
@@ -2651,6 +2654,41 @@ test('install registers the gates and the allowlist, idempotently', () => {
   const again = JSON.parse(execFileSync('cat', [settingsPath], { encoding: 'utf8' }));
   assert.equal(again.hooks.PreToolUse.length, 1);
   assert.equal(again.hooks.Stop.length, 1);
+});
+
+test('install over an older bare-script registration replaces it with exactly one entry', () => {
+  const dir = scratch();
+  const settingsPath = join(dir, 'settings.json');
+  const hooksDir = join(dir, 'my-command', 'hooks');
+  // What every install before the node prefix wrote.
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      hooks: {
+        PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: join(hooksDir, 'pre-tool-use.mjs') }] }],
+        Stop: [{ hooks: [{ type: 'command', command: join(hooksDir, 'stop.mjs') }] }],
+      },
+    }),
+  );
+
+  const result = install({ hooksDir, settingsPath, uninstall: false, node: '/opt/test bin/node' });
+  assert.equal(result.replaced, 2);
+  const settings = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  assert.equal(settings.hooks.PreToolUse.length, 1);
+  assert.equal(settings.hooks.Stop.length, 1);
+  // Quoted, so a node path with a space survives the shell.
+  assert.equal(settings.hooks.Stop[0].hooks[0].command, `'/opt/test bin/node' ${join(hooksDir, 'stop.mjs')}`);
+});
+
+test('nodeBinary prefers the node on PATH over the versioned execPath', () => {
+  const dir = scratch();
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\n', { mode: 0o755 });
+  assert.equal(nodeBinary({ PATH: ['relative/bin', join(dir, 'empty'), bin].join(':') }), join(bin, 'node'));
+  // No node anywhere on PATH: the binary running the installer is the only answer left.
+  assert.equal(nodeBinary({ PATH: join(dir, 'empty') }), process.execPath);
+  assert.equal(nodeBinary({}), process.execPath);
 });
 
 test('install preserves unrelated settings and foreign hooks', () => {

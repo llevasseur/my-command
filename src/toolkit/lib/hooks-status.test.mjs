@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { install } from '../../hooks/install-hooks.mjs';
-import { hooksStatus } from './hooks-status.mjs';
+import { hooksStatus, scriptOf } from './hooks-status.mjs';
 
 const REPO_HOOKS = join(dirname(dirname(dirname(fileURLToPath(import.meta.url)))), 'hooks');
 
@@ -163,6 +163,35 @@ test('no hook bundle anywhere points at the wizard rather than at a missing scri
   rmSync(join(d.hooksDir, 'install-hooks.mjs'));
 
   assert.equal(hooksStatus(d).hint, 'npx @llevasseur/my-command');
+});
+
+test('scriptOf skips a leading node interpreter, quoted or bare', () => {
+  assert.equal(scriptOf('/h/pre-tool-use.mjs'), '/h/pre-tool-use.mjs');
+  assert.equal(scriptOf("'/opt/homebrew/bin/node' /h/pre-tool-use.mjs"), '/h/pre-tool-use.mjs');
+  assert.equal(scriptOf('"/a b/node" "/h dir/stop.mjs"'), '/h dir/stop.mjs');
+  assert.equal(scriptOf('node /h/stop.mjs'), '/h/stop.mjs');
+  // A lone interpreter is still what runs, so it is not dropped.
+  assert.equal(scriptOf('node'), 'node');
+});
+
+// A device that installed before the node prefix keeps its bare registrations until the
+// next install, and must still read as armed.
+test('both the bare and the node-prefixed registration read as armed', () => {
+  for (const form of ['bare', 'node']) {
+    const d = wizardDevice();
+    const command = (/** @type {string} */ script) =>
+      form === 'bare' ? join(d.hooksDir, script) : `'/opt/homebrew/bin/node' ${join(d.hooksDir, script)}`;
+    writeFileSync(
+      d.settingsPath,
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: command('pre-tool-use.mjs') }] }],
+          Stop: [{ hooks: [{ type: 'command', command: command('stop.mjs') }] }],
+        },
+      }),
+    );
+    assert.equal(hooksStatus(d).armed, true, `${form} registration`);
+  }
 });
 
 test('uninstalling drops back to armed: false', () => {
