@@ -7,7 +7,7 @@
 // harness reads, and the link the registration points at.
 import { existsSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asRecord, recordOrEmpty } from './json.mjs';
 import { codexDeviceRoot, copilotDeviceRoot, deviceRoot } from './paths.mjs';
@@ -57,8 +57,21 @@ function registrations(document) {
   return out;
 }
 
-/** The first word of a registered command: the script the harness actually executes. */
-const scriptOf = (/** @type {string} */ command) => command.split(/\s+/)[0];
+/** One shell word: single-quoted, double-quoted, or bare. */
+const WORD = /'([^']*)'|"([^"]*)"|(\S+)/g;
+const INTERPRETER = /^node(js)?(\.exe)?$/;
+
+/**
+ * The script a registered command runs. The installer writes `'<node>' <script>`, an older
+ * install wrote the bare script, and both must compare as the same gate, so a leading node
+ * interpreter is skipped.
+ * @param {string} command @returns {string}
+ */
+export function scriptOf(command) {
+  const words = [...command.matchAll(WORD)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
+  const [first = '', second] = words;
+  return INTERPRETER.test(basename(first)) && second !== undefined ? second : first;
+}
 
 /**
  * The fragment as a settings document, with `{{HOOKS_DIR}}` resolved to where the scripts

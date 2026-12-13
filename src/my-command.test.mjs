@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { nodeBinary } from './hooks/install-hooks.mjs';
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BUILT = join(REPO_ROOT, 'dist', 'my-command.js');
@@ -77,9 +78,10 @@ test('installs the hook scripts executable and registers them in settings.json',
   // The other half: a script the settings file does not name is a file nobody executes.
   const settings = readSettings(settingsPath);
   assert.deepEqual(Object.keys(settings.hooks).sort(), ['PreToolUse', 'Stop']);
+  // Prefixed with an absolute node, so a GUI-launched harness without node on PATH runs them.
   assert.deepEqual(commandsIn(settings).sort(), [
-    join(root, 'hooks', 'pre-tool-use.mjs'),
-    join(root, 'hooks', 'stop.mjs'),
+    `'${nodeBinary()}' ${join(root, 'hooks', 'pre-tool-use.mjs')}`,
+    `'${nodeBinary()}' ${join(root, 'hooks', 'stop.mjs')}`,
   ]);
   assert.equal(result.registered, 2);
 
@@ -106,7 +108,7 @@ test('re-running replaces its own entries and leaves foreign hooks and settings 
   assert.equal(second.installed, true, second.reason);
 
   const settings = readSettings(settingsPath);
-  const ours = commandsIn(settings).filter((c) => c.startsWith(root));
+  const ours = commandsIn(settings).filter((c) => c.includes(root));
   assert.equal(ours.length, 2, 'a re-run stacked a second copy of the same gates');
 
   // A hook the user registered independently, and every unrelated setting, survive.
