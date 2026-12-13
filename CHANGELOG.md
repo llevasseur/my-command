@@ -9,6 +9,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Added
 
+- **`/bundle` and `/use-bundle` install on GitHub Copilot CLI.** The wizard's Copilot choice now writes both skills under `~/.copilot/skills`, so a Copilot session can turn a scratch folder into a vault and work from it, instead of reaching only the `my-command-tools bundle` verbs. See [copilot-surface](docs/specs/copilot-surface.md).
 - **A run can no longer kill another checkout's processes by name.** The PreToolUse gate refuses `pkill -f <pattern>`, `killall <name>`, and `pgrep`/`lsof -t` output piped to `kill` unless the pattern contains the run's worktree path. The refusal points at `my-command-tools app stop` and `worktree reap --path`. A kill by pid passes, and `MY_COMMAND_ALLOW_KILL=1` lets a deliberate machine-wide kill through.
 
 ## 2026-12-12
