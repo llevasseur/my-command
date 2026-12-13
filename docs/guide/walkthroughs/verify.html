@@ -343,7 +343,7 @@ carry the worktree path.
 
 ```
 my-command-tools shots record --tier &lt;tier&gt; --verdict &lt;verdict&gt; --rounds &lt;n&gt; \
-  --shot "&lt;file&gt; | &lt;label&gt; | &lt;sentence&gt;" --shot "..." --gap "&lt;what was not proven&gt;" \
+  --saw-file &lt;every round's reply, saved in round order&gt; \
   --failure "&lt;gate&gt; | &lt;what it said&gt;" --failure "..."
 ```
 
@@ -358,10 +358,11 @@ one — a `red` loop's screenshots are the ones a reviewer most needs, and the v
 withholds them. A run that took no screenshots still records, because the record costs nothing
 and its absence is what `/pr` reports as a warning.
 
-**One `--shot` per screenshot, carrying the verifier's last `saw:` payload for that file
-verbatim, and one `--gap` per `gap:` line.** `/pr` publishes those words under each image and
-never writes its own: a shot recorded without one is published as unlabelled, and the verb names
-it under `undescribed` so you can go back for the line. The last `--shot` for a file wins.
+**One line per screenshot, carrying the verifier's last `saw:` payload for that file
+verbatim, and one gap per `gap:` line.** `/pr` publishes those words under each image and never
+writes its own. The last line for a file wins, and a `--shot` wins over a `--saw-file` line.
+
+&lt;!-- include: shared/label-every-shot.md --&gt;**Every screenshot has a label and a sentence before anything is published.** Save the verifier's reply, with its `saw:` and `gap:` lines unchanged, to a file with `Write`, and pass that file as `shots record --saw-file &lt;path&gt;` instead of retyping each line as a `--shot`. Lines go missing when a long round is retyped. While any image in the run has no line, `shots record` refuses and writes nothing. It lists each such image under `undescribed`, by its absolute path in the shots folder. For each one, open the image at that path with `Read` (in the shots folder, never on the PR) and write `--shot "&lt;file&gt; | &lt;label&gt; | &lt;sentence&gt;"` from what it shows: a label of a few words that names the view, and one sentence on what it proves, or a sentence that says it proves nothing. Then record again. To add a missing line to a run that is already recorded, use `shots describe --shot "&lt;absolute path&gt; | &lt;label&gt; | &lt;sentence&gt;"`.&lt;!-- /include --&gt;
 
 **One `--failure` per failure this loop hit, whether it was fixed along the way or was still
 standing at the end.** `&lt;gate&gt; | &lt;what it said&gt;` — the gate, check or assertion that failed, and
@@ -489,7 +490,7 @@ const STEPS = [
   {"t":"Repair happens here, not in the verifier","b":"This run holds the intent, so it fixes and commits. The verifier never edits code; each re-check is a \u003ccode>SendMessage\u003c/code> to the same agent against the same server.","nodes":["verify","verifier"],"edges":["e_ver"],"packets":[{"p":["-e_ver"],"c":"err"},{"p":["e_ver"],"c":"req"}],"ui":{"error":"red: the theme resets after a reload (example)","status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Repair, then re-check","Repair happens **here**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:141"}},
   {"t":"The app is always stopped","b":"\u003ccode>app stop\u003c/code> runs on every exit: green, red, skipped or refused. A booted server would outlive the run otherwise.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report","**`my-command-tools app stop`, always.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:162"}},
   {"t":"The verdict is recorded for /pr","b":"\u003ccode>shots record\u003c/code> stores the tier, verdict, rounds and each screenshot’s caption. That record is what lets \u003ccode>/pr\u003c/code> publish the screenshots.","nodes":["verify","shots"],"edges":["e_shots"],"packets":[{"p":["e_shots"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report"]},"claim":{"kind":"code","ref":"src/commands/verify.md:162"}},
-  {"t":"Close in a text-only turn","b":"The verdict is advisory: it goes in the report and the PR, and blocks nothing. The last message ends with \u003ccode>RETURN /verify\u003c/code>. The round count is an example.","nodes":["verify"],"edges":[],"ui":{"reply":"Green on playwright after 2 rounds: the theme persists across a reload. RETURN /verify","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/verify.md:235"}},
+  {"t":"Close in a text-only turn","b":"The verdict is advisory: it goes in the report and the PR, and blocks nothing. The last message ends with \u003ccode>RETURN /verify\u003c/code>. The round count is an example.","nodes":["verify"],"edges":[],"ui":{"reply":"Green on playwright after 2 rounds: the theme persists across a reload. RETURN /verify","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/verify.md:236"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

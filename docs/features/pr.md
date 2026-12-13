@@ -166,8 +166,7 @@ because the tier gates publishing and must not regress to an older run's, and th
 and gaps are unions. **A note is keyed by its run directory as well as its filename**, which is
 what stops two rounds' `home.png` folding into one entry — where they did, the later round's
 sentence silently replaced the earlier one and then captioned both images. A shot no record ever
-described is still unlabelled — that case is a verifier that skipped its read-back, and the fix
-is still to record its `saw:` line.
+described is held back with the rest of the comment, as the next section says.
 
 The keep is not permanent. `worktree end` ages it out after each teardown, dropping any **run**
 whose newest file is older than seven days, images and verdict together. The run is the unit, not
@@ -220,18 +219,23 @@ same place they read it.
 **The words come from the verifier, not from `pr`.** `mycommand-verifier` already reads
 every screenshot back on the `playwright` tier and writes one `saw:` line per shot. That
 line now carries three parts, `<file> | <label> | <sentence>`, plus one `gap:` line per
-thing the round could not prove, and the caller passes each of them to `shots record` as
-`--shot` and `--gap`, so the record beside the images holds the read-back and `pr` only
-renders it. Generating a description at publish time would mean describing an image nobody
+thing the round could not prove. The caller saves the verifier's replies to a file and passes it
+to `shots record` as `--saw-file`, so the record beside the images holds the read-back as
+written and `pr` only renders it. Retyping each line as a `--shot` is what lost them: one run's
+verifier read back 27 screenshots, its caller passed 12, and 15 went up with no caption. Generating a description at publish time would mean describing an image nobody
 in that process had looked at, which is the failure the read-back rule exists to prevent.
 The same rule covers a shot with nothing to say: an empty landing page or a framing crop is
 described as exactly that, in its own sentence, rather than padded with a significance it
 does not have.
 
-A shot the record never described is not dropped and not invented for. It is published
-under the label `Unlabelled screenshot` with a sentence saying the verifier left no read-back
-for it, and `pr` names the count in `shotsWarning`, because the fix is to go back for the
-verifier's line rather than to write one here. A round that named no gaps gets a bullet
+**No screenshot goes up without a label and a sentence.** `shots record` refuses, writing
+nothing, while any image in its run has no line, and lists each by absolute path so the caller
+can open it in the shots folder, look at it, and write one. A record that still reaches `pr`
+with a gap, from an older toolkit or a hand-written file, gets the same treatment at publish
+time: `pr` creates or updates the PR, posts no screenshot comment, and lists each unlabelled
+image under `shotsUnlabelled`. `/pr` then carries over the verifier's line for each one, or
+opens the image and writes one, records it with `shots describe`, and runs `pr` again. That
+second call reuses the PR and posts the comment. A round that named no gaps gets a bullet
 saying none were written down, not that none exist. Pipes in the verifier's prose are
 escaped so they cannot split a cell, and em dashes are replaced with commas to keep the
 generated markdown in house style whatever the agent typed. The comment's digest covers
@@ -289,8 +293,8 @@ reported, and one with a different digest is deleted once the replacement is up.
 
 The result is reported as `screenshots`, with `via: comment` and the comment's URL, so
 `shotsWarning` is left for what genuinely could not be published: images beside no recorded
-verdict, a comment `gh` refused, the overflow past 50 files, or a comment whose images do not
-render. On a freshly created PR the number comes from the `gh pr view` lookup, or from the
+verdict, unlabelled images held back, a comment `gh` refused, the overflow past 50 files, or a
+comment whose images do not render. On a freshly created PR the number comes from the `gh pr view` lookup, or from the
 `/pull/<n>` URL `gh pr create` printed when that lookup misses, so the comment is posted
 either way.
 

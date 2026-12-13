@@ -79,8 +79,12 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    - That record is what makes the screenshots publishable: the pull-request workflow publishes
      them when it says a browser tier took them, or says HTTP and carries a read-back for at
      least one image, captioned as rendered from recorded HTTP exchanges and not loaded in a
-     browser, and publishes nothing without it; a screenshot
-     recorded without its read-back is published as unlabelled. Record every
+     browser, and publishes nothing without it. Hand the helper the agent's replies, saved
+     in round order to a file with their `saw:` and `gap:` lines unchanged, as `--saw-file`,
+     rather than retyping each line. The helper refuses to record, and writes nothing, while
+     any image in the run has no line, and lists each by its absolute path in the shots
+     folder: open each listed image there, look at it, write its label and one sentence
+     from what it shows, and record again. Record every
      ending rather than only a green one, and name the tier actually run. Claiming a browser
      for a round that only probed over HTTP puts unexercised images in front of a reviewer as
      though a browser had loaded them, which is the one failure the record exists to prevent.

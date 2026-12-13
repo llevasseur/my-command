@@ -13,14 +13,15 @@
 // clears the failure or by a look at the default branch. So `record` writes each failure with
 // its provenance unset and `resolve` writes the answer onto it later. ADR 0017 carries the
 // reasoning; ADR 0007 is why both halves are a verb rather than a classifier question.
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { bool, list, str } from '../lib/flags.mjs';
-import { UsageError } from '../lib/proc.mjs';
+import { ToolkitError, UsageError } from '../lib/proc.mjs';
 import { currentBranch, repoRoot } from '../lib/repo.mjs';
 import {
   baselineOf,
   collectShots,
+  describeRun,
   findShots,
   KEEP_MAX_AGE_DAYS,
   keepDirFor,
@@ -28,6 +29,7 @@ import {
   openRunDir,
   PROVENANCES,
   parseFailureNote,
+  parseSawLines,
   parseShotNote,
   pruneKeep,
   readVerdict,
@@ -35,13 +37,15 @@ import {
   runDir,
   runsFor,
   TIERS,
+  undescribedIn,
   VERDICT_FILE,
   VERDICTS,
   writeVerdict,
 } from '../lib/shots.mjs';
 
 export const usage = `shots dir
-shots record --tier <tier> --verdict <verdict> [--dir <path>] [--rounds <n>] [--shot <note>]... [--gap <text>]... [--failure <note>]...
+shots record --tier <tier> --verdict <verdict> [--dir <path>] [--rounds <n>] [--saw-file <path>] [--shot <note>]... [--gap <text>]... [--failure <note>]...
+shots describe [--run <run-N>] [--saw-file <path>] [--shot <note>]...
 shots resolve --failure <id> --provenance <provenance> [--note <text>]
 shots read
 shots prune [--max-age-days <n>] [--dry-run]
@@ -63,15 +67,28 @@ shots prune [--max-age-days <n>] [--dry-run]
                               an earlier run's directory in the keep.
           --verdict <v>       ${VERDICTS.join(' | ')}
           --rounds <n>        How many rounds the loop took.
+          --saw-file <path>   The verifier's reply, or just its lines, saved as a file. Every
+                              \`saw: <file> | <label> | <sentence>\` line becomes a shot's
+                              read-back and every \`gap: <text>\` line a gap, exactly as
+                              written; other lines are ignored. The way to carry a long
+                              round's lines through without retyping one.
           --shot <note>       One per screenshot: "<file> | <label> | <one sentence>", the
                               payload of the verifier's own \`saw:\` line. The label names
                               what the shot is and the sentence says what it proves, or
-                              that it proves nothing. Repeatable.
+                              that it proves nothing. Repeatable, and wins over a
+                              \`--saw-file\` line for the same file.
           --gap <text>        One thing this round could not prove. Repeatable.
           --failure <note>    One per failure this round hit: "<gate> | <what it said>".
                               Each is stored with an id derived from those two parts and a
                               provenance of null — nothing at record time knows whether the
                               branch caused it, so nothing here claims to. Repeatable.
+          Refused, with nothing written, while any image in the run has no line: the
+          answer lists each one by absolute path under \`undescribed\`. Open each image
+          there, write its line from what it shows, and record again.
+  describe Add a read-back line to a run that is already recorded, for an image its record
+          missed. \`<file>\` is the image's absolute path in the keep, \`run-N/<name>\`, or a
+          bare name in \`--run\` (default: the newest recorded run). A line for a file that
+          has one replaces it. Reports the images still \`undescribed\` on the branch.
   resolve Give one recorded failure its provenance, once somebody has established it: the
           branch introduced it and fixing the branch cleared it, or the gate was already
           red on the default branch. Every record on this branch carrying that id is
@@ -82,6 +99,8 @@ shots prune [--max-age-days <n>] [--dry-run]
   read    Report the recorded verdict and the screenshots found for this branch, across
           every run directory under ~/.my-command/shots/<repo>/<branch>/ and the live
           workspace alike. A screenshot is named for the run it came from.
+          \`undescribed\` lists, by absolute path, every image in a recorded run that has
+          no label, which is what \`describe\` is waiting on.
           \`runs\` breaks that down one entry per run directory, newest first, each with
           its tier, verdict, every image by absolute path with the label and sentence its
           own run recorded, and the failures it recorded. \`unresolved\` lists the failure
@@ -99,8 +118,8 @@ shots prune [--max-age-days <n>] [--dry-run]
 \`pr\` embeds a branch's screenshots when this record says a **browser** tier took them, or
 the \`http\` tier rendered its exchanges and recorded at least one \`--shot\` read-back —
 the verdict itself never gates it, since a red loop's screenshots are the ones a reviewer
-most needs. A screenshot with no \`--shot\` is published as unlabelled and reported under
-\`undescribed\`. A branch with screenshots and no record attaches none and says so.`;
+most needs. \`pr\` posts no comment while any screenshot in it has no line, and names each
+under \`shotsUnlabelled\`. A branch with screenshots and no record attaches none and says so.`;
 
 /**
  * One of `allowed`, or a usage error naming the whole vocabulary. A tier spelled wrong
@@ -124,6 +143,7 @@ export function run(ctx) {
   if (action === 'prune') return prune(ctx);
   if (action === 'dir') return dir(repoRoot(ctx.cwd));
   if (action === 'record') return record(ctx, repoRoot(ctx.cwd));
+  if (action === 'describe') return describe(ctx, repoRoot(ctx.cwd));
   if (action === 'resolve') return resolve(ctx, repoRoot(ctx.cwd));
   if (action === 'read') return read(repoRoot(ctx.cwd));
   throw new UsageError(action ? `unknown action \`${action}\`` : 'an action is required', { usage });
@@ -195,23 +215,13 @@ function record(ctx, cwd) {
   };
   if (rounds) record.rounds = Number(rounds);
 
-  // One note per file, the last `--shot` for it winning: the caller passes the latest round's
-  // read-back, and an earlier line for the same shot is superseded.
-  /** @type {Map<string, import('../lib/shots.mjs').ShotNote>} */
-  const byName = new Map();
-  for (const value of list(ctx.flags.shot)) {
-    const note = parseShotNote(value);
-    if (!note) {
-      throw new UsageError(`--shot must read "<file> | <label> | <description>" (got \`${value}\`)`, { usage });
-    }
-    byName.delete(note.name);
-    byName.set(note.name, note);
-  }
-  const notes = [...byName.values()];
+  const given = givenNotes(ctx);
+  const notes = given.notes;
   if (notes.length) record.shots = notes;
-  const gaps = list(ctx.flags.gap)
+  const flagged = list(ctx.flags.gap)
     .map((gap) => gap.trim())
     .filter(Boolean);
+  const gaps = [...new Set([...given.gaps, ...flagged])];
   if (gaps.length) record.gaps = gaps;
 
   // One entry per distinct failure. Two `--failure` values that describe the same failure
@@ -228,10 +238,21 @@ function record(ctx, cwd) {
   const failures = [...byId.values()];
   if (failures.length) record.failures = failures;
 
-  const { file, dir, run, adopted } = writeVerdict(cwd, branch, record, { from });
+  // Refused before the write, since a written record hides the gap until `pr`.
+  const check = (/** @type {string} */ dir) => {
+    const missing = collectShots(dir).filter((name) => !noteFor(notes, name));
+    if (!missing.length) return;
+    throw new ToolkitError(
+      `${missing.length} screenshot(s) in the run have no "<file> | <label> | <sentence>" line, so nothing was recorded`,
+      {
+        undescribed: missing.map((name) => resolvePath(dir, name)),
+        shotsDir: dir,
+        hint: 'carry every saw: line over with --saw-file; for an image still listed, open it at that path, write its label and one sentence from what it shows as --shot, and record again',
+      },
+    );
+  };
+  const { file, dir, run, adopted } = writeVerdict(cwd, branch, record, { from, check });
   const shots = collectShots(dir);
-  // Reported, never refused: the tier `pr` gates on is already written.
-  const undescribed = shots.filter((name) => !noteFor(notes, name));
   const unmatched = notes.filter((note) => !shots.some((name) => noteFor([note], name))).map((note) => note.name);
   /** @type {Record<string, unknown>} */
   const answer = {
@@ -240,7 +261,6 @@ function record(ctx, cwd) {
     run,
     shots: shots.length,
     described: notes.length,
-    undescribed,
     unmatched,
     adopted,
     // Every one of them unresolved, by construction. Returned so the caller has the ids to
@@ -253,6 +273,99 @@ function record(ctx, cwd) {
     answer.hint = `no image in ${dir}; pass --dir <where they were saved>, or capture into \`shots dir\` first`;
   }
   return answer;
+}
+
+/**
+ * The `saw:` payloads a call carries, as given: the `--saw-file` lines first, then each
+ * `--shot`. Raw rather than parsed, because `describe` reads the run off the path in front of
+ * the filename and the parse keeps only the basename.
+ * @param {import('../cli.mjs').Ctx} ctx @returns {{raws: string[], gaps: string[]}}
+ */
+function givenLines(ctx) {
+  /** @type {string[]} */
+  const raws = [];
+  /** @type {string[]} */
+  let gaps = [];
+  const sawFile = str(ctx.flags['saw-file']);
+  if (sawFile) {
+    const path = resolvePath(ctx.cwd, sawFile);
+    if (!existsSync(path))
+      throw new UsageError(`--saw-file must name an existing file (got \`${sawFile}\`)`, { usage });
+    const parsed = parseSawLines(readFileSync(path, 'utf8'));
+    if (parsed.bad.length) {
+      throw new UsageError(
+        `--saw-file has saw: lines short of "<file> | <label> | <sentence>": ${parsed.bad.join('; ')}`,
+        { usage },
+      );
+    }
+    raws.push(...parsed.raws);
+    gaps = parsed.gaps;
+  }
+  raws.push(...list(ctx.flags.shot));
+  return { raws, gaps };
+}
+
+/**
+ * The read-back lines a call carries, one per file, the last line for a file winning: the
+ * caller passes the latest round's read-back, and an earlier line for the same shot is
+ * superseded.
+ * @param {import('../cli.mjs').Ctx} ctx
+ * @returns {{notes: import('../lib/shots.mjs').ShotNote[], gaps: string[]}}
+ */
+function givenNotes(ctx) {
+  const { raws, gaps } = givenLines(ctx);
+  /** @type {Map<string, import('../lib/shots.mjs').ShotNote>} */
+  const byName = new Map();
+  for (const raw of raws) {
+    const note = parseShotNote(raw);
+    if (!note) {
+      throw new UsageError(`--shot must read "<file> | <label> | <description>" (got \`${raw}\`)`, { usage });
+    }
+    byName.delete(note.name);
+    byName.set(note.name, note);
+  }
+  return { notes: [...byName.values()], gaps };
+}
+
+/**
+ * The run a `describe` line names: the first directory of its path when that is a run in the
+ * branch's keep, `fallback` otherwise.
+ * @param {string} raw @param {string} branchDir @param {string | undefined} fallback
+ * @returns {string | undefined}
+ */
+function runNamed(raw, branchDir, fallback) {
+  const path = raw.split('|')[0].trim();
+  const rel = isAbsolute(path) ? relative(branchDir, path) : path;
+  const first = rel.split('/')[0];
+  return /^run-\d+$/.test(first) ? first : fallback;
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
+function describe(ctx, cwd) {
+  const branch = currentBranch(cwd);
+  const branchDir = keepDirFor(cwd, branch);
+  const runs = runsFor(cwd, branch);
+  const fallback = str(ctx.flags.run) ?? runs.find((entry) => entry.tier)?.run;
+  const { raws } = givenLines(ctx);
+  if (!raws.length) throw new UsageError('describe needs at least one --shot or a --saw-file', { usage });
+
+  /** @type {Map<string, import('../lib/shots.mjs').ShotNote[]>} */
+  const byRun = new Map();
+  for (const raw of raws) {
+    const note = parseShotNote(raw);
+    if (!note) {
+      throw new UsageError(`--shot must read "<file> | <label> | <description>" (got \`${raw}\`)`, { usage });
+    }
+    const run = runNamed(raw, branchDir, fallback);
+    if (!run) throw new UsageError(`no recorded run on ${branch} to describe \`${note.name}\` in`, { usage });
+    if (!runs.some((entry) => entry.run === run && entry.tier)) {
+      throw new UsageError(`${run} has no record yet; pass the line to \`shots record\` instead`, { usage });
+    }
+    byRun.set(run, [...(byRun.get(run) ?? []), note]);
+  }
+
+  const described = [...byRun.entries()].map(([run, notes]) => describeRun(cwd, branch, run, notes));
+  return { branch, described, undescribed: undescribedIn(runsFor(cwd, branch)) };
 }
 
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
@@ -279,6 +392,8 @@ function read(cwd) {
   return {
     branch,
     verdict,
+    // Every image a recorded run left without a label, which `pr` will not publish.
+    undescribed: undescribedIn(runs),
     // The run still open here, if one is. A workspace whose loop already recorded has none,
     // and its screenshots are found by branch below rather than by this path.
     shotsDir: openRunDir(cwd, branch),

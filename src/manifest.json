@@ -35,7 +35,7 @@
     },
     "shots": {
       "description": "Per-run screenshot records under ~/.my-command/shots/<repo>/<branch>/.",
-      "recordedBy": ["artifact", "task", "verify"],
+      "recordedBy": ["artifact", "pr", "task", "verify"],
       "readBy": ["task", "verify", "ticket"],
       "verb": "shots"
     }
@@ -205,8 +205,8 @@
     },
     "pr": {
       "flags": ["--base", "--draft", "--spec"],
-      "verbs": ["identity", "pr", "section", "state", "workflow", "worktree"],
-      "stores": [],
+      "verbs": ["identity", "pr", "section", "shots", "state", "workflow", "worktree"],
+      "stores": ["shots"],
       "claudeProxy": "none"
     },
     "read-tweet": {

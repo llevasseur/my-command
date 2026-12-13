@@ -120,9 +120,9 @@
     "walkthrough": "eb86bae0dfa7"
   },
   "pr": {
-    "command": "545d948ea0a3",
-    "skill": "bf5cb1f50261",
-    "doc": "ff1d14b39054",
+    "command": "848ca886e3ef",
+    "skill": "20698df892ad",
+    "doc": "e32382834f8f",
     "walkthrough": "d8c613f15b5e"
   },
   "read-tweet": {
@@ -156,9 +156,9 @@
     "walkthrough": "75858c112b52"
   },
   "task": {
-    "command": "a33d434fd1b6",
-    "skill": "188b853a6c1b",
-    "doc": "a9539dfb2272",
+    "command": "54b92046e945",
+    "skill": "df343c8a9ac6",
+    "doc": "0fb414297545",
     "walkthrough": "42010b6444e2"
   },
   "task-bootstrap": {
@@ -198,9 +198,9 @@
     "walkthrough": "d18840ae21bf"
   },
   "verify": {
-    "command": "4d7ab07d3340",
-    "skill": "7415fe505831",
-    "doc": "3c76c26f17ed",
+    "command": "8566d6e4e058",
+    "skill": "1caf70c97afc",
+    "doc": "fa0045a878fd",
     "walkthrough": "21f362ea0bdb"
   },
   "warm": {
