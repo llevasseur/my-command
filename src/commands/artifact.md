@@ -133,9 +133,11 @@ skeleton every build starts from, the shape of each step field, and the rules of
 
 ## Step 3 — Script and tag
 
-Write the step list: **8 to 15 steps, one moment each, in the order the system runs them.** When
-the subject has a notable failure or edge — a timeout, a 403, a 429, a retry — add one step for
-it and show it in every chosen panel.
+Write the step list: **one moment per step, in the order the system runs them, and as many steps
+as the subject needs.** There is no fixed count. A single request may take five steps; a
+multi-service pipeline may take thirty. Never pad a simple flow or merge two moments to keep a
+complex one short. When the subject has a notable failure or edge — a timeout, a 403, a 429, a
+retry — add a step for it and show it in every chosen panel.
 
 Every step's body carries a claim, and the page shows its kind:
 

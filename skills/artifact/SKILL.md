@@ -86,9 +86,11 @@ refs add `compare`.
    reuse its node names, labels and colours. **Read `references/player.md` in this skill's
    directory before step 4**; it holds the player skeleton, the shape of each step field, and the rules
    of the `command-run` template.
-3. **Script and tag.** Write 8 to 15 steps, one moment each, in the order the system runs them.
-   When the subject has a notable failure or edge — a timeout, a 403, a 429, a retry — add one
-   step for it and show it in every chosen panel. Every step's body carries a claim: `code` (the
+3. **Script and tag.** Write one moment per step, in the order the system runs them, and as many
+   steps as the subject needs. There is no fixed count: a single request may take five steps, a
+   multi-service pipeline thirty. Never pad a simple flow or merge two moments to keep a complex
+   one short. When the subject has a notable failure or edge — a timeout, a 403, a 429, a retry —
+   add a step for it and show it in every chosen panel. Every step's body carries a claim: `code` (the
    code does this; reference `path:line`), `measured` (a source shows it; name the source and
    field) or `illustrative` (a teaching simplification the page marks). **A performance, cause or
    blame claim is never `illustrative`:** source it or cut it, and label a worst case as one,

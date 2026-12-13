@@ -101,7 +101,9 @@ states the set and the output path, so a wrong guess costs one correction.
 
 The run goes **Resolve → Gather → Script and tag → Render → Verify**. Gather reads the
 repository's own docs for the subject first and uses its own route to measured data. Script
-writes 8 to 15 steps, plus one failure or edge step when the subject has one.
+writes one step per moment, as many as the subject needs, plus a failure or edge step when the
+subject has one. There is no fixed count, so a simple flow stays short and a complex one is not
+squeezed.
 
 Every step carries a claim tagged `code` (with `path:line`), `measured` (with its source) or
 `illustrative`, and the page marks the illustrative ones. A performance, cause or blame claim is
