@@ -586,6 +586,10 @@ function pipelines(command) {
       i += 1;
       continue;
     }
+    if (ch === '&' && (command[i - 1] === '>' || command[i - 1] === '<' || next === '>')) {
+      text += ch;
+      continue;
+    }
     if (ch === ';' || ch === '\n' || ch === '&') {
       endPipeline();
       continue;

@@ -1937,6 +1937,8 @@ test('kill: unanchored pkill, killall and discovery piped to kill are refused', 
   assert.equal(unscopedKill('killall -9 vite', WT)?.target, 'vite');
   assert.equal(unscopedKill('pgrep -f vite | xargs kill', WT)?.via, 'xargs kill');
   assert.equal(unscopedKill('lsof -ti :5173 | xargs kill -9', WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill('pgrep -f vite 2>&1 | xargs kill', WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill('pgrep -f vite &>/dev/null | xargs kill', WT)?.via, 'xargs kill');
   assert.equal(unscopedKill("ps aux | grep vite | awk '{print $2}' | xargs kill", WT)?.via, 'xargs kill');
   assert.equal(unscopedKill('kill $(pgrep -f vite)', WT)?.via, 'kill $(…)');
   assert.equal(unscopedKill('kill -9 `lsof -ti :5173`', WT)?.via, 'kill $(…)');

@@ -301,7 +301,7 @@ function machineWideKill(event, session) {
       `Or scope the kill yourself: \`kill <pid>\` for a pid you started, or a pattern that ` +
       `contains this worktree's path (\`pkill -f '${root}/…'\`).\n\n` +
       `If a machine-wide kill is genuinely what was asked for, say so in the command and it ` +
-      `passes: \`${KILL_OVERRIDE}=1 ${found.via === 'kill $(…)' ? 'kill' : found.via.split(' ').pop()} …\`.`,
+      `passes: \`${KILL_OVERRIDE}=1 ${command}\`.`,
   );
   return true;
 }
