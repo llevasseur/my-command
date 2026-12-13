@@ -137,6 +137,13 @@ is missing from `NAV` in `docs/guide/curated.js`, has no walkthrough at
 by adding the command to `NAV`, building the walkthrough with `/artifact --template command-run
 --out docs/guide/walkthroughs/<name>.html <name>`, and running `node scripts/build-guide.mjs`.
 
+**The walkthrough player has one source**, the skeleton in `src/references/artifact.md`.
+`node scripts/build-guide.mjs` copies its `<style>` and player into every walkthrough, so fix the
+player there, never in a walkthrough; `skills/artifact/references/player.md` is a byte copy of it.
+The guide holds 60 fps by moving things with `transform` and `opacity` only, and `check:guide`
+fails on SMIL `<animate…>`, anime.js, `transition: all`, a transition on a layout property, or
+`@keyframes` that animate anything else (`scripts/guide-player.mjs`).
+
 **A command's four files are linked:** `src/commands/<name>.md`, `skills/<name>/SKILL.md`,
 `docs/features/<name>.md` and `docs/guide/walkthroughs/<name>.html`. `docs/guide/links.json`
 holds a hash of each, and `check:guide` fails when any one changes until the other three are
