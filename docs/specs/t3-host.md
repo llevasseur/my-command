@@ -4,6 +4,7 @@ title: Running inside T3 Code
 description: How the commands behave when T3 Code hosts the agent — PR linking, PR waits, dispatch, whose worktree a run works in, /cp as a thread launcher, and the t3-preview tier /verify hands its verifier.
 tags: [process, host, t3, worktree, verify]
 timestamp: 2026-12-08
+updated: 2026-12-21
 ---
 
 # Running inside T3 Code
@@ -13,9 +14,10 @@ timestamp: 2026-12-08
 [T3 Code](https://t3.codes) is a desktop app that hosts Claude Code and other agents in threads.
 It runs the same harness, so every command installs and works unchanged, and it adds
 `mcp__t3-code__*` tools for things the commands otherwise do by hand: threads, worktrees, PR
-watching, and a browser. The shared snippet `shared/t3-host.md` is spliced into the commands that
-open PRs, wait on CI, dispatch units, or make worktrees. It applies only when those tools are
-present, so on a device without T3 nothing changes. Nothing in the wizard is T3-specific: the
+watching, and a browser. The commands that open PRs, wait on CI, dispatch units, or make
+worktrees point at the `t3-host` section, which `my-command-tools section t3-host` prints. It
+applies only when those tools are present, so on a device without T3 nothing changes. T3 also
+hosts Copilot CLI, which gets its own port of the section, described below. Nothing in the wizard is T3-specific: the
 snippet is expanded into the command files before they ship, and the verifier's new tools are in
 its definition, which every Claude install already copies.
 
@@ -88,8 +90,42 @@ load the preview tools through `ToolSearch` when its definition lists them. The 
 back to `playwright-cli`, then `http`, when they do not load. The other is whether `/pr` should
 also attach the MP4. It does not today.
 
+## Copilot CLI under T3 Code
+
+T3 also hosts GitHub Copilot CLI, over ACP. The Copilot skills are built from the Codex skills,
+which carry no T3 text, so the Copilot build adds its own port,
+[`src/copilot/t3-host.md`](../../src/copilot/t3-host.md). [`patch.mjs`](../../src/copilot/patch.mjs)
+appends it to exactly the Copilot skills whose Claude command points at the `t3-host` section, and
+[`copilot-surface.test.mjs`](../../src/copilot-surface.test.mjs) fails when the two sets differ.
+The rules are the Claude ones in Copilot's terms: `task` for `Agent`, a custom agent for
+`subagent_type`, `worktree begin --host copilot`, and no `ToolSearch`.
+
+- **The gate is the tool names, not the prefix.** A Copilot session lists T3's tools as
+  `link_pull_request`, `watch_pull_request`, `delegate_task` and so on, bare or under a server
+  prefix, so the section applies when any of them is present.
+- **A wave stays in the foreground.** The host notes otherwise send a wave to the `task` tool's
+  background mode. Inside T3 that mode is off, and `delegate_task` is only for a unit the user asks
+  to run in the background or on another provider.
+- **Outside T3, `/manage` retries a denied background unit once in the foreground**, and reports
+  the denial as a host-permission limitation rather than a failure of the unit's work.
+- **`mycommand-verifier` keeps T3's preview tools**, as `t3-code/<tool>` in its Copilot `tools:`
+  list. Copilot ignores a tool name it does not recognise, so the agent loses only those tools
+  outside T3, or if T3 names its server differently in a Copilot session, and falls back to
+  `playwright-cli` as on Claude.
+
+**What was observed, and the working hypothesis.** In one `/manage` run, two background
+`mycommand-delegate` units had every shell call denied with "no permission response path was
+available", `pwd` included, and foreground retries of the same units succeeded. Three foreground
+`task` calls issued in one turn ran in parallel, so foreground dispatch costs a wave no
+concurrency. A later background probe in the same session ran its shell fine. **The working
+hypothesis**, not yet confirmed, is that no session-level approval had been granted yet and a
+background agent has no route to ask for one. Background mode alone is not the cause. That is
+why the rule is foreground under T3, where it costs nothing, and one foreground retry outside it.
+
 ## Not covered
 
 - The Codex skills carry no T3 section. T3 can host Codex as well, but `codex` was not installed
   on the device this was built on, so nothing could be tested there.
+- The server name T3 gives its tools in a Copilot session was not read off a live session, so the
+  verifier's `t3-code/` prefix is unconfirmed.
 - `/away` and the other commands that T3 makes unnecessary are unchanged.

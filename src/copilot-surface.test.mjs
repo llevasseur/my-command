@@ -71,6 +71,34 @@ test('an agent ports its tools to Copilot aliases and drops its Claude model tie
   );
 });
 
+test('the T3 Code section survives the port wherever the Claude command carries it', () => {
+  const carriers = COPILOT_SKILLS.filter((name) =>
+    readFileSync(join(REPO_ROOT, 'src', 'commands', `${name}.md`), 'utf8').includes('section t3-host'),
+  );
+  assert.ok(carriers.includes('manage'), 'manage no longer points at the T3 section');
+  for (const name of COPILOT_SKILLS) {
+    const skill = files.get(join('skills', name, 'SKILL.md')) ?? '';
+    const has = skill.includes('## Running inside T3 Code');
+    assert.equal(
+      has,
+      carriers.includes(name),
+      `${name}: T3 section ${has ? 'present without' : 'missing despite'} a Claude pointer`,
+    );
+  }
+  const manage = files.get(join('skills', 'manage', 'SKILL.md')) ?? '';
+  // Gated on T3's tools by bare name, not only on the Claude MCP prefix.
+  assert.match(manage, /`link_pull_request`, `watch_pull_request`, `delegate_task`/);
+  assert.match(manage, /A wave is foreground `task` calls, issued together in one turn/);
+  assert.match(manage, /no permission response path was available/);
+  assert.doesNotMatch(manage.slice(manage.indexOf('## Running inside T3 Code')), /\bAgent\b|ToolSearch|subagent_type/);
+});
+
+test("the verifier keeps T3's preview tools in Copilot's server/tool form", () => {
+  const verifier = files.get(join('agents', 'mycommand-verifier.agent.md')) ?? '';
+  assert.match(verifier, /"t3-code\/preview_open"/);
+  assert.doesNotMatch(verifier, /ToolSearch|mcp__t3-code__preview_open"/);
+});
+
 test('the install writes skills and agents under the Copilot home, and nothing out of scope', async () => {
   const home = mkdtempSync(join(tmpdir(), 'mcc-'));
   made.push(home);
