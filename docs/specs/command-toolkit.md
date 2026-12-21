@@ -134,6 +134,12 @@ inside T3 Code works in its thread's worktree ([Running inside T3
 Code](t3-host.md)). Otherwise it places the checkout under
 `.claude/worktrees/` unless `--host codex|copilot` (or `MY_COMMAND_HOST`) names
 `.codex/` or `.copilot/` instead; the Copilot CLI skills pass `--host copilot`.
+That directory is always in the repo's **main checkout**, the parent of the shared
+git dir, wherever `begin` runs from. A run started inside another worktree, such as a
+T3 Code thread's or a subagent's, gets a sibling rather than a worktree nested inside
+its own, which that worktree's removal would take with it. A bare repo has no main
+checkout, so there the current root stands in. `end`, `reap` and `--adopt` find
+worktrees through `git worktree list`, so they reach a worktree wherever it sits.
 
 `begin` and `end` also bracket the branch's **screenshots**. `begin` reports
 `shotsDir` — `~/.my-command/shots/<repo>/<branch>/run-N/`, this run's own directory
@@ -924,6 +930,8 @@ with `allowJs` + `checkJs` + `noEmit`, run as `pnpm run check:toolkit`.
       existing branch is refused.
 - [ ] `worktree begin --adopt` reports the checkout already holding the branch and creates
       nothing; with no such checkout it fails naming the branch.
+- [ ] `worktree begin` run from inside another worktree places the new one under the main
+      checkout, not inside the worktree it ran from.
 - [ ] `worktree end` refuses a worktree with unpushed commits absent `--force`.
 - [ ] `worktree end` runs the run contract's `stop` inside the worktree before the reap,
       reports it as `stopped`, removes the worktree even when `stop` fails, and skips it

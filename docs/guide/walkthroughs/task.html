@@ -452,7 +452,7 @@ function begin(ctx, cwd) {
 // the checkout, so the images outlive a teardown that never reaches `end`. `end` sweeps up
 // anything that landed in the checkout instead, into a run directory of its own.
 import { existsSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
 import { resolveHost, worktreesDir } from '../lib/host.mjs';
 import { run as exec, lines, must, ToolkitError, UsageError } from '../lib/proc.mjs';
@@ -476,7 +476,8 @@ worktree end --branch &lt;name&gt; [--force] [--no-stop] [--no-reap] [--drop-sho
 worktree reap [--branch &lt;name&gt; | --path &lt;dir&gt;]
 worktree list
 
-  begin   Fetch, then create a worktree for &lt;name&gt; under &lt;host dir&gt;/worktrees/.
+  begin   Fetch, then create a worktree for &lt;name&gt; under &lt;host dir&gt;/worktrees/ in the
+          repo's main checkout, wherever it is run from.
           --host &lt;host&gt;  claude (.claude/), codex (.codex/) or copilot (.copilot/).
                          Default: $MY_COMMAND_HOST, else claude.
           --base &lt;ref&gt;   Branch off &lt;ref&gt; instead of origin/&lt;default-branch&gt;.
@@ -726,6 +727,18 @@ function reap(ctx, cwd) {
   return { path: target, reaped: reapProcesses(target) };
 }
 
+/**
+ * The repo's main checkout, the parent of the shared git dir. Worktrees go there so one
+ * begun from inside another worktree never nests in it. A bare repo has no main checkout,
+ * so the current root stands in.
+ * @param {string} cwd @returns {string}
+ */
+export function mainCheckout(cwd) {
+  const common = exec('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  if (!common.ok || basename(common.stdout) !== '.git') return cwd;
+  return dirname(common.stdout);
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function begin(ctx, cwd) {
   const branch = requireBranch(ctx, cwd);
@@ -748,7 +761,7 @@ function begin(ctx, cwd) {
   // Fetch first: the worktree's base is only as fresh as the remote-tracking ref,
   // and a stale origin/&lt;default&gt; silently plants the branch on old code.
   const fetched = exec('git', ['fetch', 'origin'], { cwd });
-  const path = join(cwd, worktreesDir(resolveHost(str(ctx.flags.host))), dirFor(branch));
+  const path = join(mainCheckout(cwd), worktreesDir(resolveHost(str(ctx.flags.host))), dirFor(branch));
 
   if (existsSync(path)) throw new ToolkitError(`worktree path already exists: ${path}`, { path, branch });
 
@@ -958,7 +971,7 @@ const EDGES = [
 ];
 const STEPS = [
   {"t":"The run reads live git state","b":"Before any tool call, \u003ccode>/task\u003c/code> lists its steps in the todo list, with the closing turn as its own last item. Then \u003ccode>my-command-tools state\u003c/code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. \u003ccode>STEP 0/8\u003c/code> comes first only when \u003ccode>--add\u003c/code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:42"}},
-  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:309"}},
+  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:322"}},
   {"t":"The repo bootstraps the worktree","b":"\u003ccode>--bootstrap\u003c/code> already ran the repo’s own \u003ccode>scripts/bootstrap-worktree.sh\u003c/code>. The run reads \u003ccode>bootstrapped.ok\u003c/code> from the same JSON and fixes a failed bootstrap before implementing, so tests and type checks run against installed dependencies.","nodes":["task","wt"],"edges":["e_wt"],"ui":{"status":"STEP 1.5/8"},"code":{"f":"md","m":["`bootstrapped.ok: false`"]},"claim":{"kind":"code","ref":"src/commands/task.md:60"}},
   {"t":"Implement, then run the repo’s gates","b":"<code>/task</code> restates the criteria in one line and implements them. <code>my-command-tools verify --background</code> then runs the repo’s own gates, fastest first, and the run waits on them in one blocking call. <code>pass: false</code> means the work is not done.","nodes":["task","verify"],"edges":["e_verify"],"packets":[{"p":["e_verify"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Verify before claiming done**"]},"claim":{"kind":"code","ref":"src/commands/task.md:92"}},
   {"t":"Each logical change is one commit","b":"Each commit is one <code>my-command-tools commit</code> call that names its paths. The verb refuses whole-tree staging, so only files this run changed are committed, and pre-existing untracked files stay where they are.","nodes":["task","commit","gitcommit"],"edges":["e_commit","e_gitc"],"packets":[{"p":["e_commit","e_gitc"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["`my-command-tools commit --message <text> <path> [<path>...]`"]},"claim":{"kind":"code","ref":"src/commands/task.md:94"}},

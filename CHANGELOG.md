@@ -66,6 +66,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Fixed
 
+- **`worktree begin` no longer nests a worktree inside another.** It placed the new worktree under whatever checkout it ran from, so a `/task --mc-worktree` run inside a T3 Code thread created it inside that thread's worktree. Removing the thread's worktree then deleted it, with any uncommitted edits. It now always goes under the main checkout's `.claude/worktrees/`.
 - **The gates run when a GUI app launches Claude Code.** T3 Code starts Claude Code with a PATH that has no node, so each hook's `#!/usr/bin/env node` exited 127, T3 showed "A hook gave no usable answer", and every gate was off. The installer now registers each hook as `'<node>' <script>`, using the first `node` on its PATH, and re-running the wizard replaces the older bare registrations. `doctor` reads both forms as armed.
 - **`ideas-read.mjs` counts the ledger correctly.** It read the rows from an `ideas` key the Worker never sends, so every read reported `0 ideas` above the full JSON, and a run that trusted that line skipped its dedupe. It now reads `rows`, and a response it doesn't recognize reports `count unknown`, not 0.
 

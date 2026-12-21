@@ -11,7 +11,7 @@
 // the checkout, so the images outlive a teardown that never reaches `end`. `end` sweeps up
 // anything that landed in the checkout instead, into a run directory of its own.
 import { existsSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
 import { resolveHost, worktreesDir } from '../lib/host.mjs';
 import { run as exec, lines, must, ToolkitError, UsageError } from '../lib/proc.mjs';
@@ -35,7 +35,8 @@ worktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]
 worktree reap [--branch <name> | --path <dir>]
 worktree list
 
-  begin   Fetch, then create a worktree for <name> under <host dir>/worktrees/.
+  begin   Fetch, then create a worktree for <name> under <host dir>/worktrees/ in the
+          repo's main checkout, wherever it is run from.
           --host <host>  claude (.claude/), codex (.codex/) or copilot (.copilot/).
                          Default: $MY_COMMAND_HOST, else claude.
           --base <ref>   Branch off <ref> instead of origin/<default-branch>.
@@ -285,6 +286,18 @@ function reap(ctx, cwd) {
   return { path: target, reaped: reapProcesses(target) };
 }
 
+/**
+ * The repo's main checkout, the parent of the shared git dir. Worktrees go there so one
+ * begun from inside another worktree never nests in it. A bare repo has no main checkout,
+ * so the current root stands in.
+ * @param {string} cwd @returns {string}
+ */
+export function mainCheckout(cwd) {
+  const common = exec('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  if (!common.ok || basename(common.stdout) !== '.git') return cwd;
+  return dirname(common.stdout);
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function begin(ctx, cwd) {
   const branch = requireBranch(ctx, cwd);
@@ -307,7 +320,7 @@ function begin(ctx, cwd) {
   // Fetch first: the worktree's base is only as fresh as the remote-tracking ref,
   // and a stale origin/<default> silently plants the branch on old code.
   const fetched = exec('git', ['fetch', 'origin'], { cwd });
-  const path = join(cwd, worktreesDir(resolveHost(str(ctx.flags.host))), dirFor(branch));
+  const path = join(mainCheckout(cwd), worktreesDir(resolveHost(str(ctx.flags.host))), dirFor(branch));
 
   if (existsSync(path)) throw new ToolkitError(`worktree path already exists: ${path}`, { path, branch });
 
