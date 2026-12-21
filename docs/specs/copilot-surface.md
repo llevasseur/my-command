@@ -4,7 +4,7 @@ title: GitHub Copilot CLI install surface
 description: How the workflows that need no claude-proxy install on GitHub Copilot CLI — skills patched from the Codex ones at install time, custom agents ported from the Claude definitions, the toolkit at ~/.copilot/my-command, and no gates.
 tags: [process, wizard, install, copilot, skills]
 timestamp: 2026-10-15
-updated: 2026-12-13
+updated: 2026-12-21
 dirty: true
 ---
 
@@ -53,6 +53,9 @@ content. Each skill goes through three layers, in order:
    `Copilot CLI`. `SendMessage` becomes `` `write_agent` ``.
 3. **The host notes.** `src/copilot/host-notes.md` is appended to every skill. It maps the
    skills' host-neutral terms to Copilot CLI tools, as the table below lists.
+4. **The T3 Code section.** `src/copilot/t3-host.md` is appended after the notes to each skill
+   whose Claude command points at the `t3-host` section, because Copilot CLI runs inside T3 Code
+   over ACP. See [Copilot CLI under T3 Code](t3-host.md#copilot-cli-under-t3-code).
 
 A skill's `forbid` list names text that must be gone after patching, such as `--jev` in `/task`
 or `` `work` `` in `/manage`. A `forbid` hit also throws. Reference files under
@@ -64,7 +67,7 @@ or `` `work` `` in `/manage`. A `forbid` hit also throws. Reference files under
 | Invoke another workflow | Follow that skill's `SKILL.md` from `~/.copilot/skills` inline |
 | Spawn a subagent | `task` naming a custom agent |
 | Message a live agent | `write_agent`, then `read_agent` |
-| A wave of units | One `task` call per unit, all in one turn, in background mode where offered |
+| A wave of units | One `task` call per unit, all in one turn, in background mode where offered. Inside T3 Code, foreground only |
 | Block on a long command | Foreground `bash` with the longest timeout, then `read_bash` on that same shell |
 | Ask the user | `ask_user` |
 | Todo list, and `/manage`'s dependency graph | The session's todo tool. The graph is a markdown wave plan there: one `Wave <n>` heading per wave, one checkbox per unit. |
@@ -73,7 +76,10 @@ or `` `work` `` in `/manage`. A `forbid` hit also throws. Reference files under
 **Agents.** Each Claude definition's `tools:` line maps to Copilot's aliases: `Bash` to
 `execute`, `Read` to `read`, `Edit` and `Write` to `edit`, `Glob` and `Grep` to `search`,
 `WebFetch` to `web`, `TodoWrite` to `todo`, and `"*"` stays `["*"]`. A tool with no alias
-throws. `Skill` is dropped, and the finisher reads each skill's file instead. `model:` is
+throws. `Skill` is dropped, and the finisher reads each skill's file instead. `ToolSearch` is
+dropped, since Copilot lists every tool up front. A T3 MCP tool such as
+`mcp__t3-code__preview_open` becomes `t3-code/preview_open`, Copilot's `<server>/<tool>` form,
+which Copilot ignores outside T3. `model:` is
 removed, so every agent inherits the session's model. The Claude tier names (`sonnet`,
 `inherit`) mean nothing to Copilot's model picker, and Copilot falls back to the session model
 for a name it cannot honour anyway. The body loses `ExitWorktree` and `SendMessage`, and
