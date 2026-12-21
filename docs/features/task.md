@@ -111,6 +111,15 @@ skipped, never made runnable by adding the script, installing a plugin, or editi
 config. Scope is this run's own changes — a finding on a line the run never touched is named
 in the report rather than fixed, so the diff stays the task's.
 
+Step 2.6 ends by recording the verifier's screenshots, and **every one needs a label and a
+sentence before it can be recorded.** The run saves the verifier's replies to a file and passes
+it to `shots record --saw-file`, so each `saw:` line arrives as written rather than retyped. In
+one run the verifier read back 27 screenshots, the run retyped 12 of them, and 15 went onto the
+PR with no caption. `shots record` refuses while an image has no line and names each one by its
+path in the shots folder, where the run opens it, looks, and writes the line. Under `--sub`,
+Step 3 hands the same file to the finisher, so a `shotsUnlabelled` pass in `/pr` starts from
+the verifier's own words.
+
 Delegation is opt-in. Step 3 runs `/clean` then `/pr` inline in the calling session unless
 `--sub` is given, in which case both go to **one** fresh subagent — never one each, so
 `/pr`'s description picks up whatever `/clean` touched without a second handoff. That

@@ -52,7 +52,7 @@ one object; a panel reads only its own fields, and a step omits the fields of pa
 | `narration` | Step title, body and claim badge. Always on. | Everything below |
 | `flow` | Nodes, edges and animated packets: who calls whom, in order | Real components and calls |
 | `ui` | What the end user sees: bubbles, a status line, an error | The product's real strings and states |
-| `code` | Source tabs, with the lines this step runs highlighted | Real files, trimmed to the relevant methods |
+| `code` | Source tabs, with the lines this step runs highlighted and each elision expandable | Real files, trimmed to the relevant methods, each embedded whole |
 | `wire` | What crosses a boundary: an HTTP exchange, SSE frames, an event | A contract doc or a captured exchange |
 | `evidence` | Measured numbers beside the step: latency, counts, outcomes | A trace, eval run, log or benchmark |
 | `compare` | Before and after, as `side: 'a' \| 'b'` marks on one step list | Two refs, branches, variants or runs |
@@ -86,33 +86,42 @@ refs add `compare`.
    reuse its node names, labels and colours. **Read `references/player.md` in this skill's
    directory before step 4**; it holds the player skeleton, the shape of each step field, and the rules
    of the `command-run` template.
-3. **Script and tag.** Write 8 to 15 steps, one moment each, in the order the system runs them.
-   When the subject has a notable failure or edge — a timeout, a 403, a 429, a retry — add one
-   step for it and show it in every chosen panel. Every step's body carries a claim: `code` (the
+3. **Script and tag.** Write one moment per step, in the order the system runs them, and as many
+   steps as the subject needs. There is no fixed count: a single request may take five steps, a
+   multi-service pipeline thirty. Never pad a simple flow or merge two moments to keep a complex
+   one short. When the subject has a notable failure or edge — a timeout, a 403, a 429, a retry —
+   add a step for it and show it in every chosen panel. Every step's body carries a claim: `code` (the
    code does this; reference `path:line`), `measured` (a source shows it; name the source and
    field) or `illustrative` (a teaching simplification the page marks). **A performance, cause or
    blame claim is never `illustrative`:** source it or cut it, and label a worst case as one,
    beside the config or code that bounds it.
 4. **Render.** Start from the skeleton. Replace everything under its `Data` marker and the
    `src-*` source blocks; keep the `Player` code. Set `EXPIRES` and `KEEP` from step 1's
-   `expires` and `keep`; a durable page sets `EXPIRES = null`. Drop the cards for panels not
+   `expires` and `keep`; a durable page sets `EXPIRES = null`. Leave `BACK` as `null` unless
+   the reference gives the page somewhere to return to. Drop the cards for panels not
    chosen. Under `--template command-run`, give every node its `kind` and follow the template's
    rules for steps, code tabs and `ui` strings. Keep it one file — inline CSS, JS and source excerpts, no CDN, web font, fetch or
    server — and escape source text for HTML. Write it with the file-writing tool, never through
-   a shell heredoc. **Fit the page to a 375px-wide phone:** keep the skeleton's
+   a shell heredoc. **Embed each quoted file whole beside its excerpt:** every `src-KEY` excerpt
+   gets a `full-KEY` block holding the entire file, so a reader can expand any elision in place
+   and collapse it again; the excerpt stays the default view. **Fit the page to a 375px-wide phone:** keep the skeleton's
    `min-width:375px` on `body`, and wrap every code excerpt, wire frame and evidence value inside
    its card with `white-space:pre-wrap` and `overflow-wrap:anywhere`, so no long line, URL or
-   token scrolls a card sideways or pushes it past the screen edge.
+   token scrolls a card sideways or pushes it past the screen edge. **Keep the fit layout and
+   both themes:** from 700×600px up the skeleton shows every panel at once without scrolling,
+   except that the code card scrolls vertically within its own box, never sideways. Keep each step body near 400 characters, and give any colour you add a light and a dark
+   value as the reference describes.
 5. **Verify, until every check passes.** Run `node --check` on each inline `<script>` that is not
    `type="text/plain"`. Check every `code.m` marker occurs in its source block, and every node
    and edge id a step names exists; under `--template command-run`, also that every node has one
    of the four kinds. When `playwright-cli` is on PATH, serve the page with
-   `my-command-tools app start --static <page>`, open the URL it prints under `pages`, step from
+   `my-command-tools app start --static <page>`, open the URL it prints under `pages` at 1440×900, step from
    first to last, read the console, resize the viewport to 375px wide and step through again,
    then close the session and run `my-command-tools app stop`;
    any console error but a missing favicon, a `marker not found:` warning, or any step at 375px
    where `document.documentElement.scrollWidth` exceeds the viewport width or a card's code
-   scrolls sideways, fails. Without the tool, say the page was checked rather than
+   scrolls sideways, or any step at 1440×900 where `document.documentElement.scrollHeight`
+   exceeds the viewport height, fails. Without the tool, say the page was checked rather than
    rendered, and do not install a browser for it. **On a branch, leave evidence the
    pull-request workflow can publish:** when the run sits in a git checkout whose branch is not
    the default one and the page was rendered, ask `my-command-tools shots dir` for the directory
@@ -135,7 +144,8 @@ refs add `compare`.
   class, method, route and config names.
 - Never put a secret, token, key, `.env` value or real customer data in the file. Name the config
   key instead of its value.
-- Code excerpts are trimmed copies of real code, with elisions marked `// …`. Never present code
+- Code excerpts are trimmed copies of real code, with elisions marked `// …`, and the `full-KEY`
+  copy beside each is the file as it is. Never present code
   the repository does not have as the repository's.
 - A `ui` panel shows the strings the product really shows. Where none exist, say so in the step
   and tag it `illustrative`.

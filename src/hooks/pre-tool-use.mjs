@@ -9,6 +9,7 @@
 //   polling a watch   — a probe of a file a Monitor in this session is already watching
 //   relative cd       — `cd <relative path>` that does not resolve from the current dir
 //   hand-rolled cleanup — post-merge branch deletion as raw git, which the `cleanup` verb owns
+//   machine-wide kill — `pkill`/`killall`/`… | xargs kill` matching processes outside this worktree
 //   unmatched glob    — an unquoted glob matching nothing, which zsh aborts the command on
 //   foreground sleep  — a wait the harness refuses, taking the probe chained to it down too
 //   heredoc write     — composing a file in the shell where the Write tool does it directly
@@ -40,12 +41,14 @@ import {
   grepIncludeGlob,
   handRolledCleanup,
   inlineScriptJson,
+  KILL_OVERRIDE,
   perPathDiff,
   ranToolkit,
   shellComposedWrite,
   shellProgram,
   stdinProseFlag,
   unmatchedGlob,
+  unscopedKill,
   withoutStraySeparator,
 } from './lib/bash-shapes.mjs';
 import { deny, guard, readEvent } from './lib/io.mjs';
@@ -255,6 +258,55 @@ function handRolledBranchCleanup(command, session) {
 }
 
 /**
+ * The worktree a call runs in: the nearest directory at or above `cwd` holding a `.git` entry,
+ * which is a file in a linked worktree and a directory in a main checkout. `cwd` itself when
+ * there is none.
+ * @param {string} cwd
+ * @returns {string}
+ */
+function worktreeRoot(cwd) {
+  let dir = cwd;
+  for (let depth = 0; depth < 32; depth++) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    const up = resolve(dir, '..');
+    if (up === dir) break;
+    dir = up;
+  }
+  return cwd;
+}
+
+/**
+ * Refuse a process kill whose target is chosen machine-wide — `pkill -f <pattern>`, `killall
+ * <name>`, `pgrep …`/`lsof -t …` fed to `kill` — unless the pattern carries this run's worktree
+ * path.
+ * @param {import('./lib/io.mjs').HookEvent} event @param {string} session
+ * @returns {boolean} true when the call was denied
+ */
+function machineWideKill(event, session) {
+  const command = event.command;
+  if (command === undefined) return false;
+  const root = worktreeRoot(event.cwd);
+  const found = unscopedKill(command, root);
+  if (!found) return false;
+  if (alreadyDenied(session, 'kill', found.target)) return false;
+
+  deny(
+    `\`${found.via}\` here picks its targets by matching \`${found.target}\` against every ` +
+      `process on this machine, not only this run's. Other repositories, worktrees and terminal ` +
+      `panes run the same binaries — another checkout's \`vite\` or \`tsx watch src/server.ts\` ` +
+      `matches the same pattern and is killed with yours.\n\n` +
+      `Stop what this run started instead:\n` +
+      `  my-command-tools app stop                     # stops exactly what \`app start\` recorded\n` +
+      `  my-command-tools worktree reap --path ${root}   # stops processes rooted in this worktree\n\n` +
+      `Or scope the kill yourself: \`kill <pid>\` for a pid you started, or a pattern that ` +
+      `contains this worktree's path (\`pkill -f '${root}/…'\`).\n\n` +
+      `If a machine-wide kill is genuinely what was asked for, say so in the command and it ` +
+      `passes: \`${KILL_OVERRIDE}=1 ${command}\`.`,
+  );
+  return true;
+}
+
+/**
  * The replacement a watched-condition denial hands back, ready to send.
  *
  * Refusing the poll without naming the wait is what let this regress: recorded sessions took
@@ -358,6 +410,7 @@ function deniedByCommandAlone(event, session) {
 
   if (relativeCd(event, session)) return true;
   if (handRolledBranchCleanup(command, session)) return true;
+  if (machineWideKill(event, session)) return true;
   if (programInsideWorktree(event, session)) return true;
   if (sweepingAnOkfBundle(event, session)) return true;
 

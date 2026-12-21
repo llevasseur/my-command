@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How /pr pushes a branch and writes its pull request</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
+<main class="grid">
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
+<script type="text/plain" id="src-md">
+…
+## Step 1 — Read the state
+…
+Read the state: `my-command-tools state`. If `onDefaultBranch` is true, stop and tell me to switch to a feature branch first. Note `worktree` — step 5 needs it.
+…
+## Step 2 — Review what changed
+…
+Review what changed so the description is accurate. The same `state` output carries `commits` (subject lines since the base) and `diffStat` (per-file added/deleted); pull the actual diff only if those …
+…
+## Step 3 — Write the body
+…
+Write the PR description — what changed and why, grouped logically. No filler, no "this PR does X" preamble. Lead with the most important changes. Write it with the `Write` tool to `$CLAUDE_JOB_DIR/tm …
+…
+**The repo's own convention decides the shape.** Look for it in this order and follow the first source that states one:
+…
+3. **Recent PR bodies:** `gh pr list --state merged --limit 5 --json body`. Match their sections, headers, and length.
+…
+- **Bullets only.** A line that is neither a `-` bullet nor a `##` header does not belong in the body. There is no lead-in sentence under a header, no closing summary, no connective prose between sect …
+…
+**Size is measured for you.** `my-command-tools pr` counts the body it publishes and returns `bodyWarnings` when it runs long or carries no bullet. Read a warning as a cut to make, then update the PR.
+…
+**The test for any line: would a reviewer who never saw the request act differently for having read it?** If not, it is not a shorter bullet — it is a deleted one.
+…
+## Step 4 — Publish the PR
+…
+Publish it — hand the path over:
+…
+my-command-tools pr --title "&lt;title&gt;" --body-file &lt;absolute path&gt; [--draft] [--base &lt;branch&gt;] [--retitle]
+…
+**`--body-file` is the form**; a `PreToolUse` gate refuses `--body -` and a heredoc, and explains why when it does. One call does all the rest: pushes the branch, finds the branch's open PR if it has …
+…
+- **A browser-verified branch shows its screenshots on the PR, whether or not the repo is public, and so does an API-only branch whose `http` evidence was read back.** The verb finds the screenshots ` …
+…
+- **Assets already in the description are kept — always.** Before editing, the verb reads the PR's current body and carries every image, video, and GitHub attachment link it finds into the new one, ap …
+…
+## Step 5 — Tear down the worktree, if it is yours
+…
+If this session is running in a git worktree (`worktree: true` from step 1), teardown is yours **only if this session created that worktree and no command that invoked you owns its teardown**:
+…
+- **Dispatched as a subagent? Skip teardown entirely.** `/task --sub` Step 3 runs `/clean` + `/pr` in a fresh subagent and removes the worktree itself once you return; any other command that hands you …
+…
+## Step 6 — Report back
+…
+Report back the PR number and URL, together with the four counts from step 3 and whether the `unslop` pass ran or was skipped for want of the skill. Deliver that report in this run's **closing turn** …
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Create or update a PR for the current branch with a concise bulleted description, written directly to GitHub
+argument-hint: "[--draft|-d] [--base &lt;branch&gt;] [--spec &lt;dir&gt;] [optional title or extra context]"
+allowed-tools: Bash(git:*), Bash(gh:*), Bash(my-command-tools:*), Bash(wc:*), Bash(grep:*), Write, Skill, ExitWorktree
+---
+
+You have explicit permission to write the PR description directly to GitHub.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before the first step and follow it alongside this command.
+
+## Flags
+
+Parse these off the front of the `&lt;command-args&gt;` block above; everything else is the title/extra context.
+
+- `--draft` / `-d` — mark the PR as a draft. Default is **not** draft.
+- `--base &lt;branch&gt;` — the branch a new PR targets, passed to `my-command-tools pr`. Without it the verb targets the repo's default branch. Step 1 settles it.
+- `--spec &lt;dir&gt;` — the spec folder this branch implements. Step 3 adds a `## Spec` section for it.
+
+## Step 1 — Read the state
+
+Read the state: `my-command-tools state`. If `onDefaultBranch` is true, stop and tell me to switch to a feature branch first. Note `worktree` — step 5 needs it.
+
+**Settle the base before writing anything.** A PR aimed at the wrong branch shows every commit of the branch it was cut from. Take the first that applies:
+
+1. **`--base` was given** (`/task --base`, or the spec branch under a `stacked` contract): use it.
+2. **The branch already has an open PR** (`gh pr view --json number,baseRefName`): pass no `--base`. The verb updates body and title only and leaves the PR's base alone; retarget with `gh pr edit &lt;n&gt; --base &lt;branch&gt;` only when I ask.
+3. **The branch is stacked on another open PR:** list heads with `gh pr list --state open --json headRefName`, then run `git merge-base --is-ancestor origin/&lt;head&gt; HEAD` for each, in parallel. A head that is an ancestor is the branch this one was cut from; when several are, take the one the others are ancestors of. Pass it as `--base`.
+4. **None of those:** the default branch, so pass no `--base`.
+
+When the base is not the default, re-read `my-command-tools state --base origin/&lt;base&gt;` so Step 2's `commits` and `diffStat` cover this branch's work only.
+
+## Step 2 — Review what changed
+
+Review what changed so the description is accurate. The same `state` output carries `commits` (subject lines since the base) and `diffStat` (per-file added/deleted); pull the actual diff only if those leave you guessing.
+
+## Step 3 — Write the body
+
+Write the PR description — what changed and why, grouped logically. No filler, no "this PR does X" preamble. Lead with the most important changes. Write it with the `Write` tool to `$CLAUDE_JOB_DIR/tmp/pr-body.md`, or any absolute path outside the repo.
+
+**With `--spec &lt;dir&gt;`, add a `## Spec` section** of at most two bullets, whatever shape the repo uses otherwise: a link to `&lt;dir&gt;/spec.md`, and the `tasks.md` progress `my-command-tools workflow --spec &lt;dir&gt;` reports as `tasks.done` of `tasks.done + tasks.open`. The spec is what a reviewer checks the diff against, so it earns its place where compliance notes do not.
+
+&lt;!-- include-block: shared/pr-body-shape.md --&gt;
+### The shape
+
+**The repo's own convention decides the shape.** Look for it in this order and follow the first source that states one:
+
+1. **Written guidance:** `CLAUDE.md`, `AGENTS.md`, or `CONTRIBUTING.md` on how PR descriptions are written.
+2. **A template, skill, or command the repo ships:** `.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, or a PR skill or command under `.claude/` or `.agents/`. Fill its sections; do not replace them.
+3. **Recent PR bodies:** `gh pr list --state merged --limit 5 --json body`. Match their sections, headers, and length.
+
+**Only when the repo states none, use this shape:**
+
+- **Bullets only.** A line that is neither a `-` bullet nor a `##` header does not belong in the body. There is no lead-in sentence under a header, no closing summary, no connective prose between sections.
+- **The first line is a header, never prose.** A body that opens with a sentence has already started explaining itself.
+- **One idea per bullet, one to two sentences.** A bullet that reads as a paragraph is carrying two ideas: split it, or cut the half the reviewer will not act on.
+- **Headers only when the bullets need grouping.** Sentence case, a few words each. A body with more headers than a reviewer can hold is an outline of the author's week, not a map of the diff.
+
+**Size is measured for you.** `my-command-tools pr` counts the body it publishes and returns `bodyWarnings` when it runs long or carries no bullet. Read a warning as a cut to make, then update the PR.
+
+**Whatever the shape, the body is for the reviewer, and it is not a record of the author's work.** Requirement-by-requirement compliance notes, verification and gate output, docs inventories, and "what I checked" material each earn **one terse bullet or none**. Any section that exists to prove the task was done belongs in the run's closing turn, where the person who asked for the work is reading — not in the PR, where a reviewer is deciding whether the diff is right.
+
+**The test for any line: would a reviewer who never saw the request act differently for having read it?** If not, it is not a shorter bullet — it is a deleted one.
+&lt;!-- /include-block --&gt;
+
+### Cut the slop before publishing
+
+Once the body file exists, run the **`unslop` skill** over it with the `Skill` tool, then apply what it returns to the file. This is a required pass, not a polish step you may decide the draft did not need.
+
+- **`unslop` is a skill, not a slash command.** It does not appear in a `ls ~/.claude/commands/` listing, and its absence from that listing is not evidence it is unavailable. Invoke it with the `Skill` tool and read the result.
+- **It is device-local at `~/.claude/skills/unslop`, not shipped in this repo's `skills/` directory**, so this step is conditional: if it is genuinely not installed there, skip it and **say so in the report**. Never substitute a hand-rolled rewrite and call it the pass.
+
+### Count before you publish
+
+Run this over the body file immediately before the `my-command-tools pr` call, and **state the four numbers in the run's report**. A rule that is checked survives; a rule that is only stated does not.
+
+```sh
+BODY="/absolute/path/to/pr-body.md"                          # the file you just wrote
+wc -w &lt; "$BODY"                                              # bodyWarnings flags &gt; 400, &gt; 600
+grep -o '—' "$BODY" | wc -l                                  # em dashes
+grep -o '\*\*[^*]*\*\*' "$BODY" | wc -l                      # bold runs
+grep -cvE '^\s*($|[-*] |#{1,6} |```|\|)' "$BODY" || true     # non-bullet, non-header lines
+```
+
+**Assign `BODY` in the same call as the counts** — shell state does not survive between calls, so a block that inherits the variable from an earlier one counts nothing and says so in four confusing ways. The two `grep -o … | wc -l` forms count occurrences rather than matching lines, which `grep -c` cannot do even with `-o`; and the last grep takes `|| true` because a compliant body makes it print `0` and exit 1, which is the one outcome the step is aiming for.
+
+A non-zero last count names lines the shape above says do not belong: go back and cut them rather than reporting the number and publishing anyway.
+
+## Step 4 — Publish the PR
+
+Publish it — hand the path over:
+
+```
+my-command-tools pr --title "&lt;title&gt;" --body-file &lt;absolute path&gt; [--draft] [--base &lt;branch&gt;] [--retitle]
+```
+
+**`--body-file` is the form**; a `PreToolUse` gate refuses `--body -` and a heredoc, and explains why when it does. One call does all the rest: pushes the branch, finds the branch's open PR if it has one, and either creates or edits accordingly. It reports `action` (`created`/`updated`), `number`, and `url`, plus `bodyWarnings` when the body it was handed is over budget or carries no bullets at all — a warning, never a refusal, and a signal to cut before the reviewer sees it.
+
+- Derive the title from the branch/commits unless I provided one in the arguments. On an **existing** PR the title is left alone unless you pass `--retitle` — add it only if the current title is clearly stale or I gave one.
+- **A browser-verified branch shows its screenshots on the PR, whether or not the repo is public, and so does an API-only branch whose `http` evidence was read back.** The verb finds the screenshots `/verify` captured for this branch, and publishes them when the `verdict.json` recorded beside them says a **browser** tier took them, or says `http` and carries at least one `saw:` read-back: a `## Screenshots` section where every image sits in a markdown table cell, even a lone one, as a bold label, the image, then one sentence on what it proves; before/after pairs share a row per view, the rest fill a two-column grid, and the comment closes with "What these shots do not prove". It reports `screenshots` with the count, tier, verdict, and `via`. **The gate is the recorded tier, not the diff or the verdict.** The labels, sentences, and gaps are the verifier's own read-back as `shots record` stored them. A shot no record describes is never published: see `shotsUnlabelled` below. A branch verified more than once has a verdict file per run, and the verb publishes the latest run's shots only: when an earlier run's screenshot comment is already on the PR, the new comment links it as "Earlier captures: &lt;url&gt;" and `screenshots` reports it as `earlier`, rather than re-uploading those images. Every run is merged into one comment only when no earlier comment exists, and there an earlier run's label still describes its own shots. The caption says the images were *captured and inspected*, which is what the browser tier means; on `http` it opens by saying they were rendered from recorded HTTP exchanges and were not loaded in a browser. &lt;!-- include: shared/http-tier-evidence.md --&gt;**The `http` tier photographs its exchanges, not the app.** It writes every HTTP exchange it ran (method, URL, status, key headers, body, and each assertion with pass or fail) into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back as a `saw:` line plus `gap:` lines, exactly as `playwright` does. When the run contract declares an `api` object, it runs the repo's own `api.suite` instead of ad hoc `curl` and screenshots the `api.report` HTML and each `api.journal` URL. With no `playwright-cli` it records a `gap:` and saves no image, and it never installs one. `/pr` publishes an `http` run's screenshots only when they carry `saw:` lines, captioned as rendered from recorded HTTP exchanges and not loaded in a browser (ADR 0035).&lt;!-- /include --&gt;
+  - **`shotsUnlabelled` means no screenshot comment went up, and this run labels them before it reports.** The PR is already created or updated; only the screenshots were held back. The field lists each unlabelled image by its absolute path in the device's shots folder. First look for that file's `saw:` line in what the verifier or `/task` handed over, and pass it unchanged. For any image with no line, open it at that path with `Read` (in the shots folder, never on the PR), look at it, and write a label of a few words naming the view and one sentence on what it shows: what it proves, or that it proves nothing. Record them all in one `my-command-tools shots describe` call, with one `--shot "&lt;absolute path&gt; | &lt;label&gt; | &lt;sentence&gt;"` per image. When its `undescribed` comes back empty, re-run the same `my-command-tools pr` call. Never invent a claim the image does not show, and never pass `--no-shots` to get past this.
+  - **`via: "comment"`** is the only route, and every repository takes it whatever its visibility: one `gh pr comment --attach` per verification run, reused when the images are unchanged, with its URL reported as `comment`. Never post screenshots yourself with `gh pr comment --attach`; the verb handles the path matching.
+  - **The comment is checked after it is posted, and `rendered`/`failed` are what to read.** `gh`'s exit code proves a comment exists, not that a reviewer can see anything in it: the body-to-attachment rewrite matches on the reference string, and a mismatch leaves the reference pointing at a path on the author's machine. So the verb reads the comment back, requires every attached file to have a `user-attachments` image URL and no local path left behind, and requests each of those URLs for a 2xx and image bytes. A comment reused from a previous run is checked the same way. `failed` above zero, or any `shotsWarning` about a screenshot not rendering, means the images are up but dead — **report it; do not re-post the comment by hand.**
+  - **Say nothing about screenshots when it reports nothing**: a branch with none, one verified at `static`, and an `http` run with no `saw:` read-back all publish nothing by design. A `shotsWarning` means something could not be published — screenshots with no recorded verdict, which is `/verify` Step 6 having been skipped, a comment `gh` refused, or a posted comment whose images do not render — so name it in the report.
+- **Assets already in the description are kept — always.** Before editing, the verb reads the PR's current body and carries every image, video, and GitHub attachment link it finds into the new one, appending any your rewrite left out under an `## Assets` heading. Write the description from the diff as you normally would: don't re-paste assets by hand, don't try to preserve them yourself, and never justify dropping one because it isn't in your bullets. An update reports how many it carried over as `assetsPreserved`.
+- Pass `--draft` when `--draft`/`-d` was given. The verb only ever moves a PR *toward* draft; without the flag an existing draft stays a draft rather than being flipped in front of reviewers early.
+- **Never take a PR out of draft.** Updating a draft PR updates its body (and title with `--retitle`) and nothing else — its draft state is not yours to change here. Do not run `gh pr ready`, and do not "helpfully" mark it ready because the work looks finished; only `/god` promotes a draft, deliberately, right before merging.
+- The verb's own `number`/`url` is the confirmation — **never sleep-poll for the PR to appear** (`sleep 90 &amp;&amp; gh pr list …`). A foreground `sleep` is blocked by the harness, and so is a `sleep`-and-check chain; if you genuinely need to wait on a condition, use the `Monitor` tool with an until-loop.
+- &lt;!-- include: shared/gh-identity.md --&gt;This device is logged in as more than one GitHub account, and `gh`'s GraphQL-backed writes (`gh pr create`, `gh pr edit`) authenticate as whichever one is active — so on a repo owned by another of them GitHub answers `must be a collaborator`. That is the wrong identity, not a permission to request, and the right account is not a guess: it is the remote's owner. `my-command-tools pr` resolves it internally and reports the `identity` that worked, so nothing extra is needed there. For any other `gh` write, ask the toolkit — `my-command-tools identity` names the `owner`, the `active` account, and the one plain `select` command, and `my-command-tools identity --select` runs it. **Never compose `GH_TOKEN="$(gh auth token --user &lt;login&gt;)" &lt;command&gt;`**: an assignment wrapping a command substitution is refused on shape, and it guesses at a login the remote already states.&lt;!-- /include --&gt;
+
+## Step 5 — Tear down the worktree, if it is yours
+
+If this session is running in a git worktree (`worktree: true` from step 1), teardown is yours **only if this session created that worktree and no command that invoked you owns its teardown**:
+
+- **Dispatched as a subagent? Skip teardown entirely.** `/task --sub` Step 3 runs `/clean` + `/pr` in a fresh subagent and removes the worktree itself once you return; any other command that hands you a workspace it set up works the same way. You are not the owner, `ExitWorktree` will refuse, and `git worktree remove` refuses too while the owning session's liveness lock is live — so don't call either. Report the PR and leave the directory alone.
+- **Invoked inline by a command that owns the worktree? Skip it too.** Without `--sub`, `/task` runs `/clean` + `/pr` inline, so you're in the very session that created the worktree and `ExitWorktree` would not refuse — but teardown is still that command's Step 3, immediately after you return, and it has a push check to run first. Report the PR and leave the workspace alone.
+- **Otherwise remove it** — the branch is already pushed, so dropping the local copy keeps the branch checkout-able later without losing work. Call the `ExitWorktree` tool with `action: "remove"` **and** `discard_changes: true` in the same call. Expect this task's commits to live on the worktree — step 4 pushed them, so force-removing discards only the redundant local copy, not the remote branch. Passing `discard_changes: true` up front avoids the refuse-then-retry round-trip.
+- **If `ExitWorktree` refuses because this session doesn't own the worktree**, don't retry `remove`. &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt; This is the `/fb --target` and `/review` flow, where the worktree was entered rather than created.
+- **A worktree T3 Code made for this thread** (`t3_worktree_status` reports `attached: true` at this path): leave it. The thread is still bound to it, and it goes away with the thread.
+- If NOT in a worktree, skip this step entirely (do not touch the working tree).
+
+## Step 6 — Report back
+
+Report back the PR number and URL, together with the four counts from step 3 and whether the `unslop` pass ran or was skipped for want of the skill. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Notes
+
+- Do NOT commit or create new commits — only push existing commits and write the PR metadata. A caller whose commit failed hands back to retry it.
+- &lt;!-- include: shared/classifier-refusal.md --&gt;A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head &lt;file&gt;; ls -l &lt;dir&gt;`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! &lt;command&gt;`.&lt;!-- /include --&gt;
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+</script>
+
+<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","prverb":"../index.html#/tools/pr","wt":"../index.html#/tools/worktree"}</script>
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How /pr pushes a branch and writes its pull request";
+const SUB = "A walkthrough of src/commands/pr.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const BACK = { href: '../index.html#/pr', label: 'Back to guide' };
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"pr.md"}};
+const NODES = [
+  {"id":"pr","label":"/pr","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"list","label":"gh pr list","kind":"git","x":842,"y":166},
+  {"id":"prverb","label":"my-command-tools pr","kind":"verb","x":712,"y":362},
+  {"id":"push","label":"git push + gh api","kind":"git","x":288,"y":362},
+  {"id":"wt","label":"my-command-tools worktree end","kind":"verb","x":158,"y":166},
+];
+const EDGES = [
+  {"id":"e_state","from":"pr","to":"state","label":"state"},
+  {"id":"e_list","from":"pr","to":"list","label":"pr list --state merged"},
+  {"id":"e_pr","from":"pr","to":"prverb","label":"pr --title --body-file"},
+  {"id":"e_push","from":"prverb","to":"push","label":"push, publish"},
+  {"id":"e_wt","from":"pr","to":"wt","label":"worktree end"},
+];
+const STEPS = [
+  {"t":"The run reads the branch state","b":"\u003ccode>my-command-tools state\u003c/code> reports the branch, its commits and its diff stat. On the default branch the run stops and asks for a feature branch.","nodes":["pr","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/pr --draft","status":"STEP 1/6"},"code":{"f":"md","m":["## Step 1 — Read the state","Read the state: `my-command-tools state`."]},"claim":{"kind":"code","ref":"src/commands/pr.md:24"}},
+  {"t":"It reviews what changed","b":"The commit subjects and per-file stats usually say enough. The actual diff is pulled only when they leave the description a guess.","nodes":["pr","state"],"edges":[],"ui":{"status":"STEP 2/6"},"code":{"f":"md","m":["## Step 2 — Review what changed"]},"claim":{"kind":"code","ref":"src/commands/pr.md:37"}},
+  {"t":"The repo’s convention decides the body’s shape","b":"Written guidance comes first, then a PR template, then the last five merged PR bodies from \u003ccode>gh pr list\u003c/code>.","nodes":["pr","list"],"edges":["e_list"],"packets":[{"p":["e_list"],"c":"req"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["## Step 3 — Write the body","**The repo's own convention decides the shape.**","3. **Recent PR bodies:**"]},"claim":{"kind":"code","ref":"src/commands/pr.md:41"}},
+  {"t":"With no convention, bullets only","b":"The first line is a header, one idea per bullet, and no lead-in or closing prose. A line a reviewer would not act on is deleted.","nodes":["pr"],"edges":[],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["- **Bullets only.**","**The test for any line:"]},"claim":{"kind":"code","ref":"src/commands/pr.md:58"}},
+  {"t":"One verb pushes and publishes","b":"\u003ccode>my-command-tools pr --title … --body-file …\u003c/code> pushes the branch, finds its open PR, and creates or updates it. A heredoc or \u003ccode>--body -\u003c/code> is refused.","nodes":["pr","prverb","push"],"edges":["e_pr","e_push"],"packets":[{"p":["e_pr","e_push"],"c":"req"}],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["## Step 4 — Publish the PR","my-command-tools pr --title \"\u003ctitle>\" --body-file \u003cabsolute path>","**`--body-file` is the form**"]},"claim":{"kind":"code","ref":"src/commands/pr.md:93"}},
+  {"t":"Screenshots and existing assets are carried","b":"A browser-verified branch gets its \u003ccode>/verify\u003c/code> screenshots on the PR. Images already in the description are kept on every update.","nodes":["prverb"],"edges":[],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["- **A browser-verified branch shows its screenshots on the PR","- **Assets already in the description are kept — always.**"]},"claim":{"kind":"code","ref":"src/commands/pr.md:104"}},
+  {"t":"A long body comes back with a warning","b":"The verb measures the body it published and returns \u003ccode>bodyWarnings\u003c/code> when it runs long or has no bullet. The run reads that as a cut to make and updates the PR. The warning is an example.","nodes":["pr","prverb"],"edges":["e_pr"],"packets":[{"p":["-e_pr"],"c":"err"}],"ui":{"error":"bodyWarnings: body is 41 lines (example)","status":"STEP 4/6"},"code":{"f":"md","m":["**Size is measured for you.**"]},"claim":{"kind":"code","ref":"src/commands/pr.md:63"}},
+  {"t":"Teardown only if this session made the worktree","b":"A subagent, or a run inside a worktree some other command made, skips teardown. Otherwise \u003ccode>worktree end\u003c/code> removes it after checking origin.","nodes":["pr","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 5/6"},"code":{"f":"md","m":["## Step 5 — Tear down the worktree, if it is yours","- **Dispatched as a subagent? Skip teardown entirely.**"]},"claim":{"kind":"code","ref":"src/commands/pr.md:115"}},
+  {"t":"Close in a text-only turn","b":"The report names the PR, the body counts and whether the \u003ccode>unslop\u003c/code> pass ran, then ends with \u003ccode>RETURN /pr\u003c/code>. The PR number is an example.","nodes":["pr"],"edges":[],"ui":{"reply":"Opened draft PR #214 (12 bullets, unslop ran). RETURN /pr","status":"STEP 6/6"},"code":{"f":"md","m":["## Step 6 — Report back","Report back the PR number and URL"]},"claim":{"kind":"code","ref":"src/commands/pr.md:126"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
+  }
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
+  }
+  svg.append(...labels);
+}
+
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
+})();
+</script>
+</body>
+</html>

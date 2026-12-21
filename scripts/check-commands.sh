@@ -56,8 +56,9 @@
 #      install-time patch still finds its anchor — and the wizard still offers and installs it
 #      (docs/specs/copilot-surface.md).
 #  29. every command appears in the guide's NAV, every curated guide entry names a real
-#      command, and docs/guide/commands.generated.js matches its sources
-#      (scripts/build-guide.mjs --check).
+#      command, docs/guide/commands.generated.js matches its sources, every walkthrough
+#      still quotes its command, and each command's four linked files match their stamp
+#      in docs/guide/links.json (scripts/build-guide.mjs --check).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -894,7 +895,7 @@ fi
 # 29. The guide lists every command and its generated data matches the sources; the script
 # names the missing command or stale file itself.
 if ! node scripts/build-guide.mjs --check; then
-  echo "::error::the command guide is out of date. Add any new command to NAV in docs/guide/curated.js, run 'node scripts/build-guide.mjs', and commit the result."
+  echo "::error::the command guide is out of date. Add any new command to NAV in docs/guide/curated.js, fix any walkthrough the output names, bring a changed command's skill, feature doc and walkthrough in line, then run 'node scripts/build-guide.mjs' and 'node scripts/build-guide.mjs --stamp <name>' and commit the result."
   fail=1
 fi
 

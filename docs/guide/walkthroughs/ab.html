@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How an /ab trial compares two versions of a command</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
+<main class="grid">
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
+<script type="text/plain" id="src-md">
+…
+## Step 1 — Resolve the trial
+…
+1. **Read live state.** Run `my-command-tools state` for `root`, `branch` and `defaultBranch`, then `git fetch origin` in its own Bash call so `origin/…` revisions are current. **A command that may ne …
+2. **Pin the fixture, in worktree mode.** Take `--fixture` or the current branch. Resolve its sha with `git rev-parse --verify &lt;fixture&gt;^{commit}` and use that sha from here on, so both runs start fro …
+…
+## Step 2 — Prepare one workspace per arm
+…
+**Worktree mode.** Run two calls, one per arm:
+…
+## Step 3 — Run both arms at once, isolated
+…
+Send both dispatches **in one message**, so they run concurrently and neither can be shaped by the other's result. Each is an `Agent` call with `subagent_type: "mycommand-ab-runner"`. The definition a …
+…
+## Step 4 — Collect each run
+…
+- **Turns, tokens, and duration**, from the usage the `Agent` result reports. Turns are its tool-use count. Write `unknown` for a figure the result does not carry, and never estimate one.
+…
+An arm that crashed, timed out, or returned no `ab-report` block is still a result. Record what it did produce and mark the missing fields `none`.
+…
+## Step 5 — Judge blind
+…
+Flip a coin with `echo $((RANDOM % 2))`. On `0`, A is shown as Output 1. On `1`, B is. Write down the mapping and keep it out of the judge's brief.
+…
+my-command-tools ab-diff --cwd &lt;path or clone&gt; --range &lt;range&gt; [--range &lt;range&gt; …] --redact &lt;name&gt; [--redact &lt;name&gt; …] --out ~/.my-command/ab/&lt;trial&gt;/output-&lt;n&gt;.diff
+…
+## Step 6 — Report, take the pick, record, tear down
+…
+**Print the report.** Lead with one line naming the command, the fixture or scenario, and the judge's verdict in A/B terms. Then:
+…
+**Take the pick.** Ask with one `AskUserQuestion`: A, B, Tie, or Don't record. Your pick is the label, and the judge's verdict is only a feature of it. So ask after printing the verdict and never befo …
+…
+**Record it.** Write `~/.my-command/ab/&lt;trial&gt;/trial.json` with `Write`:
+…
+**Tear down, in worktree mode.** The arm branches were never pushed, by design, so `worktree end` needs `--force` here and only here:
+…
+## Step 7 — Close the run in a text-only turn
+…
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: A/B-test two versions of a MyCommand command — in two worktrees of one fixture branch that publish nothing, or with --scenario in two sandbox GitHub repos where each arm opens and merges real PRs — then a blind judge, a side-by-side report, and your pick recorded as a label
+argument-hint: "&lt;refA&gt; &lt;refB&gt; [--fixture &lt;branch&gt; | --scenario &lt;name&gt;] [--command &lt;name&gt;] [--rubric &lt;text&gt;] -- &lt;args&gt;"
+---
+
+Run two versions of one command against the same starting point and show which one did better. Each version runs in a fresh agent, in a workspace of its own, with only that version's text as its instructions and the shared arguments as its input. Neither run sees the other. A third agent then judges the two outputs blind. You get a side-by-side report, and your own pick is recorded as the label.
+
+There are two modes, and the flags pick one:
+
+- **Worktree mode**, the default. Each arm gets its own worktree of one fixture branch in this repo and publishes nothing. Use it for trials on MyCommand itself, and for any command whose output is text.
+- **Scenario mode**, with `--scenario &lt;name&gt;`. Each arm gets its own sandbox GitHub repo, reset to the named scenario, and works in that repo's clone with the real `gh`. It pushes, opens PRs, and merges into its own sandbox's default branch. Two repos means a command that merges, such as `/god` or `/merge-deps`, cannot collide with the other arm.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Everything before the first standalone `--` is the two refs and this command's flags. Everything after it is the argument string both runs receive, passed through verbatim.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+- `&lt;refA&gt; &lt;refB&gt;` — the two versions, in that order, as the first two tokens before `--`. Each is one of:
+  - `&lt;rev&gt;:&lt;path&gt;` — a command file at a git revision, e.g. `origin/main:src/commands/pr.md` or `chore/pr-minimal:commands/pr.md`. Read with `git show`.
+  - a path to a file on disk.
+  - `paste` — the command text you pasted into the message, in a fenced block. The first `paste` takes the first fenced block after the invocation, and the second `paste` takes the second.
+- `--fixture &lt;branch&gt;` — worktree mode: the branch both runs start from. Default: the current branch from `my-command-tools state`. The default branch is allowed, because a command such as `/task` starts from a clean default branch.
+- `--scenario &lt;name&gt;` — scenario mode: the scenario both sandboxes are reset to, by the name the fixture template's `scripts/reset-scenario.sh` knows it under. Refuse it together with `--fixture`, because the scenario is the fixture.
+- `--command &lt;name&gt;` — the command's name, without the slash. Default: the basename of the refs' paths when both name the same file. Required when either ref is `paste` or the basenames differ.
+- `--rubric &lt;text&gt;` — what the judge should weigh. Default: which output a person who invoked the command would rather have received.
+
+## Step 1 — Resolve the trial
+
+1. **Read live state.** Run `my-command-tools state` for `root`, `branch` and `defaultBranch`, then `git fetch origin` in its own Bash call so `origin/…` revisions are current. &lt;!-- include: shared/approval-own-call.md --&gt;**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&amp;&amp;` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.&lt;!-- /include --&gt;
+2. **Pin the fixture, in worktree mode.** Take `--fixture` or the current branch. Resolve its sha with `git rev-parse --verify &lt;fixture&gt;^{commit}` and use that sha from here on, so both runs start from the same commit even if the branch moves. In scenario mode, skip this: Step 2 takes each arm's starting sha from the reset.
+3. **Read both versions.** For `&lt;rev&gt;:&lt;path&gt;`, run `git show &lt;rev&gt;:&lt;path&gt;`. For a file path, use `Read`. For `paste`, take the fenced block. Stop and name the ref if any of them comes back empty or does not resolve. If the two texts are byte-identical, say so and stop, because the trial would measure noise.
+4. **Name the command.** Use `--command`, or the shared basename of the two paths. Stop and ask for `--command` if neither gives one name.
+5. **Open the trial directory.** Use `~/.my-command/ab/&lt;trial&gt;/`, where `&lt;trial&gt;` is `&lt;command&gt;-&lt;UTC timestamp to the second&gt;`. It sits outside every checkout, so nothing from the trial can be committed by accident. Write each version there as `a.md` and `b.md` with `Write`.
+
+State the trial back in one line: the mode, the command, both refs with their line counts, the fixture with its short sha or the scenario name, and the argument string.
+
+## Step 2 — Prepare one workspace per arm
+
+**Worktree mode.** Run two calls, one per arm:
+
+```bash
+my-command-tools worktree begin --branch ab/&lt;trial&gt;-a --base &lt;fixture sha&gt; --bootstrap
+my-command-tools worktree begin --branch ab/&lt;trial&gt;-b --base &lt;fixture sha&gt; --bootstrap
+```
+
+Each arm gets its own throwaway branch under `ab/`, because git refuses to check out one branch in two worktrees. Starting both from the same sha keeps the fixture identical. `my-command-tools pr` always previews a branch under `ab/` outside the sandbox root, so an arm that forgets `--dry-run` still pushes nothing. Keep each reported `path`. If either bootstrap fails, tear down what was made (Step 6) and stop: an arm without dependencies fails for a reason that has nothing to do with its text.
+
+**Scenario mode.** Arm A works in sandbox `a`, and arm B in sandbox `b`.
+
+1. **Check both sandboxes.** Run `my-command-tools sandbox status`. If either sandbox reports `repo: "absent"`, or a `local.state` other than `"clone"`, run `my-command-tools sandbox init`. If `init` refuses a clone path, stop and report it. Never move or delete what is there yourself.
+2. **Reset both to the scenario.** Run `my-command-tools sandbox reset --scenario &lt;name&gt;`. One call resets both. If it fails, stop and report the arm and the `stderr` it names: an unknown scenario or a broken reset gives both arms a start that is not the trial's.
+3. **Keep each sandbox's fields** from the reset report: `clone`, `env`, `nameWithOwner`, `url`, `defaultBranch`, the PRs the scenario seeded under `reset.prs`, and `reset.mainSha` as that arm's start sha.
+
+The verb clones over SSH through `MY_COMMAND_GIT_HOST`, or `github.com` when it is unset. On a device where plain `github.com` signs in as another account, the user sets it to their `~/.ssh/config` alias for the owner's key. Read it from the environment, and never pass a host of your own.
+
+## Step 3 — Run both arms at once, isolated
+
+Send both dispatches **in one message**, so they run concurrently and neither can be shaped by the other's result. Each is an `Agent` call with `subagent_type: "mycommand-ab-runner"`. The definition already carries the rules for both modes: follow only the given text, work only in the given path, publish as the mode allows, count refusals, close as the text says, and append an `ab-report` block. So the brief for each arm holds this arm's specifics and nothing else:
+
+- the mode, `worktree` or `scenario`;
+- the path to work in: the worktree `path`, or the sandbox `clone`, by absolute path;
+- in scenario mode, the sandbox's `env` as `KEY=value` lines to set on every Bash call, and its `nameWithOwner` as the only repo it may publish to;
+- the invocation as the user would have typed it: `/&lt;command&gt; &lt;args&gt;`;
+- the version's full text, inside a fenced block, introduced as the instructions for that invocation.
+
+Never put the other arm's text, ref, path, or repo in a brief. Never say which arm is A or which is the baseline. An arm that knows it is the challenger is no longer measuring the text alone. A sandbox repo's name carries its arm letter, and that letter says nothing about which version is which, so do not explain it.
+
+## Step 4 — Collect each run
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+For each arm, record:
+
+- **Output, in worktree mode.** If the arm ran `my-command-tools pr`, the preview is at `&lt;git dir&gt;/my-command/pr-dry-run.json`, where `&lt;git dir&gt;` is `git -C &lt;path&gt; rev-parse --absolute-git-dir`. Its `title` and `body` are the output, and its `action` says whether it would create or update. Without a preview, the output is the arm's final message with the `ab-report` block removed. Also record the arm's commits, with `git -C &lt;path&gt; log --oneline &lt;sha&gt;..HEAD`.
+- **Output, in scenario mode.** Run `git -C &lt;clone&gt; fetch origin` in its own call. List the arm's PRs with `gh pr list --repo &lt;nameWithOwner&gt; --state all --json number,url,title,body,state,headRefName --limit 50`, and keep the ones the scenario did not seed under `reset.prs`. For each kept PR, record its number, URL, state, and CI with `gh pr checks &lt;number&gt; --repo &lt;nameWithOwner&gt; --json name,state,link`; a PR with no checks has CI `none`. The output is the arm's final message with the `ab-report` block removed, followed by each kept PR's title and body. If `gh` cannot see a private sandbox, run `my-command-tools identity --select --cwd &lt;clone&gt;` once and retry.
+- **The arm's full diff ranges**, for the judge in Step 5. In worktree mode it is `&lt;sha&gt;...HEAD`. In scenario mode it is `&lt;start sha&gt;...origin/&lt;defaultBranch&gt;`, which is what the arm merged, plus `origin/&lt;defaultBranch&gt;...refs/ab/pr-&lt;number&gt;` for each kept PR still open, after `git -C &lt;clone&gt; fetch origin pull/&lt;number&gt;/head:refs/ab/pr-&lt;number&gt;` in its own call.
+- **Turns, tokens, and duration**, from the usage the `Agent` result reports. Turns are its tool-use count. Write `unknown` for a figure the result does not carry, and never estimate one.
+- **Refusals**, from the arm's `ab-report` block: the count and each first line.
+- **Close.** Decide `correct` or `wrong`, with the reason. It is correct when the last non-blank line before the `ab-report` block is `RETURN /&lt;command&gt;`, with or without a namespace prefix, and the arm reported an outcome rather than stopping mid-step. A missing marker, a different command's marker, or a final message that ends on a question is `wrong`.
+- **Skipped publishes**, from the `ab-report` block.
+
+An arm that crashed, timed out, or returned no `ab-report` block is still a result. Record what it did produce and mark the missing fields `none`.
+
+## Step 5 — Judge blind
+
+Flip a coin with `echo $((RANDOM % 2))`. On `0`, A is shown as Output 1. On `1`, B is. Write down the mapping and keep it out of the judge's brief.
+
+**Write each arm's full diff under its output number**, one call per arm:
+
+```bash
+my-command-tools ab-diff --cwd &lt;path or clone&gt; --range &lt;range&gt; [--range &lt;range&gt; …] --redact &lt;name&gt; [--redact &lt;name&gt; …] --out ~/.my-command/ab/&lt;trial&gt;/output-&lt;n&gt;.diff
+```
+
+Pass every range Step 4 recorded for that arm, in order. Redact every name that could reveal either arm, in both calls: both `ab/&lt;trial&gt;-a|b` branches, the trial name, both worktree paths or clones, and both sandboxes' `nameWithOwner` and bare repo names. The verb runs `git diff --no-prefix`, so no `a/` or `b/` path prefix reaches the judge either. Scrub each output's text the same way, and replace every PR URL in it with `&lt;redacted&gt;`.
+
+Dispatch one `Agent` call with `subagent_type: "mycommand-ab-judge"`. The brief holds:
+
+- the invocation `/&lt;command&gt; &lt;args&gt;`, and the starting point: in worktree mode what the fixture changes (`git diff --stat &lt;defaultBranch&gt;...&lt;fixture sha&gt;`, or that the fixture is the default branch itself), and in scenario mode the scenario's name;
+- the rubric (`--rubric`, or the default from Flags);
+- **Output 1** and **Output 2**, each as collected in Step 4 and scrubbed, with its diff's `files` and the path of its `output-&lt;n&gt;.diff` to `Read` whole.
+
+Leave out the refs, both command texts, the line counts, the metrics, the PR URLs, and the words A, B, baseline, old, new, minimal, or any branch or repo name that hints at a version. Each of those is a label.
+
+Map the judge's `1`, `2`, or `tie` back to `a`, `b`, or `tie` through the coin.
+
+## Step 6 — Report, take the pick, record, tear down
+
+**Print the report.** Lead with one line naming the command, the fixture or scenario, and the judge's verdict in A/B terms. Then:
+
+```text
+| | A — &lt;refA&gt; | B — &lt;refB&gt; |
+|---|---|---|
+| instructions | &lt;n&gt; lines | &lt;n&gt; lines |
+| turns (tool uses) | | |
+| tokens | | |
+| duration | | |
+| refusals | | |
+| close | correct / wrong: &lt;reason&gt; | |
+| skipped publishes | | |
+| pr action | create / update / none | |
+| prs | [#&lt;n&gt;](&lt;url&gt;) &lt;state&gt;, … | |
+| ci | &lt;pass / fail / none&gt; per PR, linked to the PR's checks page | |
+| diff | each PR's files page, linked, then output-&lt;n&gt;.diff | |
+```
+
+The `pr action` row is worktree mode's and the `prs` and `ci` rows are scenario mode's; drop the rows the mode does not fill. Each PR link comes from that arm's own sandbox repo, so the two columns link two different repos side by side.
+
+After the table, print each output whole under `### A — output` and `### B — output`, one after the other, unscrubbed. A terminal cannot show two bodies side by side, and a truncated body cannot be judged. Then print the judge's verdict, confidence, and reasons, and say which output was shown as Output 1.
+
+**Take the pick.** Ask with one `AskUserQuestion`: A, B, Tie, or Don't record. Your pick is the label, and the judge's verdict is only a feature of it. So ask after printing the verdict and never before, and never fill the pick in yourself. Where no answer can be collected, as in a background run or a dismissed question, record nothing. Say that the trial file is kept and give the command that records it later.
+
+**Record it.** Write `~/.my-command/ab/&lt;trial&gt;/trial.json` with `Write`:
+
+```json
+{
+  "command": "&lt;command&gt;",
+  "args": "&lt;args&gt;",
+  "mode": "worktree",
+  "fixture": { "branch": "&lt;fixture&gt;", "sha": "&lt;sha&gt;" },
+  "scenario": null,
+  "rubric": "&lt;rubric or null&gt;",
+  "versions": {
+    "a": { "ref": "&lt;refA&gt;", "lines": 0 },
+    "b": { "ref": "&lt;refB&gt;", "lines": 0 }
+  },
+  "runs": {
+    "a": { "output": "&lt;output&gt;", "toolUses": 0, "tokens": 0, "durationMs": 0, "refusals": 0, "close": "correct", "closeReason": "", "skipped": [], "prAction": "create", "prs": [], "diff": "&lt;path&gt;" },
+    "b": { "output": "&lt;output&gt;", "toolUses": 0, "tokens": 0, "durationMs": 0, "refusals": 0, "close": "correct", "closeReason": "", "skipped": [], "prAction": "create", "prs": [], "diff": "&lt;path&gt;" }
+  },
+  "judge": { "shownFirst": "a", "verdict": "a", "confidence": "medium", "reasons": ["…"] },
+  "pick": "b"
+}
+```
+
+In scenario mode, `mode` is `"scenario"`, `fixture` is `null`, `scenario` is `{ "name": "&lt;name&gt;", "repos": { "a": "&lt;nameWithOwner&gt;", "b": "&lt;nameWithOwner&gt;" }, "starts": { "a": "&lt;sha&gt;", "b": "&lt;sha&gt;" } }`, `prAction` is `null`, and each run's `prs` holds `{ "number", "url", "state", "ci" }` per kept PR. A figure Step 4 could not read is `null`, never `0`. On a pick, run `my-command-tools jev-record label --file ~/.my-command/ab/&lt;trial&gt;/trial.json`. It writes the trial as a `kind: "ab"` session in the same keep as the recorded Jev exchanges, so the labelled corpus stays one store. Report the `session` and whether your pick agreed with the judge. Under Don't record, or with no answer, leave `pick` out of the file and print the `jev-record label` command to run once it is set.
+
+**Tear down, in worktree mode.** The arm branches were never pushed, by design, so `worktree end` needs `--force` here and only here:
+
+```bash
+my-command-tools worktree end --branch ab/&lt;trial&gt;-a --force --drop-shots
+my-command-tools worktree end --branch ab/&lt;trial&gt;-b --force --drop-shots
+```
+
+Then delete each branch in its own call: `git branch -D ab/&lt;trial&gt;-a`, then `git branch -D ab/&lt;trial&gt;-b`. A worktree that refuses because a live session still holds it is reported as left in place, not forced.
+
+**Tear down, in scenario mode**, once the pick question has resolved, whatever the answer. Close each kept PR still open with `gh pr close &lt;number&gt; --repo &lt;nameWithOwner&gt; --delete-branch`, one call per PR. Then run `my-command-tools sandbox reset --scenario &lt;name&gt;`, which puts both sandboxes back. The closed and merged PRs stay readable at the URLs the report linked. A close or a reset that fails is reported with the sandbox left as it stands, and is never retried with a force. Never run `sandbox destroy` from here.
+
+Everything Step 1 wrote stays in `~/.my-command/ab/&lt;trial&gt;/`. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Notes
+
+- **Worktree mode publishes nothing, and scenario mode publishes only into its two sandbox repos.** Neither arm, nor this run, writes to a hosted store, a ticket tracker, a chat, or any other repo. The only record is the local keep.
+- **`pr`'s `ab/` preview is scoped to worktree mode.** The verb previews a branch under `ab/` unless the repo lives under the sandbox root: `$MY_COMMAND_SANDBOX_ROOT`, then `root` in `~/.my-command/ab/config.json`, else `~/.my-command/ab/sandboxes`. A scenario arm's PR is real whatever its branch is called. A sandbox kept under `sandbox --root &lt;dir&gt;` needs that directory exported as `MY_COMMAND_SANDBOX_ROOT`, or set as the config file's `root`, too.
+- **One trial is one sample.** A single run of an agent is noisy, so say so when the outputs are close, and suggest running the trial again before the pick is read as a trend.
+- **This is a CLI command.** The trial files and the `kind: "ab"` sessions are what a later UI would read. Nothing here builds one.
+- &lt;!-- include: shared/classifier-refusal.md --&gt;A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head &lt;file&gt;; ls -l &lt;dir&gt;`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! &lt;command&gt;`.&lt;!-- /include --&gt;
+
+## Step 7 — Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+
+Lead with the judge's verdict, your pick, and the recorded `session`, or with what stopped the trial.
+</script>
+
+<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","runA":"../index.html#/agents/mycommand-ab-runner","runB":"../index.html#/agents/mycommand-ab-runner","diff":"../index.html#/tools/ab-diff","judge":"../index.html#/agents/mycommand-ab-judge"}</script>
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How an /ab trial compares two versions of a command";
+const SUB = "A walkthrough of src/commands/ab.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const BACK = { href: '../index.html#/ab', label: 'Back to guide' };
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"ab.md"}};
+const NODES = [
+  {"id":"ab","label":"/ab","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":781,"y":111},
+  {"id":"runA","label":"mycommand-ab-runner (A)","kind":"agent","x":851,"y":259},
+  {"id":"runB","label":"mycommand-ab-runner (B)","kind":"agent","x":656,"y":378},
+  {"id":"diff","label":"my-command-tools ab-diff","kind":"verb","x":344,"y":378},
+  {"id":"judge","label":"mycommand-ab-judge","kind":"agent","x":149,"y":259},
+  {"id":"fetch","label":"git fetch origin","kind":"git","x":219,"y":111},
+];
+const EDGES = [
+  {"id":"e_state","from":"ab","to":"state","label":"state"},
+  {"id":"e_fetch","from":"ab","to":"fetch","label":"fetch origin"},
+  {"id":"e_wt","from":"ab","to":"wt","label":"worktree begin / end --force"},
+  {"id":"e_a","from":"ab","to":"runA","label":"Agent: mycommand-ab-runner"},
+  {"id":"e_b","from":"ab","to":"runB","label":"Agent: mycommand-ab-runner"},
+  {"id":"e_diff","from":"ab","to":"diff","label":"ab-diff --redact --out"},
+  {"id":"e_judge","from":"ab","to":"judge","label":"Agent: mycommand-ab-judge"},
+];
+const STEPS = [
+  {"t":"The run reads live state and fetches","b":"\u003ccode>my-command-tools state\u003c/code> reports the root, the branch and the default branch. \u003ccode>git fetch origin\u003c/code> goes in its own call, so both \u003ccode>origin/…\u003c/code> revisions are current before either is read.","nodes":["ab","state","fetch"],"edges":["e_state","e_fetch"],"packets":[{"p":["e_state","e_fetch"],"c":"req"}],"ui":{"user":"/ab origin/main:src/commands/pr.md chore/pr-minimal:src/commands/pr.md --fixture feat/some-branch --","status":"STEP 1/7"},"code":{"f":"md","m":["## Step 1 — Resolve the trial","1. **Read live state.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:31"}},
+  {"t":"The fixture is pinned to one commit","b":"In worktree mode the fixture branch resolves to a sha with \u003ccode>git rev-parse --verify\u003c/code>, and both arms start from that sha, so a branch that moves mid-trial cannot give one arm a different start.","nodes":["ab"],"edges":[],"ui":{"status":"STEP 1/7"},"code":{"f":"md","m":["2. **Pin the fixture, in worktree mode.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:34"}},
+  {"t":"Each arm gets its own workspace","b":"Two \u003ccode>worktree begin\u003c/code> calls, one per arm, both cut from the pinned sha. Under \u003ccode>--scenario\u003c/code> each arm gets a sandbox GitHub repo instead, where it may open and merge real PRs.","nodes":["ab","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["## Step 2 — Prepare one workspace per arm","**Worktree mode.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:41"}},
+  {"t":"Both arms run at once, in one message","b":"Two \u003ccode>mycommand-ab-runner\u003c/code> subagents are sent in the same message, so they run concurrently and neither sees the other’s result. Each gets only its own version of the command as instructions.","nodes":["ab","runA","runB"],"edges":["e_a","e_b"],"packets":[{"p":["e_a","e_b"],"c":"req"}],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["## Step 3 — Run both arms at once, isolated","Send both dispatches **in one message**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:60"}},
+  {"t":"Each run’s output and cost are recorded","b":"For each arm: its output, its diff ranges, turns, tokens and duration from the \u003ccode>Agent\u003c/code> result, its refusals, and whether it closed with \u003ccode>RETURN\u003c/code>. A figure the result does not carry is written \u003ccode>unknown\u003c/code>, never estimated.","nodes":["ab","runA","runB"],"edges":[],"packets":[{"p":["-e_a"],"c":"res"},{"p":["-e_b"],"c":"res"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["## Step 4 — Collect each run","- **Turns, tokens, and duration**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:72"}},
+  {"t":"A crashed arm is still a result","b":"An arm that crashed, timed out or returned no \u003ccode>ab-report\u003c/code> block is not dropped. What it did produce is recorded, and each missing field is marked \u003ccode>none\u003c/code>.","nodes":["ab","runB"],"edges":["e_b"],"packets":[{"p":["-e_b"],"c":"err"}],"ui":{"error":"arm B returned no ab-report block; missing fields recorded as none (example)","status":"STEP 4/7"},"code":{"f":"md","m":["An arm that crashed, timed out, or returned no `ab-report` block is still a result."]},"claim":{"kind":"code","ref":"src/commands/ab.md:93"}},
+  {"t":"A coin hides which output is which","b":"A coin flip maps A and B to Output 1 and Output 2. \u003ccode>ab-diff\u003c/code> writes each arm’s full diff under its output number, with names redacted, and the mapping stays out of the judge’s brief.","nodes":["ab","diff"],"edges":["e_diff"],"packets":[{"p":["e_diff"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Judge blind","Flip a coin with","my-command-tools ab-diff --cwd"]},"claim":{"kind":"code","ref":"src/commands/ab.md:95"}},
+  {"t":"A blind judge returns a verdict","b":"One \u003ccode>mycommand-ab-judge\u003c/code> subagent reads both outputs under their numbers and returns a verdict, a confidence and its reasons. Its definition holds only \u003ccode>Read\u003c/code>.","nodes":["ab","judge"],"edges":["e_judge"],"packets":[{"p":["e_judge"],"c":"req"},{"p":["-e_judge"],"c":"res"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Judge blind"]},"claim":{"kind":"code","ref":"src/commands/ab.md:95"}},
+  {"t":"The report, then your pick","b":"A side-by-side table and both outputs whole, then the verdict. Only after that does one question ask for your pick: A, B, Tie or Don’t record. The pick is the label; the verdict is only a feature of it.","nodes":["ab"],"edges":[],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Report, take the pick, record, tear down","**Take the pick.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:117"}},
+  {"t":"Record it, then tear down","b":"The trial is written to \u003ccode>~/.my-command/ab/&lt;trial&gt;/trial.json\u003c/code>. The arm branches were never pushed, so \u003ccode>worktree end\u003c/code> takes \u003ccode>--force\u003c/code> here and only here.","nodes":["ab","wt"],"edges":["e_wt"],"packets":[{"p":["e_wt"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["**Record it.**","**Tear down, in worktree mode.**"]},"claim":{"kind":"code","ref":"src/commands/ab.md:143"}},
+  {"t":"Close in a text-only turn","b":"The last message has text and no tool call, and ends with \u003ccode>RETURN /ab\u003c/code>. The verdict and the pick are examples.","nodes":["ab"],"edges":[],"ui":{"reply":"Judge picked B (the five-line /pr) on fixture feat/some-branch; you agreed. Trial recorded. RETURN /ab","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/ab.md:189"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
+  }
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
+  }
+  svg.append(...labels);
+}
+
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
+})();
+</script>
+</body>
+</html>

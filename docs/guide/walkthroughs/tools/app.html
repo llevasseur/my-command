@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How my-command-tools app boots the app and stops it again</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
+<main class="grid">
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<script type="text/plain" id="src-a">
+export function runContract(root) {
+// …
+  const r = exec('bash', [script, '--print-verify-contract'], { cwd: root });
+// …
+function bootCommand(root, given, contract) {
+  if (given) return { boot: given, source: 'flag' };
+  if (contract?.boot) return { boot: contract.boot, source: 'contract' };
+// …
+  const found = DETECTED.find((name) =&gt; name in scripts);
+// …
+async function start(ctx, root) {
+// …
+  if (statics.length) return startStatic(ctx, root, statics);
+// …
+  const port = Number.isInteger(requested) &amp;&amp; requested &gt; 0 ? requested : await ephemeralPort();
+// …
+  await stopRecorded(record);
+// …
+  const child = spawn(boot, {
+// …
+    env: { ...process.env, PORT: String(port), BROWSER: 'none' },
+// …
+  if (pid) writeFileSync(record, `${JSON.stringify({ root, pid, port, log, boot, startedAt: started }, null, 2)}\n`);
+// …
+    const logged = portFromLog(log);
+// …
+    if (await responds(health)) {
+// …
+    if (pid &amp;&amp; !alive(pid)) break;
+// …
+    answer.reason = `the app did not answer ${health} within ${Math.round(timeoutMs / 1000)}s — read ${log}`;
+// …
+async function stopRecorded(record) {
+// …
+  if (pid &amp;&amp; alive(pid)) targets.push(pid);
+// …
+  if (port) for (const listener of listenersOn(port)) if (!targets.includes(listener)) targets.push(listener);
+// …
+    records.push(recordPath(root), recordPath(root, 'static'));
+// …
+  return { root, stopped, ports, already: stopped.length === 0 };
+// …
+  if (sub === 'start') return start(ctx, root);
+  if (sub === 'stop') return stop(ctx, root);
+</script>
+<script type="text/plain" id="full-a">
+// `app start|stop` — boot the repo's own app for a verification round, then stop it again.
+//
+// `verify` runs the repo's gates; this runs the repo's *app*, which is what a closed-loop
+// check needs and what nothing else here provided. The pid and port are recorded at start,
+// so `stop` never has to guess: `worktree reap` matches on a command line containing the
+// worktree path and misses a dev server whose argv does not name it, and under `/task --here`
+// there is no worktree for it to scan at all. A recorded pid closes both gaps.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, relative, resolve as resolvePath, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bool, list, str } from '../lib/flags.mjs';
+import { asRecord, recordOrEmpty } from '../lib/json.mjs';
+import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
+import { repoRoot } from '../lib/repo.mjs';
+
+export const usage = `app start [--boot &lt;cmd&gt;] [--health &lt;url&gt;] [--port &lt;n&gt;] [--timeout &lt;s&gt;] [--cwd &lt;path&gt;]
+app start --static &lt;path&gt;... [--port &lt;n&gt;] [--timeout &lt;s&gt;] [--cwd &lt;path&gt;]
+app stop [--port &lt;n&gt;] [--all] [--cwd &lt;path&gt;]
+
+Boot this repo's app on an ephemeral port and stop it again.
+
+  start   Spawn the boot command detached, wait for the health probe, and record the
+          pid and port. Prints {pid, port, url, log, healthy, ms}.
+  stop    Stop what start recorded, and anything still listening on its port.
+          Idempotent. Prints {stopped: [pid], already: bool}. Stops a --static
+          server too.
+
+  --static &lt;path&gt;  Serve static files instead of booting the app: the deepest directory
+                   holding every path given, read-only on 127.0.0.1. Repeatable; a path is
+                   a file or a directory. Needs no run contract and no repo config, and
+                   runs beside a booted app rather than replacing it. Prints the same
+                   {pid, port, url, ...} plus \`served\` and \`pages\`, one URL per .html
+                   file given.
+
+  --boot &lt;cmd&gt;     Boot command. Default: the run contract, else a detected dev script.
+  --health &lt;url&gt;   Health probe. Default: the run contract's, else the booted origin.
+  --port &lt;n&gt;       Use this port instead of an ephemeral one.
+  --timeout &lt;s&gt;    Health-wait ceiling (default 90).
+  --all            stop: every app this device recorded, not just this repo's.
+  --cwd &lt;path&gt;     Run against a different directory.
+
+The pid is recorded because argv is not reliable evidence: a dev server re-exec'd by its
+own watcher can drop the worktree path from its command line, and \`worktree reap\` finds
+it by that path. \`stop\` reads the record instead, and sweeps the port as a second pass.`;
+
+/** Boot scripts to look for, in the order a repo most likely means them. */
+const DETECTED = ['dev', 'start', 'preview'];
+
+/** @type {[string, string][]} */
+const LOCKFILES = [
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['package-lock.json', 'npm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lockb', 'bun'],
+];
+
+/** Seconds to wait for the health probe before reporting the boot unhealthy. */
+const DEFAULT_TIMEOUT_SECONDS = 90;
+
+/** How often the health wait retries. In-process, so no agent is sleeping. */
+const PROBE_MS = 300;
+
+/** Where the pid/port records live. One file per repo root. */
+function appDir() {
+  return join(process.env.MY_COMMAND_APP_DIR ?? tmpdir(), 'my-command-app');
+}
+
+/**
+ * A record filename derived from the repo root, so two worktrees of one repo — and the main
+ * checkout beside them — each get their own and never stop each other's server.
+ * @param {string} root @returns {string}
+ */
+function recordPath(root, kind = '') {
+  const name = root.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return join(appDir(), `${name}${kind ? `-${kind}` : ''}.json`);
+}
+
+/** The static server `--static` spawns, beside this file's directory. */
+const STATIC_SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'static-server.mjs');
+
+/**
+ * The deepest directory holding every one of `paths`, each absolute.
+ * @param {string[]} paths @returns {string}
+ */
+export function commonDir(paths) {
+  const dirs = paths.map((path) =&gt; (existsSync(path) &amp;&amp; statSync(path).isDirectory() ? path : dirname(path)));
+  let common = dirs[0];
+  for (const dir of dirs.slice(1)) {
+    while (common !== dir &amp;&amp; !dir.startsWith(common.endsWith(sep) ? common : common + sep)) {
+      const up = dirname(common);
+      if (up === common) break;
+      common = up;
+    }
+  }
+  return common;
+}
+
+/**
+ * Serve the given pages' directory, record it, and wait until it answers.
+ *
+ * Recorded under its own name so it runs beside a booted app: `start` stops whatever its own
+ * record names before it spawns.
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} root @param {string[]} given
+ * @returns {Promise&lt;Record&lt;string, unknown&gt;&gt;}
+ */
+async function startStatic(ctx, root, given) {
+  const paths = given.map((path) =&gt; resolvePath(root, path));
+  const missing = paths.filter((path) =&gt; !existsSync(path));
+  if (missing.length) throw new UsageError(`--static names nothing on disk: ${missing.join(', ')}`, { usage });
+  const served = commonDir(paths);
+
+  const requested = Number(str(ctx.flags.port));
+  const port = Number.isInteger(requested) &amp;&amp; requested &gt; 0 ? requested : await ephemeralPort();
+  const dir = appDir();
+  mkdirSync(dir, { recursive: true });
+  const log = join(dir, `${Date.now()}-${process.pid}-static.log`);
+  const record = recordPath(root, 'static');
+  await stopRecorded(record);
+
+  const started = Date.now();
+  const child = spawn(process.execPath, [STATIC_SERVER, served, String(port)], {
+    cwd: served,
+    detached: true,
+    stdio: ['ignore', openSync(log, 'a'), openSync(log, 'a')],
+  });
+  child.unref();
+  const pid = child.pid ?? null;
+  const boot = `node static-server.mjs ${served} ${port}`;
+  if (pid) writeFileSync(record, `${JSON.stringify({ root, pid, port, log, boot, startedAt: started }, null, 2)}\n`);
+
+  const url = `http://127.0.0.1:${port}`;
+  const seconds = Number(str(ctx.flags.timeout));
+  const timeoutMs = (Number.isFinite(seconds) &amp;&amp; seconds &gt; 0 ? seconds : DEFAULT_TIMEOUT_SECONDS) * 1000;
+  let healthy = false;
+  while (Date.now() - started &lt; timeoutMs) {
+    if (await responds(`${url}/`)) {
+      healthy = true;
+      break;
+    }
+    if (pid &amp;&amp; !alive(pid)) break;
+    await pause(PROBE_MS);
+  }
+
+  const pages = paths
+    .filter((path) =&gt; ['.html', '.htm'].includes(extname(path).toLowerCase()))
+    .map((path) =&gt; `${url}/${relative(served, path).split(sep).map(encodeURIComponent).join('/')}`);
+  /** @type {Record&lt;string, unknown&gt;} */
+  const answer = {
+    root,
+    pid,
+    port,
+    url,
+    served,
+    pages,
+    log,
+    healthy,
+    ms: Date.now() - started,
+    boot,
+    bootSource: 'static',
+    record,
+  };
+  if (!healthy) answer.reason = `the static server did not answer ${url}/ — read ${log}`;
+  return answer;
+}
+
+/** @param {string} root @returns {string} */
+function packageManager(root) {
+  for (const [lock, pm] of LOCKFILES) if (existsSync(join(root, lock))) return pm;
+  return 'npm';
+}
+
+/** @param {string} root @returns {Record&lt;string, string&gt;} */
+function scriptsOf(root) {
+  const pkg = join(root, 'package.json');
+  if (!existsSync(pkg)) return {};
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(pkg, 'utf8'));
+  } catch {
+    return {};
+  }
+  /** @type {Record&lt;string, string&gt;} */
+  const scripts = {};
+  for (const [name, command] of Object.entries(recordOrEmpty(asRecord(manifest)?.scripts))) {
+    scripts[name] = String(command);
+  }
+  return scripts;
+}
+
+/**
+ * The repo's run contract, when its bootstrap script declares one. A bootstrap without the
+ * flag, or no bootstrap at all, answers null and detection takes over. `api` is read by the
+ * verifier's `http` tier, not here: `{suite, report?, journal?}`, ADR 0035.
+ * @param {string} root
+ * @returns {{boot?: string, stop?: string, health?: string, login?: unknown, routes?: unknown, api?: {suite: string, report?: string, journal?: string[]}} | null}
+ */
+export function runContract(root) {
+  const script = join(root, 'scripts', 'bootstrap-worktree.sh');
+  if (!existsSync(script)) return null;
+  const r = exec('bash', [script, '--print-verify-contract'], { cwd: root });
+  if (!r.ok || !r.stdout) return null;
+  try {
+    const parsed = asRecord(JSON.parse(r.stdout));
+    return parsed ? /** @type {Record&lt;string, never&gt;} */ (parsed) : null;
+  } catch {
+    // A bootstrap that does not recognise the flag prints its usage instead of JSON.
+    return null;
+  }
+}
+
+/**
+ * The command that boots this repo. Explicit flag, then the run contract, then the first
+ * detected script — and nothing invented if none of those answer.
+ * @param {string} root @param {string | undefined} given
+ * @param {{boot?: string} | null} contract
+ * @returns {{boot: string, source: string}}
+ */
+function bootCommand(root, given, contract) {
+  if (given) return { boot: given, source: 'flag' };
+  if (contract?.boot) return { boot: contract.boot, source: 'contract' };
+  const scripts = scriptsOf(root);
+  const found = DETECTED.find((name) =&gt; name in scripts);
+  if (found) return { boot: `${packageManager(root)} run ${found}`, source: `package.json:${found}` };
+  throw new ToolkitError(
+    'no boot command — pass --boot, or give the repo a run contract (`scripts/bootstrap-worktree.sh --print-verify-contract`) or a dev/start/preview script',
+    { root, tried: DETECTED },
+  );
+}
+
+/**
+ * A port the kernel just told us is free. Bound and released rather than picked at random:
+ * a guessed port collides with whatever the last round left behind.
+ * @returns {Promise&lt;number&gt;}
+ */
+function ephemeralPort() {
+  return new Promise((resolve, reject) =&gt; {
+    const server = createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () =&gt; {
+      // A pipe address is a string and carries no port, so `?.port` is the whole parse.
+      const port = Number(/** @type {{port?: number}} */ (server.address())?.port ?? 0);
+      server.close(() =&gt; (port ? resolve(port) : reject(new ToolkitError('could not reserve a port'))));
+    });
+  });
+}
+
+/**
+ * Not unref'd: the health wait and the SIGTERM grace period are the only pending work while
+ * they run, so an unref'd timer lets Node exit mid-wait — on CI that cancelled these tests.
+ * @param {number} ms @returns {Promise&lt;void&gt;}
+ */
+function pause(ms) {
+  return new Promise((resolve) =&gt; setTimeout(resolve, ms));
+}
+
+/**
+ * The port the server actually bound, read out of its own startup output. The reserved port
+ * is a request, not a promise: a dev server told a port is taken picks another and says so
+ * only in the log, and probing the port we asked for would then verify nothing.
+ * @param {string} log @returns {number | null}
+ */
+export function portFromLog(log) {
+  let text = '';
+  try {
+    text = readFileSync(log, 'utf8');
+  } catch {
+    return null;
+  }
+  const match = text.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0):(\d+)/i);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Whether the app answers. Any HTTP status counts: a 404 on the probe path still proves a
+ * server is listening and serving, which is the question this asks.
+ * @param {string} url @returns {Promise&lt;boolean&gt;}
+ */
+async function responds(url) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() =&gt; controller.abort(), 2000);
+    try {
+      await fetch(url, { signal: controller.signal, redirect: 'manual' });
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return false;
+  }
+}
+
+/** @param {number} pid @returns {boolean} */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Everything listening on `port`, by pid. The second pass `stop` makes: a boot command that
+ * hands off to a grandchild in a new process group outlives the group kill, and the port is
+ * what it is still holding.
+ * @param {number} port @returns {number[]}
+ */
+function listenersOn(port) {
+  const r = exec('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN']);
+  if (!r.ok) return [];
+  return r.stdout
+    .split('\n')
+    .map((line) =&gt; Number(line.trim()))
+    .filter((pid) =&gt; Number.isInteger(pid) &amp;&amp; pid &gt; 0);
+}
+
+/**
+ * SIGTERM the whole process group, then SIGKILL whatever ignored it. The group, not the pid:
+ * `pnpm dev` is a wrapper whose child is the actual server, and killing only the wrapper
+ * orphans the thing holding the port.
+ * @param {number[]} pids @returns {Promise&lt;number[]&gt;}
+ */
+async function stopPids(pids) {
+  /** @type {number[]} */
+  const signalled = [];
+  for (const pid of pids) {
+    let sent = false;
+    // The group first — `start` spawns detached, so the child is its own group leader.
+    try {
+      process.kill(-pid, 'SIGTERM');
+      sent = true;
+    } catch {
+      // No group under it, or already gone.
+    }
+    try {
+      process.kill(pid, 'SIGTERM');
+      sent = true;
+    } catch {
+      // Already gone.
+    }
+    if (sent) signalled.push(pid);
+  }
+  for (let waited = 0; waited &lt; 3000 &amp;&amp; signalled.some(alive); waited += 100) await pause(100);
+  for (const pid of signalled) {
+    if (!alive(pid)) continue;
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // No group.
+    }
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Exited between the liveness check and the signal.
+    }
+  }
+  return signalled;
+}
+
+/**
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} root
+ * @returns {Promise&lt;Record&lt;string, unknown&gt;&gt;}
+ */
+async function start(ctx, root) {
+  const statics = list(ctx.flags.static);
+  if (statics.length) return startStatic(ctx, root, statics);
+  const contract = runContract(root);
+  const { boot, source } = bootCommand(root, str(ctx.flags.boot), contract);
+
+  const requested = Number(str(ctx.flags.port));
+  const port = Number.isInteger(requested) &amp;&amp; requested &gt; 0 ? requested : await ephemeralPort();
+
+  const dir = appDir();
+  mkdirSync(dir, { recursive: true });
+  const log = join(dir, `${Date.now()}-${process.pid}.log`);
+  const record = recordPath(root);
+
+  // Anything already recorded for this root is last round's server. Stop it first, or the
+  // record is overwritten and that process becomes unreachable to every later `stop`.
+  await stopRecorded(record);
+
+  const started = Date.now();
+  const child = spawn(boot, {
+    cwd: root,
+    shell: true,
+    detached: true,
+    stdio: ['ignore', openSync(log, 'a'), openSync(log, 'a')],
+    // PORT is what nearly every JS dev server reads; the log is what settles the truth below.
+    env: { ...process.env, PORT: String(port), BROWSER: 'none' },
+  });
+  child.unref();
+  const pid = child.pid ?? null;
+
+  if (pid) writeFileSync(record, `${JSON.stringify({ root, pid, port, log, boot, startedAt: started }, null, 2)}\n`);
+
+  const seconds = Number(str(ctx.flags.timeout));
+  const timeoutMs = (Number.isFinite(seconds) &amp;&amp; seconds &gt; 0 ? seconds : DEFAULT_TIMEOUT_SECONDS) * 1000;
+
+  let bound = port;
+  let url = `http://localhost:${bound}`;
+  // Rebase the contract's health URL to the requested port; a strict-binding server never logs another.
+  let health = str(ctx.flags.health) ?? (contract?.health ? rebase(contract.health, port) : url);
+  let healthy = false;
+
+  while (Date.now() - started &lt; timeoutMs) {
+    // The log is re-read each pass: the real port often appears seconds after the spawn.
+    const logged = portFromLog(log);
+    if (logged &amp;&amp; logged !== bound) {
+      bound = logged;
+      url = `http://localhost:${bound}`;
+      // A contract health path is relative to whatever port the run actually bound.
+      if (!str(ctx.flags.health) &amp;&amp; contract?.health) health = rebase(contract.health, bound);
+      else if (!str(ctx.flags.health) &amp;&amp; !contract?.health) health = url;
+    }
+    if (await responds(health)) {
+      healthy = true;
+      break;
+    }
+    // A boot that exited is never going to answer; stop waiting out the full timeout for it.
+    if (pid &amp;&amp; !alive(pid)) break;
+    await pause(PROBE_MS);
+  }
+
+  if (pid &amp;&amp; healthy) {
+    writeFileSync(record, `${JSON.stringify({ root, pid, port: bound, log, boot, startedAt: started }, null, 2)}\n`);
+  }
+
+  const answer = {
+    root,
+    pid,
+    port: bound,
+    url,
+    health,
+    log,
+    healthy,
+    ms: Date.now() - started,
+    boot,
+    bootSource: source,
+    contract: contract ? 'declared' : 'detected',
+    record,
+    /** @type {string | undefined} */
+    reason: undefined,
+  };
+  // Only an unhealthy boot owes an explanation; JSON.stringify drops the key otherwise.
+  if (!healthy) {
+    answer.reason = `the app did not answer ${health} within ${Math.round(timeoutMs / 1000)}s — read ${log}`;
+  }
+  return answer;
+}
+
+/**
+ * Point a contract health URL at the port the run actually bound, keeping its path.
+ * @param {string} health @param {number} port @returns {string}
+ */
+function rebase(health, port) {
+  try {
+    const parsed = new URL(health);
+    parsed.port = String(port);
+    return parsed.toString();
+  } catch {
+    return health;
+  }
+}
+
+/**
+ * A start record, parsed at the one place it is read. A missing file, unparsable JSON, and a
+ * field that is not a positive integer all answer the same way, so nothing downstream has to
+ * ask what shape the record was in.
+ * @param {string} record @returns {{pid: number | null, port: number | null}}
+ */
+function readRecord(record) {
+  /** @param {unknown} value */
+  const id = (value) =&gt; {
+    const n = Number(value);
+    return Number.isInteger(n) &amp;&amp; n &gt; 0 ? n : null;
+  };
+  try {
+    const saved = recordOrEmpty(asRecord(JSON.parse(readFileSync(record, 'utf8'))));
+    return { pid: id(saved.pid), port: id(saved.port) };
+  } catch {
+    return { pid: null, port: null };
+  }
+}
+
+/**
+ * @param {string} record
+ * @returns {Promise&lt;{stopped: number[], port: number | null}&gt;}
+ */
+async function stopRecorded(record) {
+  const { pid, port } = readRecord(record);
+  /** @type {number[]} */
+  const targets = [];
+  if (pid &amp;&amp; alive(pid)) targets.push(pid);
+  // The port sweep is what catches a server the recorded pid handed off to.
+  if (port) for (const listener of listenersOn(port)) if (!targets.includes(listener)) targets.push(listener);
+
+  const stopped = await stopPids(targets);
+  try {
+    rmSync(record, { force: true });
+  } catch {
+    // Nothing to remove.
+  }
+  return { stopped, port };
+}
+
+/**
+ * @param {import('../cli.mjs').Ctx} ctx @param {string} root
+ * @returns {Promise&lt;Record&lt;string, unknown&gt;&gt;}
+ */
+async function stop(ctx, root) {
+  /** @type {string[]} */
+  const records = [];
+  if (bool(ctx.flags.all)) {
+    try {
+      for (const name of readdirSync(appDir())) if (name.endsWith('.json')) records.push(join(appDir(), name));
+    } catch {
+      // Nothing has ever started here.
+    }
+  } else {
+    records.push(recordPath(root), recordPath(root, 'static'));
+  }
+
+  /** @type {number[]} */
+  const stopped = [];
+  /** @type {number[]} */
+  const ports = [];
+  for (const record of records) {
+    const result = await stopRecorded(record);
+    for (const pid of result.stopped) if (!stopped.includes(pid)) stopped.push(pid);
+    if (result.port) ports.push(result.port);
+  }
+
+  // An explicit --port stops a server this device never recorded — the one a run left behind
+  // before this verb existed, or one started by hand.
+  const asked = Number(str(ctx.flags.port));
+  if (Number.isInteger(asked) &amp;&amp; asked &gt; 0) {
+    const extra = await stopPids(listenersOn(asked).filter((pid) =&gt; !stopped.includes(pid)));
+    for (const pid of extra) stopped.push(pid);
+    if (!ports.includes(asked)) ports.push(asked);
+  }
+
+  return { root, stopped, ports, already: stopped.length === 0 };
+}
+
+/** @param {string | undefined} cwd @returns {string} */
+function rootOrCwd(cwd) {
+  try {
+    return repoRoot(cwd);
+  } catch {
+    return resolvePath(cwd ?? process.cwd());
+  }
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx */
+export function run(ctx) {
+  const sub = ctx.positionals[0];
+  // A static page needs no repository: /artifact serves pages from a store outside any repo.
+  const root = sub === 'start' &amp;&amp; list(ctx.flags.static).length ? rootOrCwd(ctx.cwd) : repoRoot(ctx.cwd);
+  if (sub === 'start') return start(ctx, root);
+  if (sub === 'stop') return stop(ctx, root);
+  throw new UsageError(`unknown subcommand \`${sub ?? ''}\` — expected start or stop`, { usage });
+}
+</script>
+
+<script type="application/json" id="node-links">{"task":"../../index.html#/task","verifier":"../../index.html#/agents/mycommand-verifier","reap":"../../index.html#/tools/worktree"}</script>
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How my-command-tools app boots the app and stops it again";
+const SUB = "One start and one stop around a verification round. Ports, pids and URLs are examples.";
+const EXPIRES = null;
+const KEEP = '';
+const BACK = { href: '../../index.html#/tools/app', label: 'Back to guide' };
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"a":{"tab":"app.mjs"}};
+const NODES = [
+  {"id":"task","label":"/task","kind":"command","x":500,"y":50},
+  {"id":"app","label":"my-command-tools app","kind":"verb","x":500,"y":220},
+  {"id":"verifier","label":"mycommand-verifier","kind":"agent","x":820,"y":330},
+  {"id":"reap","label":"my-command-tools worktree","kind":"verb","x":180,"y":330},
+];
+const EDGES = [
+  {"id":"e_call","from":"task","to":"app","label":"app start / stop"},
+  {"id":"e_agent","from":"task","to":"verifier","label":"Agent: the url"},
+  {"id":"e_reap","from":"reap","to":"app","label":"argv match misses it"},
+];
+const STEPS = [
+  {"t":"A verification round boots the app","b":"<code>/task</code> Step 2.6 and <code>/verify</code> run <code>app start</code> before they hand the app to a verifier. With <code>--static &lt;page&gt;</code> the verb serves files instead, which is how the guide’s own pages are checked.","nodes":["task","app"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools app start"},"code":{"f":"a","m":["if (sub === 'start') return start(ctx, root);","if (statics.length) return startStatic(ctx, root, statics);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:563"}},
+  {"t":"The boot command is found, never invented","b":"<code>--boot</code> wins. Next comes the run contract, which <code>scripts/bootstrap-worktree.sh --print-verify-contract</code> prints. Then the first <code>dev</code>, <code>start</code> or <code>preview</code> script. With none of those, the verb refuses rather than guess.","nodes":["app"],"edges":[],"code":{"f":"a","m":["if (given) return { boot: given, source: 'flag' };","if (contract?.boot) return { boot: contract.boot, source: 'contract' };","const found = DETECTED.find((name) => name in scripts);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:222"}},
+  {"t":"It takes a free port and clears the last round","b":"The port is one the kernel just said was free, unless <code>--port</code> names one. Any server this root recorded last time is stopped first, or its record would be overwritten and nothing could stop it later.","nodes":["app"],"edges":[],"code":{"f":"a","m":["const port = Number.isInteger(requested) && requested > 0 ? requested : await ephemeralPort();","await stopRecorded(record);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:116"}},
+  {"t":"The server starts detached, and its pid is recorded","b":"The boot command runs detached with <code>PORT</code> set and its output in a log. The pid and port go into a record file at once. That record is what <code>stop</code> reads later.","nodes":["app"],"edges":[],"code":{"f":"a","m":["const child = spawn(boot, {","env: { ...process.env, PORT: String(port), BROWSER: 'none' },","if (pid) writeFileSync(record,"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:387"}},
+  {"t":"It waits for the health probe","b":"Each pass re-reads the log, because many dev servers print the port they really bound a few seconds after the spawn. The loop ends when the health URL answers.","nodes":["app"],"edges":[],"code":{"f":"a","m":["const logged = portFromLog(log);","if (await responds(health)) {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:411"}},
+  {"t":"A boot that dies or never answers is reported","b":"If the process exits, the wait stops early instead of running out the timeout. An unhealthy start returns <code>healthy: false</code> and a reason that names the log to read. The URL and time are examples.","nodes":["task","app"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"the app did not answer http://localhost:5173 within 90s — read …/app.log"},"code":{"f":"a","m":["if (pid && !alive(pid)) break;","answer.reason = `the app did not answer"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:143"}},
+  {"t":"A healthy app goes to the verifier","b":"A healthy start returns the <code>url</code> and <code>pid</code>. <code>/task</code> passes the URL to one <code>mycommand-verifier</code> subagent, which drives the app and reports a verdict.","nodes":["task","app","verifier"],"edges":["e_call","e_agent"],"packets":[{"p":["-e_call"],"c":"res"},{"p":["e_agent"],"c":"req"}],"ui":{"reply":"{ \"pid\": 48211, \"port\": 5173, \"url\": \"http://localhost:5173\", \"healthy\": true, \"bootSource\": \"contract\" }"},"code":{"f":"a","m":["if (await responds(health)) {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:419"}},
+  {"t":"stop reads the record, not the process list","b":"<code>worktree reap</code> finds processes by a command line that names the worktree path, and a dev server that re-execs itself can drop that path. So <code>stop</code> kills the recorded pid, then anything still listening on its port.","nodes":["task","app","reap"],"edges":["e_call","e_reap"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools app stop"},"code":{"f":"a","m":["if (pid && alive(pid)) targets.push(pid);","if (port) for (const listener of listenersOn(port))"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:497"}},
+  {"t":"Both the app and a static server stop","b":"<code>stop</code> reads the app record and the static record for this root, so one call ends both. <code>already: true</code> means nothing was running. The pid is an example.","nodes":["task","app"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"stopped\": [48211], \"ports\": [5173], \"already\": false }"},"code":{"f":"a","m":["records.push(recordPath(root), recordPath(root, 'static'));","return { root, stopped, ports, already: stopped.length === 0 };"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/app.mjs:524"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
+  }
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
+  }
+  svg.append(...labels);
+}
+
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
+})();
+</script>
+</body>
+</html>

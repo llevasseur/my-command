@@ -532,6 +532,200 @@ export function shellProgram(command) {
 }
 
 /**
+ * Split a command into its pipelines, each a list of stages, on the operators the shell reads
+ * outside quotes and outside a `$( )` substitution. A `;` inside a quoted argument is data, so a
+ * plain `split` would invent a command that never runs.
+ * @param {string} command
+ * @returns {string[][]}
+ */
+function pipelines(command) {
+  /** @type {string[][]} */
+  const out = [];
+  /** @type {string[]} */
+  let stages = [];
+  let text = '';
+  /** @type {'"' | "'" | null} */
+  let quote = null;
+  let depth = 0;
+  const endStage = () => {
+    if (text.trim()) stages.push(text.trim());
+    text = '';
+  };
+  const endPipeline = () => {
+    endStage();
+    if (stages.length) out.push(stages);
+    stages = [];
+  };
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    const next = command[i + 1];
+    if (quote) {
+      if (ch === quote) quote = null;
+      text += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      text += ch;
+      continue;
+    }
+    if (ch === '$' && next === '(') {
+      depth += 1;
+      text += '$(';
+      i += 1;
+      continue;
+    }
+    if (depth > 0) {
+      if (ch === '(') depth += 1;
+      if (ch === ')') depth -= 1;
+      text += ch;
+      continue;
+    }
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
+      endPipeline();
+      i += 1;
+      continue;
+    }
+    if (ch === '&' && (command[i - 1] === '>' || command[i - 1] === '<' || next === '>')) {
+      text += ch;
+      continue;
+    }
+    if (ch === ';' || ch === '\n' || ch === '&') {
+      endPipeline();
+      continue;
+    }
+    if (ch === '|') {
+      endStage();
+      continue;
+    }
+    text += ch;
+  }
+  endPipeline();
+  return out;
+}
+
+/** Wrappers that run the command after them unchanged, so the real binary is the next word. */
+const PASS_THROUGH = new Set(['sudo', 'command', 'exec', 'nohup', 'time', 'env']);
+
+/**
+ * A stage's tokens with any pass-through wrapper (`sudo`, `env VAR=x`, …) removed, and the
+ * binary reduced to its basename.
+ * @param {string} stage
+ * @returns {string[]}
+ */
+function stageWords(stage) {
+  const words = tokenize(stage).map((t) => t.text);
+  while (words.length && (PASS_THROUGH.has(words[0].split('/').pop() ?? '') || /^\w+=/.test(words[0]))) {
+    words.shift();
+  }
+  if (words.length) words[0] = words[0].split('/').pop() ?? '';
+  return words;
+}
+
+/** `pkill`/`pgrep` options that take a value as the next word. */
+const MATCHER_VALUED = new Set(['-s', '-g', '-G', '-u', '-U', '-t', '-J', '-j', '--signal', '--session', '--pgroup']);
+
+/** `pkill`/`pgrep` options that narrow the match to processes a pid already names. */
+const PID_SCOPED = new Set(['-P', '-F', '--parent', '--pidfile']);
+
+/** The assignment that lets a deliberate machine-wide kill through: `MY_COMMAND_ALLOW_KILL=1 pkill …`. */
+export const KILL_OVERRIDE = 'MY_COMMAND_ALLOW_KILL';
+
+/** Binaries that discover processes, so their output fed to `kill` kills what they matched. */
+const DISCOVERERS = new Set(['pgrep', 'pkill', 'pidof', 'lsof', 'ps']);
+
+/**
+ * Whether a `pkill`/`pgrep` invocation's own match is scoped: a pattern carrying the root, or a
+ * pid-narrowing option. `null` when there is no pattern, or one the shell computes, which this
+ * cannot judge.
+ * @param {string[]} args the words after the binary @param {string} root
+ * @returns {{scoped: boolean, pattern: string} | null}
+ */
+function matcherScope(args, root) {
+  /** @type {string[]} */
+  const patterns = [];
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (PID_SCOPED.has(word) || [...PID_SCOPED].some((flag) => word.startsWith(`${flag}=`))) {
+      return { scoped: true, pattern: word };
+    }
+    if (MATCHER_VALUED.has(word)) {
+      i += 1;
+      continue;
+    }
+    if (word.startsWith('-')) continue;
+    patterns.push(word);
+  }
+  const pattern = patterns.join(' ');
+  if (!pattern || /[$`]/.test(pattern)) return null;
+  return { scoped: anchored(pattern, root), pattern };
+}
+
+/**
+ * Whether a pattern names the root path. Backslashes are dropped first, so a regex that escaped
+ * the dots in `.claude` still counts.
+ * @param {string} text @param {string} root
+ * @returns {boolean}
+ */
+function anchored(text, root) {
+  return Boolean(root) && text.replace(/\\/g, '').includes(root);
+}
+
+/**
+ * A process kill in this command whose target is chosen by matching names or ports
+ * machine-wide rather than by this run's own worktree, or null. Four shapes:
+ *
+ * - `pkill [-f] <pattern>` whose pattern does not contain `root`
+ * - `killall <name>`, which matches a bare process name and so never names a worktree
+ * - `pgrep …` / `lsof -t …` / `ps … | grep …` piped into `xargs kill`
+ * - `kill $(pgrep …)` and its backtick form
+ *
+ * A kill by explicit pid, a `pkill -P <pid>`/`-F <pidfile>`, and a pattern or `lsof` argument
+ * carrying the root all pass. A pattern the shell computes (`"$PAT"`) is not judged. A command
+ * carrying the `KILL_OVERRIDE` assignment passes whole.
+ * @param {string} command @param {string} root the run's worktree root, absolute
+ * @returns {{via: string, target: string} | null}
+ */
+export function unscopedKill(command, root) {
+  if (tokenize(command).some((t) => t.text === `${KILL_OVERRIDE}=1`)) return null;
+  for (const stages of pipelines(command)) {
+    for (let s = 0; s < stages.length; s++) {
+      const words = stageWords(stages[s]);
+      const bin = words[0];
+
+      if (bin === 'pkill') {
+        const scope = matcherScope(words.slice(1), root);
+        if (scope && !scope.scoped) return { via: 'pkill', target: scope.pattern };
+      }
+
+      if (bin === 'killall') {
+        const names = words.slice(1).filter((w) => !w.startsWith('-'));
+        if (names.length && !names.some((n) => /[$`]/.test(n))) return { via: 'killall', target: names.join(' ') };
+      }
+
+      // `<discovery> | … | xargs … kill`: the stages before it chose the pids.
+      if (bin === 'xargs' && words.includes('kill') && s > 0) {
+        const source = stages.slice(0, s);
+        const discovers = source.some((stage) => DISCOVERERS.has(stageWords(stage)[0]));
+        if (discovers && !source.some((stage) => anchored(stage, root))) {
+          return { via: 'xargs kill', target: source.join(' | ') };
+        }
+      }
+
+      // `kill $(pgrep …)` / ``kill `lsof -ti :5173` ``.
+      if (bin === 'kill') {
+        for (const m of stages[s].matchAll(/\$\(([^)]*)\)|`([^`]*)`/g)) {
+          const inner = (m[1] ?? m[2] ?? '').trim();
+          const discovers = inner.split('|').some((stage) => DISCOVERERS.has(stageWords(stage)[0]));
+          if (discovers && !anchored(inner, root)) return { via: 'kill $(…)', target: inner };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Absolute paths of existing files this command would dump in full or in part.
  * @param {string} command @param {string} cwd
  * @returns {string[]}

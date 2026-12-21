@@ -5,10 +5,46 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
-## 2026-12-12
+## 2026-12-13
+
+### Changed
+
+- **`/artifact` writes as many steps as the subject needs.** The 8-to-15 step range is gone: a single request can play in five steps and a multi-service pipeline in thirty, so a complex flow is no longer squeezed into fifteen moments. See [artifact](docs/features/artifact.md).
 
 ### Added
 
+- **The guide is online.** GitHub Pages serves it at <https://llevasseur.github.io/my-command/guide/>, so it opens on any device, a phone included, and updates on every merge to main.
+
+- **Walkthrough boxes open their pages.** Click a command, `my-command-tools` verb or subagent box in any walkthrough to open its guide page. Browser Back returns to the step you left, both full screen and inside the guide, because the step is kept in the URL as `#s=<n>`.
+- **The guide has a page for every toolkit verb and every subagent.** The new Tools and Agents groups list each verb's usage, flags, the output fields its help names, and the commands that call it. Each subagent page shows its tier, its tool boundary and the commands that dispatch it. The pages are generated from the source, so they stay current.
+- **Eight verbs have walkthroughs of their own:** `worktree`, `verify`, `app`, `pr`, `commit`, `state`, `shots` and `sandbox`. `pnpm check:guide` fails when one of these verbs changes until its walkthrough is brought in line and re-stamped.
+- **`/bundle` and `/use-bundle` install on GitHub Copilot CLI.** The wizard's Copilot choice now writes both skills under `~/.copilot/skills`, so a Copilot session can turn a scratch folder into a vault and work from it, instead of reaching only the `my-command-tools bundle` verbs. See [copilot-surface](docs/specs/copilot-surface.md).
+- **A run can no longer kill another checkout's processes by name.** The PreToolUse gate refuses `pkill -f <pattern>`, `killall <name>`, and `pgrep`/`lsof -t` output piped to `kill` unless the pattern contains the run's worktree path. The refusal points at `my-command-tools app stop` and `worktree reap --path`. A kill by pid passes, and `MY_COMMAND_ALLOW_KILL=1` lets a deliberate machine-wide kill through.
+
+## 2026-12-12
+
+### Changed
+
+- **A PR never shows an unlabelled screenshot.** `shots record` refuses while any image has no label and sentence, and lists each one's path in the shots folder so the agent can open it and write the line. `--saw-file` takes the verifier's replies as written, so retyping loses nothing. `/pr` holds back the screenshots of a record that still has a gap until each image is labelled with `shots describe`. See [pr](docs/features/pr.md).
+
+- **Walkthroughs hold 60 fps.** Packets were SVG `<animateMotion>`, which laid out and repainted the whole dataflow every frame, forever. They are now HTML dots moved by `transform`, which the compositor runs, so the page does no layout or paint between steps. They pause off screen and hold still under reduced motion. A step change fades the highlight instead of rebuilding the diagram and code panel.
+- **The guide drops anime.js, Shoelace and Google Fonts.** Its motion is CSS and `element.animate()` on transform and opacity, its tabs are native buttons modelled on transitions.dev's sliding tabs, and its two fonts ship beside the page.
+- **The guide's menu moves.** Folding a group slides the groups under it into place over 220ms, and an opened group's links fade in. Collapsing or expanding the sidebar slides the page beside it, and the mobile drawer's backdrop fades with it. All of it moves by transform and opacity, and none of it runs under reduced motion.
+- **One walkthrough player.** `node scripts/build-guide.mjs` copies the `/artifact` player into every walkthrough, and `check:guide` fails on an animation the compositor cannot run.
+
+### Added
+
+- **A walkthrough's code can be expanded where it skips lines.** Each `…` in a walkthrough's code panel is now a toggle that shows the hidden lines in place and hides them again, and quoted lines show in full instead of cut short. The code panel scrolls vertically to hold them. `/artifact` builds new pages this way, and `node scripts/build-guide.mjs` keeps each walkthrough's copy of the files it quotes current.
+- **Every command page in the guide plays a walkthrough of one run.** Each of the 37 commands has an `/artifact --template command-run` page that steps through its dataflow, the command text behind each step, and what you see. The page is embedded in a frame on the command's guide page, with a link to open it full screen. `pnpm check:guide` fails when a command has no walkthrough.
+- **The guide fills in every command.** Each command page now shows an example, an "Ends with" line, and what it runs and is run by. The Pick a command table lists every command.
+- **The guide has a new look, in light and dark.** On a wide screen each command page is two columns: the command's name, example and related commands stay pinned on the left, and tabs on the right hold its steps, walkthrough and flags. The theme follows your browser's preference until you pick one with the sun or moon button, which stays reachable on the collapsed rail and in the mobile top bar.
+- **Playing a walkthrough keeps the dataflow in view.** Stepping used to scroll the whole page down to the highlighted code line. Now only the code panel scrolls. `/artifact` builds new walkthroughs the same way.
+- **A full-screen walkthrough fits the screen.** On a tablet or larger, the dataflow, the step narration, what the user sees and the code all show at once, so pressing Play never needs a scroll. The dataflow gets the largest area and the page scales up to fill a big monitor. `/artifact` builds new pages the same way.
+- **Walkthroughs have a dark theme.** A walkthrough follows the guide's theme, embedded or full screen, and the full-screen page has its own Light/Dark button. The embedded frame is no longer colour-inverted in dark mode.
+- **"Open full screen" stays in the same tab.** The full-screen walkthrough has a "Back to guide" link, also on Escape, that returns to the command's Walkthrough tab.
+- **A command's four files stay linked.** `docs/guide/links.json` stamps each command's source, Codex skill, feature doc and walkthrough together, and `check:commands` fails when one changes until the other three are brought in line and `node scripts/build-guide.mjs --stamp <name>` records them.
+- **Walkthroughs are checked against the commands they quote.** `check:guide` fails when a walkthrough quotes a line or marker its command no longer has, or shows a step the command lacks, and `node scripts/build-guide.mjs` moves each step's line reference to where its text now sits. The walkthroughs for the condensed `/task`, `/work`, `/wayfinder`, `/manage`, `/ideate` and `/improve` now quote the shorter text.
+- **The guide's menu folds.** Each group in the sidebar has a button that folds it, and the group holding the page you are on stays open. On a wide screen the sidebar shrinks to a narrow rail and back. The guide remembers both across reloads.
 - **`/verify` and `/task` verify changed static HTML pages.** A changed `.html` file that no run-contract `routes` glob matches was skipped. It is now served with `my-command-tools app start --static` on an ephemeral local port and opened by the verifier, so docs pages get the same browser check as the app, with no per-repo server config.
 - **`/artifact` leaves screenshots `/pr` can publish.** On a branch, Step 5 saves the first step, the last step and the 375px view to the branch's shots dir, reads each back, and records them with `shots record`.
 - **`shots record --dir` and `shots dir`.** Screenshots saved outside the run directory were recorded as 0 shots. `--dir <path>` copies them in before recording, and `shots dir` reports where to capture before you start.
@@ -25,6 +61,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 ### Fixed
 
 - **`worktree begin` no longer nests a worktree inside another.** It placed the new worktree under whatever checkout it ran from, so a `/task --mc-worktree` run inside a T3 Code thread created it inside that thread's worktree. Removing the thread's worktree then deleted it, with any uncommitted edits. It now always goes under the main checkout's `.claude/worktrees/`.
+- **The gates run when a GUI app launches Claude Code.** T3 Code starts Claude Code with a PATH that has no node, so each hook's `#!/usr/bin/env node` exited 127, T3 showed "A hook gave no usable answer", and every gate was off. The installer now registers each hook as `'<node>' <script>`, using the first `node` on its PATH, and re-running the wizard replaces the older bare registrations. `doctor` reads both forms as armed.
 - **`ideas-read.mjs` counts the ledger correctly.** It read the rows from an `ideas` key the Worker never sends, so every read reported `0 ideas` above the full JSON, and a run that trusted that line skipped its dedupe. It now reads `rows`, and a response it doesn't recognize reports `count unknown`, not 0.
 
 ## 2026-12-11

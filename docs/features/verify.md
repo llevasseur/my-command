@@ -74,7 +74,8 @@ tradeoff](#the-advisory-tradeoff).
    code; the caller holds the criteria and does the fixing, then messages the
    same live agent to re-check.
 6. **Stop the app, always.** `my-command-tools app stop`, on every exit path. It
-   stops a static server too. Then `shots record` writes the verdict beside the
+   stops a static server too, and only what `app start` recorded: a run never
+   kills by process name. Then `shots record` writes the verdict beside the
    screenshots. A run with no `shotsDir` from `worktree begin` asks
    `my-command-tools shots dir` for it before capturing, and screenshots saved
    anywhere else are passed with `--dir`, which copies them into the run.
@@ -185,7 +186,7 @@ in the same directory as its image, a note has nothing to be confused with.
 reported is evidence nobody reads.
 
 Step 6 also **records what the loop did**, beside the images:
-`my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n> --shot "<file> | <label> | <sentence>" --gap "<text>"`
+`my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n> --saw-file <the verifier's replies>`
 writes `verdict.json` into the same run directory, beside the screenshots it
 describes and nowhere they can be parted. That record is what makes them
 publishable — `/pr` publishes a branch's screenshots when it says a **browser**
@@ -210,8 +211,10 @@ intent makes the verdict `red` whatever the DOM assertions said.
 Each `saw:` line has three parts split by ` | `: the filename, a label of a few words
 naming what the shot is, and one sentence on what it proves against the intent. A
 shot with no evidential value says so in its sentence. One `gap:` line per thing the
-round could not prove sits beside them. The caller passes each to `shots record` as
-`--shot` and `--gap`, and `/pr` publishes them as written; see [Every cell says what
+round could not prove sits beside them. The caller saves the replies to a file and hands it to
+`shots record` as `--saw-file`, which keeps every line as written, and `/pr` publishes them as
+written. `shots record` refuses while any image in the run has no line, listing each by path, so
+the caller opens that image in the shots folder and writes its line before the run can record; see [Every cell says what
 its shot is and what it proves](pr.md#every-cell-says-what-its-shot-is-and-what-it-proves).
 
 ### Comparing against the last session

@@ -80,8 +80,10 @@ pairs share a row per view; the rest fill a two-column grid. The comment closes 
 "What these shots do not prove", listing the \`--gap\` entries. The gate is the tier
 \`shots record\` wrote beside the images, not the shape of the diff — so a backend change
 proven through a frontend that needed no edit still shows its screenshots, and the
-verdict itself never withholds them. A shot the record never described is published as
-unlabelled and reported in \`shotsWarning\`.
+verdict itself never withholds them. **A missing label does**: while any shot the comment
+would carry has no record line, no comment is posted, and \`shotsUnlabelled\` lists each such
+image by absolute path. Open each one, add its line with \`shots describe\`, and run \`pr\`
+again; the PR itself is already created or updated.
 
 They land in one \`gh pr comment --attach\`, whatever the repository's visibility, which
 uploads each file to GitHub's own \`user-attachments\` CDN and renders under the reader's
@@ -191,6 +193,7 @@ function restCall(cwd, method, path, body) {
  * @property {string[]} [bodyWarnings]
  * @property {Screenshots} [screenshots]
  * @property {string} [shotsWarning]
+ * @property {string[]} [shotsUnlabelled]  Images withheld for want of a label, by absolute path.
  */
 
 /**
@@ -371,7 +374,7 @@ function screenshots(ctx, cwd, branch) {
  * needs the PR number, which does not exist until the create or edit above has run.
  * @param {string} cwd @param {{owner: string, repo: string} | null} slug
  * @param {import('../lib/shots.mjs').Attached} shots @param {number | null} number
- * @returns {{screenshots?: Screenshots, shotsWarning?: string}}
+ * @returns {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}}
  */
 function shotsReport(cwd, slug, shots, number) {
   if (shots.warning) return { shotsWarning: shots.warning };
@@ -389,7 +392,7 @@ function shotsReport(cwd, slug, shots, number) {
  * @param {string} cwd @param {{owner: string, repo: string} | null} slug
  * @param {import('../lib/shots.mjs').Attached} shots
  * @param {import('../lib/shots.mjs').ShotsComment} latest @param {number | null} number
- * @returns {{screenshots?: Screenshots, shotsWarning?: string}}
+ * @returns {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}}
  */
 function commentReport(cwd, slug, shots, latest, number) {
   if (number === null) return { shotsWarning: 'no PR number to attach the screenshot comment to' };
@@ -414,6 +417,8 @@ function commentReport(cwd, slug, shots, latest, number) {
     const same = newest(ours.filter(covers));
     earlier = newest(ours.filter((c) => !covers(c)))?.url;
     plan = earlier || !shots.merged ? latest : shots.merged;
+    // Nothing goes up while a shot has no label.
+    if (plan.unlabelled.length) return unlabelledReport(plan);
     posted = postShotsComment(cwd, number, plan, earlier);
     if (posted.url && same && same.url !== posted.url && slug) deleteShotsComment(cwd, slug, same.id);
   }
@@ -437,6 +442,21 @@ function commentReport(cwd, slug, shots, latest, number) {
   const warnings = [posted.warning, check?.warning, plan.warning].filter(Boolean);
   if (warnings.length) report.shotsWarning = warnings.join('; ');
   return report;
+}
+
+/**
+ * What a withheld screenshot comment reports: every unlabelled image by absolute path, and the
+ * pass that clears them.
+ * @param {import('../lib/shots.mjs').ShotsComment} plan
+ * @returns {{shotsUnlabelled: string[], shotsWarning: string}}
+ */
+function unlabelledReport(plan) {
+  return {
+    shotsUnlabelled: plan.unlabelled.map((shot) => shot.path),
+    shotsWarning:
+      `${plan.unlabelled.length} of ${plan.count} screenshot(s) have no label or sentence, so no screenshot comment was posted. ` +
+      'Open each listed image, write its line with `shots describe --shot "<path> | <label> | <sentence>"`, and run `pr` again',
+  };
 }
 
 /**

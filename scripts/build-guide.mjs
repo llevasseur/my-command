@@ -2,20 +2,54 @@
 // Generate the guide's per-command data, docs/guide/commands.generated.js, from the sources a
 // command already has: the frontmatter `description` and `argument-hint`, the `## Step`
 // headings and the `## Flags` section of src/commands/<name>.md, and the `## Summary` of
-// docs/features/<name>.md. The guide's curated content (NAV, STAGES, COVER, CHOOSE, IDEAS,
-// GLOSSARY and the per-command PAGES extras) stays hand-written in docs/guide/curated.js.
+// docs/features/<name>.md, plus the path of its walkthrough page, docs/guide/walkthroughs/<name>.html,
+// which the command page embeds. The guide's curated content (NAV, STAGES, COVER, CHOOSE, IDEAS,
+// GLOSSARY and the per-command PAGES extras) stays hand-written in docs/guide/curated.js. The
+// tool and agent pages come from src/toolkit/verbs/*.mjs and agents/*.md, written to
+// docs/guide/reference.generated.js (scripts/guide-reference.mjs).
 //
-// `--check` writes nothing and exits 1 when a command is missing from the guide, a curated
-// entry names a command that does not exist, or the generated file is out of date.
+// It also keeps each command's walkthrough, Codex skill and feature doc linked to its source
+// (scripts/guide-links.mjs): a build moves every walkthrough claim to its marker's line and
+// refreshes the full copy of each file a walkthrough quotes, its copy of the player
+// (scripts/guide-player.mjs) and the page each of its boxes links to (scripts/guide-nodes.mjs),
+// and `--stamp <name>...` (or `--stamp-all`) records the four files as reviewed together. A tool
+// with a walkthrough is stamped as `tools/<verb>`, tying its verb source to that walkthrough.
+//
+// `--check` writes nothing and exits 1 when a command, tool or agent is missing from the guide,
+// a command has no walkthrough, a curated entry names a page that does not exist, a generated
+// file is out of date, a walkthrough quotes text its source no longer has or carries a stale
+// full copy of it, a stale player or a box that does not link to its page, the guide breaks the
+// motion rule, or one of a command's four files changed since its stamp.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import {
+  fillSources,
+  fixClaims,
+  LINKS_PATH,
+  linkHashes,
+  linkProblems,
+  readLinks,
+  renderLinks,
+  walkthroughProblems,
+} from './guide-links.mjs';
+import { nodeLinkProblems, syncNodeLinks } from './guide-nodes.mjs';
+import { motionProblems, playerProblems, syncPlayer } from './guide-player.mjs';
+import {
+  collectAgents,
+  collectTools,
+  REFERENCE_PATH,
+  renderReference,
+  toolWalkthroughHref,
+} from './guide-reference.mjs';
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 export const GENERATED_PATH = join('docs', 'guide', 'commands.generated.js');
 export const CURATED_PATH = join('docs', 'guide', 'curated.js');
+// One /artifact --template command-run page per command, relative to docs/guide/.
+export const walkthroughHref = (name) => `walkthroughs/${name}.html`;
 // Pages the guide renders itself rather than from a command.
 export const SPECIAL_PAGES = ['', 'choose', 'ideas'];
 
@@ -151,16 +185,24 @@ export const listCommands = (root) =>
     .map((f) => f.slice(0, -3))
     .sort();
 
-/** The generated data for every command, keyed by name. Throws when a feature doc is missing. */
+/**
+ * The generated data for every command, keyed by name: its parsed sources plus `walkthrough`, the
+ * page's href when docs/guide/walkthroughs/<name>.html exists and null otherwise. Throws when a
+ * feature doc is missing.
+ */
 export const collect = (root) => {
   const data = {};
   for (const name of listCommands(root)) {
     const docPath = join(root, 'docs', 'features', `${name}.md`);
     if (!existsSync(docPath)) throw new Error(`docs/features/${name}.md is missing; the guide reads its Summary`);
-    data[name] = describeCommand(
-      readFileSync(join(root, 'src', 'commands', `${name}.md`), 'utf8'),
-      readFileSync(docPath, 'utf8'),
-    );
+    const href = walkthroughHref(name);
+    data[name] = {
+      ...describeCommand(
+        readFileSync(join(root, 'src', 'commands', `${name}.md`), 'utf8'),
+        readFileSync(docPath, 'utf8'),
+      ),
+      walkthrough: existsSync(join(root, 'docs', 'guide', href)) ? href : null,
+    };
   }
   return data;
 };
@@ -183,21 +225,34 @@ export const loadCurated = (root) => {
 };
 
 /**
- * Problems with the curated data against the command list: a command missing from NAV, and any
- * page, COVER row, CHOOSE row, PAGES entry, runs/runBy name or [[name]] mark that names a
- * command which does not exist.
+ * Problems with the curated data against the command, tool and agent lists: a page missing from
+ * NAV, and any page, COVER row, CHOOSE row, PAGES entry, runs/runBy name or [[name]] mark that
+ * names a command, tool or agent which does not exist.
  */
-export const curatedProblems = (curated, commands) => {
+export const curatedProblems = (curated, commands, { tools = [], agents = [] } = {}) => {
   const known = new Set(commands);
   const problems = [];
   const navPages = (curated.NAV ?? []).flatMap((group) => group.pages);
   for (const name of commands) {
     if (!navPages.includes(name)) problems.push(`/${name} is missing from NAV in ${CURATED_PATH}`);
   }
+  for (const verb of tools) {
+    if (!navPages.includes(`tools/${verb}`)) problems.push(`tools/${verb} is missing from NAV in ${CURATED_PATH}`);
+  }
+  for (const name of agents) {
+    if (!navPages.includes(`agents/${name}`)) problems.push(`agents/${name} is missing from NAV in ${CURATED_PATH}`);
+  }
   const ref = (name, where) => {
     if (!known.has(name)) problems.push(`${where} names /${name}, which is not in src/commands/`);
   };
-  for (const page of navPages) if (!SPECIAL_PAGES.includes(page)) ref(page, 'NAV');
+  for (const page of navPages) {
+    const [kind, rest] = page.includes('/') ? page.split('/') : [null, page];
+    if (kind === 'tools') {
+      if (!tools.includes(rest)) problems.push(`NAV names ${page}, which is not in src/toolkit/verbs/`);
+    } else if (kind === 'agents') {
+      if (!agents.includes(rest)) problems.push(`NAV names ${page}, which is not in agents/`);
+    } else if (!SPECIAL_PAGES.includes(page)) ref(page, 'NAV');
+  }
   for (const row of curated.COVER ?? []) ref(row.id, 'COVER');
   for (const row of curated.CHOOSE ?? []) ref(row[1], 'CHOOSE');
   for (const [name, page] of Object.entries(curated.PAGES ?? {})) {
@@ -209,30 +264,88 @@ export const curatedProblems = (curated, commands) => {
   return [...new Set(problems)];
 };
 
+/** Every linked subject: each command, and `tools/<verb>` for each tool with a walkthrough. */
+export const linkedNames = (root, commands = listCommands(root), tools = collectTools(root)) => [
+  ...commands,
+  ...Object.keys(tools)
+    .filter((verb) => tools[verb].walkthrough)
+    .map((verb) => `tools/${verb}`),
+];
+
 /** Build or check the guide under `root`. Returns `{ ok, problems, wrote }`. */
-export const buildGuide = (root, { check = false } = {}) => {
+export const buildGuide = (root, { check = false, stamp = [] } = {}) => {
   const commands = listCommands(root);
-  const problems = curatedProblems(loadCurated(root), commands);
-  const text = render(collect(root));
-  const target = join(root, GENERATED_PATH);
-  const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
-  let wrote = false;
-  if (check) {
-    if (current !== text) problems.push(`${GENERATED_PATH} is out of date; run \`pnpm build:guide\``);
-  } else if (current !== text) {
-    writeFileSync(target, text);
-    wrote = true;
+  const tools = collectTools(root);
+  const agents = collectAgents(root);
+  const pages = { commands, tools: Object.keys(tools), agents: Object.keys(agents) };
+  const problems = curatedProblems(loadCurated(root), commands, pages);
+  const data = collect(root);
+  // Every walkthrough, command or tool, goes through the same repairs and checks. `key` is the
+  // page's name under walkthroughs/ and its guide route; `depth` is how far it sits below docs/guide/.
+  const walk = (key, href, depth) => {
+    const pagePath = join(root, 'docs', 'guide', href);
+    let html = readFileSync(pagePath, 'utf8');
+    if (!check) {
+      const fixed = syncNodeLinks(syncPlayer(root, fillSources(root, fixClaims(root, html))), pages, depth, key);
+      if (fixed !== html) writeFileSync(pagePath, fixed);
+      html = fixed;
+    }
+    problems.push(
+      ...walkthroughProblems(root, key, html),
+      ...playerProblems(root, key, html),
+      ...nodeLinkProblems(`docs/guide/${href}`, html, pages, depth, key),
+    );
+  };
+  for (const [name, c] of Object.entries(data)) {
+    if (c.walkthrough) walk(name, c.walkthrough, 1);
+    else problems.push(`/${name} has no walkthrough at docs/guide/${walkthroughHref(name)}`);
   }
+  for (const [verb, t] of Object.entries(tools)) if (t.walkthrough) walk(`tools/${verb}`, toolWalkthroughHref(verb), 2);
+  problems.push(...motionProblems(root));
+  const linked = linkedNames(root, commands, tools);
+  const links = readLinks(root);
+  for (const name of stamp) {
+    if (!linked.includes(name)) {
+      throw new Error(
+        name.startsWith('tools/')
+          ? `--stamp ${name}: no walkthrough at docs/guide/walkthroughs/${name}.html`
+          : `--stamp ${name}: no src/commands/${name}.md`,
+      );
+    }
+    links[name] = linkHashes(root, name);
+  }
+  if (stamp.length) writeFileSync(join(root, LINKS_PATH), renderLinks(links));
+  let wrote = false;
+  for (const [path, text] of [
+    [GENERATED_PATH, render(data)],
+    [REFERENCE_PATH, renderReference(tools, agents)],
+  ]) {
+    const target = join(root, path);
+    const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
+    if (current === text) continue;
+    if (check) problems.push(`${path} is out of date; run \`pnpm build:guide\``);
+    else {
+      writeFileSync(target, text);
+      wrote = true;
+    }
+  }
+  problems.push(...linkProblems(root, linked, links));
   return { ok: problems.length === 0, problems, wrote };
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const check = process.argv.includes('--check');
+  const args = process.argv.slice(2);
+  const check = args.includes('--check');
+  const stamp = args.includes('--stamp-all')
+    ? linkedNames(REPO_ROOT)
+    : args.includes('--stamp')
+      ? args.slice(args.indexOf('--stamp') + 1).filter((a) => !a.startsWith('--'))
+      : [];
   try {
-    const { ok, problems, wrote } = buildGuide(REPO_ROOT, { check });
+    const { ok, problems, wrote } = buildGuide(REPO_ROOT, { check, stamp });
     for (const p of problems) console.error(`build-guide: ${p}`);
     if (!check)
-      console.log(wrote ? `build-guide: wrote ${GENERATED_PATH}` : `build-guide: ${GENERATED_PATH} up to date`);
+      console.log(wrote ? 'build-guide: wrote the generated guide data' : 'build-guide: generated data up to date');
     else if (ok) console.log('build-guide: guide is in sync');
     process.exit(ok ? 0 : 1);
   } catch (error) {

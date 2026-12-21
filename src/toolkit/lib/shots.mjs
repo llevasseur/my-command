@@ -562,6 +562,36 @@ export function parseShotNote(value) {
 }
 
 /**
+ * The `saw:` and `gap:` lines of a verifier's reply, taken as written.
+ *
+ * Every other line is ignored, so the whole reply can go in unedited. Each `saw:` payload comes back as written,
+ * `<file> | <label> | <sentence>`, for `parseShotNote`; one that does not split into three
+ * parts comes back under `bad` for the caller to refuse.
+ * @param {string} text
+ * @returns {{raws: string[], gaps: string[], bad: string[]}}
+ */
+export function parseSawLines(text) {
+  /** @type {string[]} */
+  const raws = [];
+  /** @type {string[]} */
+  const gaps = [];
+  /** @type {string[]} */
+  const bad = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim().replace(/^[-*]\s+/, '');
+    const m = line.match(/^(saw|gap):\s*(.*)$/i);
+    if (!m) continue;
+    if (m[1].toLowerCase() === 'gap') {
+      if (m[2].trim()) gaps.push(m[2].trim());
+      continue;
+    }
+    if (parseShotNote(m[2])) raws.push(m[2].trim());
+    else bad.push(line);
+  }
+  return { raws, gaps, bad };
+}
+
+/**
  * A failure's identity, derived from what the failure *is* rather than from where it was
  * written down.
  *
@@ -614,8 +644,12 @@ export function parseFailureNote(value) {
  * `from` names a directory the caller already captured into. Its images are copied into the
  * run directory before the record is written, so a capture made outside `shotsDir` is counted
  * and published like one made inside it.
+ *
+ * `check` sees the run directory once every image is in it and before anything is written.
+ * A throw from it leaves the run open and unrecorded, so the caller can fix what it named and
+ * record again into the same directory.
  * @param {string} cwd @param {string} branch @param {Verdict} record
- * @param {{from?: string}} [options]
+ * @param {{from?: string, check?: (dir: string) => void}} [options]
  * @returns {{file: string, dir: string, run: string, adopted: string[]}}
  */
 export function writeVerdict(cwd, branch, record, options = {}) {
@@ -624,6 +658,7 @@ export function writeVerdict(cwd, branch, record, options = {}) {
   // Before the record, so a capture that landed in the checkout is described by the notes
   // being written here rather than swept into an unlabelled directory of its own later.
   sweepInTree(cwd, dir);
+  options.check?.(dir);
   const file = join(dir, VERDICT_FILE);
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   const state = readRunState(cwd);
@@ -879,6 +914,40 @@ export function resolveFailure(cwd, branch, id, provenance, note) {
   }
 
   return { id, provenance, resolvedAt, updated, known: [...known] };
+}
+
+/**
+ * Add read-back lines to a run that is already recorded.
+ *
+ * Labels a shot the record missed, in the same `verdict.json` the verifier's lines went to.
+ * A note for a shot that already has one replaces it. The file's modification time is
+ * restored afterwards for the reason `resolveFailure` gives: the order of runs is read off it.
+ * @param {string} cwd @param {string} branch @param {string} run @param {ShotNote[]} notes
+ * @returns {{file: string, run: string, described: string[]}}
+ */
+export function describeRun(cwd, branch, run, notes) {
+  const name = asRunName(run);
+  if (!name) throw new Error(`\`${run}\` is not a run directory name`);
+  const file = join(keepDirFor(cwd, branch), name, VERDICT_FILE);
+  /** @type {Verdict} */
+  const parsed = JSON.parse(readFileSync(file, 'utf8'));
+  /** @type {Map<string, ShotNote>} */
+  const byName = new Map((parsed.shots ?? []).map((note) => [basename(note.name), note]));
+  for (const note of notes) byName.set(basename(note.name), { ...note, name: basename(note.name) });
+  parsed.shots = [...byName.values()];
+  const { mtimeMs, atimeMs } = statSync(file);
+  writeFileSync(file, `${JSON.stringify(parsed, null, 2)}\n`);
+  utimesSync(file, atimeMs / 1000, mtimeMs / 1000);
+  return { file, run: name, described: notes.map((note) => basename(note.name)) };
+}
+
+/**
+ * Every image in a recorded run that its record gives no label, by absolute path. A run still
+ * open has no record yet and is left out: its lines arrive with `shots record`.
+ * @param {RunReport[]} runs @returns {string[]}
+ */
+export function undescribedIn(runs) {
+  return runs.filter((entry) => entry.tier).flatMap((entry) => entry.shots.filter((s) => !s.label).map((s) => s.path));
 }
 
 /**
@@ -1174,7 +1243,9 @@ export function renderShots({ groups, url, notes, gaps, caption, earlier }) {
  * @property {string[]} gaps                         What the round could not prove.
  * @property {string} digest                         Names and bytes of `files`, hashed.
  * @property {string[]} runs                         The run directories `files` came from.
- * @property {string} [warning]                      Images the cap left behind, or nobody described.
+ * @property {{name: string, path: string}[]} unlabelled  Files no record describes. `pr` posts
+ *                                                   nothing while any is left.
+ * @property {string} [warning]                      Images the cap left behind.
  */
 
 /**
@@ -1205,19 +1276,11 @@ function commentPlan(shots, record) {
   const hash = createHash('sha256');
   for (const shot of files) hash.update(`${shot.name}\0`).update(readFileSync(shot.path)).update('\0');
   hash.update(JSON.stringify({ caption, notes, gaps }));
+  const unlabelled = files.filter((shot) => !noteFor(notes, shot.name));
   /** @type {ShotsComment} */
-  const plan = { files, count: files.length, caption, notes, gaps, digest: hash.digest('hex'), runs };
-  /** @type {string[]} */
-  const warnings = [];
+  const plan = { files, count: files.length, caption, notes, gaps, digest: hash.digest('hex'), runs, unlabelled };
   const over = shots.length - files.length;
-  if (over > 0) warnings.push(`${over} screenshot(s) past the ${ATTACH_LIMIT}-file limit of one comment`);
-  const undescribed = files.filter((shot) => !noteFor(notes, shot.name)).length;
-  if (undescribed > 0) {
-    warnings.push(
-      `${undescribed} screenshot(s) with no label or description from the verifier, published as unlabelled`,
-    );
-  }
-  if (warnings.length) plan.warning = warnings.join('; ');
+  if (over > 0) plan.warning = `${over} screenshot(s) past the ${ATTACH_LIMIT}-file limit of one comment`;
   return plan;
 }
 

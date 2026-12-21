@@ -20,7 +20,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { flagsFrom } from '../lib/flags.mjs';
 import { porcelain } from '../lib/repo.mjs';
-import { noteFor, shotCell } from '../lib/shots.mjs';
+import { noteFor, shotCell, writeVerdict } from '../lib/shots.mjs';
 import { run as abDiff } from './ab-diff.mjs';
 import { run as cleanup } from './cleanup.mjs';
 import { run as commit, usage as commitUsage } from './commit.mjs';
@@ -974,6 +974,13 @@ function captured(dir, tier, names, extra = {}) {
       extra.notes ?? names.map((name) => `${name} | View of ${name.replace(/\.png$/, '')} | It shows ${name}.`);
   }
   if (extra.gaps) flags.gap = extra.gaps;
+  // `shots record` refuses an unlabelled image, so a record missing its lines is written the
+  // way an older toolkit left one on disk.
+  if (extra.notes === false) {
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    writeVerdict(dir, branch, { tier, verdict: 'red', rounds: 2 });
+    return;
+  }
   shotsVerb(ctx(dir, ['record'], flags));
 }
 
@@ -1292,29 +1299,149 @@ test('pr attaches what one comment holds and warns about the rest', () => {
   }
 });
 
-test('pr publishes an undescribed screenshot as unlabelled and says so', () => {
-  const { dir, git, commentBody, restore } = repoWithFakeGh(openPr({ body: '' }));
+test('pr withholds the screenshot comment while a shot is unlabelled, and names it', () => {
+  const { dir, git, calls, commentBody, restore } = repoWithFakeGh(openPr({ body: '' }));
   try {
     writeFileSync(join(dir, 'notes.md'), '# notes\n');
     git(['add', 'notes.md']);
     git(['commit', '-qm', 'docs: notes']);
     captured(dir, 'playwright', ['home.png'], { notes: false });
 
-    const r = pr(ctx(dir, [], { title: 'T', body: '- wrote notes' }));
-    assert.equal(asComment(r).count, 1);
-    assert.match(
-      /** @type {{shotsWarning: string}} */ (r).shotsWarning,
-      /1 screenshot\(s\) with no label or description/,
+    const r = /** @type {{screenshots?: unknown, shotsWarning: string, shotsUnlabelled: string[]}} */ (
+      pr(ctx(dir, [], { title: 'T', body: '- wrote notes' }))
     );
-    const body = commentBody();
+    assert.equal(r.screenshots, undefined);
     assert.match(
-      body,
-      /^\| \*\*Unlabelled screenshot\*\*<br>!\[run-1\/home\.png\]\(\S+\)<br>The verifier left no read-back for this image, so it proves nothing on its own\. \|$/m,
+      r.shotsWarning,
+      /1 of 1 screenshot\(s\) have no label or sentence, so no screenshot comment was posted/,
     );
-    assert.match(body, /^- The verifier recorded no gaps\. That means none were written down, not that none exist\.$/m);
+    assert.equal(r.shotsUnlabelled.length, 1);
+    assert.match(r.shotsUnlabelled[0], /\/run-1\/home\.png$/);
+    assert.doesNotMatch(calls(), /^pr comment 9 /m);
+
+    // The labelling pass: describe the image where it sits in the keep, then publish.
+    const described = /** @type {{undescribed: string[]}} */ (
+      shotsVerb(ctx(dir, ['describe'], { shot: `${r.shotsUnlabelled[0]} | Home page | The hero renders.` }))
+    );
+    assert.deepEqual(described.undescribed, []);
+    const again = pr(ctx(dir, [], { title: 'T', body: '- wrote notes' }));
+    assert.equal(asComment(again).count, 1);
+    assert.match(commentBody(), /^\| \*\*Home page\*\*<br>!\[run-1\/home\.png\]\(\S+\)<br>The hero renders\. \|$/m);
   } finally {
     restore();
   }
+});
+
+test('shots record refuses an unlabelled image, writes nothing, and records once every one has a line', () => {
+  const { dir, git } = repoWithOrigin();
+  git(['checkout', '-qb', 'feat/every-shot']);
+  const shots = join(dir, '.my-command', 'shots');
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(join(shots, 'home.png'), 'pixels');
+  writeFileSync(join(shots, 'stray.png'), 'pixels');
+
+  /** @type {unknown} */
+  let refusal;
+  try {
+    shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', shot: 'home.png | Home | It renders.' }));
+  } catch (error) {
+    refusal = error;
+  }
+  const { message, detail } = /** @type {{message: string, detail: {undescribed: string[], shotsDir: string}}} */ (
+    refusal
+  );
+  assert.match(message, /1 screenshot\(s\) in the run have no/);
+  assert.equal(detail.undescribed.length, 1);
+  assert.match(detail.undescribed[0], /\/run-1\/stray\.png$/);
+  assert.equal(existsSync(join(detail.shotsDir, 'verdict.json')), false);
+
+  // The same run stays open, so recording again lands beside the same images.
+  const r = /** @type {{run: string, shots: number}} */ (
+    shotsVerb(
+      ctx(dir, ['record'], {
+        tier: 'playwright',
+        verdict: 'green',
+        shot: ['home.png | Home | It renders.', 'stray.png | Empty state | Nothing is listed yet.'],
+      }),
+    )
+  );
+  assert.equal(r.run, 'run-1');
+  assert.equal(r.shots, 2);
+});
+
+test('shots record --saw-file carries a verifier reply through unchanged', () => {
+  const { dir, git } = repoWithOrigin();
+  git(['checkout', '-qb', 'feat/saw-file']);
+  const shots = join(dir, '.my-command', 'shots');
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(join(shots, 'home.png'), 'pixels');
+  writeFileSync(join(shots, 'list.png'), 'pixels');
+  const reply = join(dir, 'reply.txt');
+  writeFileSync(
+    reply,
+    [
+      'saw: home.png | Home page | The hero renders | with the new copy.',
+      '- saw: list.png | Order list | Three orders are listed.',
+      'gap: Checkout was not reached.',
+      'verdict: green',
+      'exercised: /orders',
+    ].join('\n'),
+  );
+
+  const r = /** @type {{described: number}} */ (
+    shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', 'saw-file': reply }))
+  );
+  assert.equal(r.described, 2);
+  const record = /** @type {{shots: {name: string, description: string}[], gaps: string[]}} */ (
+    /** @type {{verdict: unknown}} */ (shotsVerb(ctx(dir, ['read'], {}))).verdict
+  );
+  assert.deepEqual(
+    record.shots.find((note) => note.name === 'run-1/home.png')?.description,
+    'The hero renders | with the new copy.',
+  );
+  assert.deepEqual(record.gaps, ['Checkout was not reached.']);
+
+  writeFileSync(reply, 'saw: home.png | no sentence\n');
+  assert.throws(
+    () => shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'green', 'saw-file': reply })),
+    /--saw-file has saw: lines short of/,
+  );
+});
+
+test('shots describe labels an image a recorded run missed, and refuses a run with no record', () => {
+  const { dir, git } = repoWithOrigin();
+  git(['checkout', '-qb', 'feat/describe']);
+  captured(dir, 'playwright', ['home.png', 'list.png'], { notes: false });
+
+  const read = /** @type {{undescribed: string[]}} */ (shotsVerb(ctx(dir, ['read'], {})));
+  assert.equal(read.undescribed.length, 2);
+
+  const r = /** @type {{described: {run: string, described: string[]}[], undescribed: string[]}} */ (
+    shotsVerb(
+      ctx(dir, ['describe'], {
+        shot: [`${read.undescribed[0]} | Home | The hero renders.`, 'run-1/list.png | List | Two rows.'],
+      }),
+    )
+  );
+  assert.deepEqual(
+    r.described.map((entry) => [entry.run, entry.described]),
+    [['run-1', ['home.png', 'list.png']]],
+  );
+  assert.deepEqual(r.undescribed, []);
+
+  // A later line replaces the earlier one rather than adding a second.
+  shotsVerb(ctx(dir, ['describe'], { shot: 'list.png | List | Three rows.' }));
+  const after = /** @type {{runs: {shots: {description: string | null}[]}[]}} */ (shotsVerb(ctx(dir, ['read'], {})));
+  assert.deepEqual(
+    after.runs[0].shots.map((shot) => shot.description),
+    ['The hero renders.', 'Three rows.'],
+  );
+
+  assert.throws(() => shotsVerb(ctx(dir, ['describe'], {})), /describe needs at least one --shot/);
+  assert.throws(
+    () => shotsVerb(ctx(dir, ['describe'], { run: 'run-9', shot: 'home.png | Home | It renders.' })),
+    /run-9 has no record yet/,
+  );
 });
 
 test('shots record keeps each --shot and --gap, and names what they miss', () => {
@@ -1324,9 +1451,8 @@ test('shots record keeps each --shot and --gap, and names what they miss', () =>
   mkdirSync(join(shots, 'round-2'), { recursive: true });
   writeFileSync(join(shots, 'home.png'), 'pixels');
   writeFileSync(join(shots, 'round-2', 'detail.png'), 'pixels');
-  writeFileSync(join(shots, 'stray.png'), 'pixels');
 
-  const r = /** @type {{described: number, undescribed: string[], unmatched: string[]}} */ (
+  const r = /** @type {{described: number, unmatched: string[]}} */ (
     shotsVerb(
       ctx(dir, ['record'], {
         tier: 'playwright',
@@ -1344,7 +1470,6 @@ test('shots record keeps each --shot and --gap, and names what they miss', () =>
     )
   );
   assert.equal(r.described, 3);
-  assert.deepEqual(r.undescribed, ['stray.png']);
   assert.deepEqual(r.unmatched, ['ghost.png']);
 
   const record = /** @type {{shots: {name: string, label: string, description: string}[], gaps: string[]}} */ (
@@ -1477,7 +1602,7 @@ test('shots record --dir copies shots saved elsewhere into the run, and refuses 
   assert.equal(missed.shots, 0);
   assert.match(String(missed.hint), /--dir/);
 
-  const r = /** @type {{shots: number, adopted: string[], undescribed: string[], shotsDir: string, run: string}} */ (
+  const r = /** @type {{shots: number, adopted: string[], shotsDir: string, run: string}} */ (
     shotsVerb(
       ctx(dir, ['record'], {
         tier: 'playwright',
@@ -1490,7 +1615,6 @@ test('shots record --dir copies shots saved elsewhere into the run, and refuses 
   assert.equal(r.run, 'run-2');
   assert.equal(r.shots, 2);
   assert.deepEqual(r.adopted, ['narrow/phone.png', 'wide.png']);
-  assert.deepEqual(r.undescribed, []);
   // A copy: the caller's directory is theirs and keeps its files.
   assert.equal(existsSync(join(mine, 'wide.png')), true);
 

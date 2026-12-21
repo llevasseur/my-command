@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How /docs reconciles a doc bundle with the code</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
+<main class="grid">
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
+<script type="text/plain" id="src-md">
+…
+## Step 0 — Choose the workspace, then hand the passes to `/task`
+…
+This command does no branching, committing, or PR work of its own. It resolves **where** the reconciliation happens, then delegates to `/task`, which owns workspace setup, commits, `/clean`, `/pr`, an …
+…
+## Step 1 — Locate the bundle and learn its rules
+…
+1. Confirm `okq` is installed (`command -v okq`). If it isn't, say so, point at the install instructions in the [okq repo](https://github.com/mikevalstar/okq) (`cargo install okq`, unless this repo do …
+…
+## Step 2 — Take inventory and classify, before editing anything
+…
+## Step 3 — Refresh pass: audit each doc individually
+…
+Check docs **one at a time** — a doc is stale relative to its own subject, and a bundle-wide skim misses exactly the specific drift that matters.
+…
+## Step 3.5 — Mark what you touched as `dirty`
+…
+Every doc this run **updates** (Step 3) or **creates** (Step 4) gets `dirty: true` in its frontmatter. That flag is a work queue, not a defect: it says the doc's claims are now correct but its prose h …
+…
+## Step 4 — Add pass: docs for undocumented features
+…
+For each **MISSING** unit from Step 2:
+…
+1. Start from a template — don't hand-roll frontmatter. A bundle-local `&lt;folder&gt;/_template.md` wins if it exists; otherwise `okq --bundle &lt;dir&gt; new &lt;type&gt; "&lt;name&gt;"`, which stamps correct frontmatter, …
+…
+## Step 5 — Prune pass: docs for things that no longer exist
+…
+Candidates are the **OBSOLETE** bucket plus orphans from Step 2 that look genuinely dead. Confirm each against history (`git log --diff-filter=D -- &lt;path&gt;`, `git log --oneline -- &lt;path&gt;`) before belie …
+…
+## Step 6 — Truncate the dirty queue
+…
+Run the density pass **inside the existing `/task` workflow**. Do not invoke `/truncate` and do not create another worktree, commit sequence, or PR.
+…
+## Step 7 — Reconcile, verify, report
+…
+1. Regenerate what's generated: `okq --bundle &lt;dir&gt; index` if the bundle has generated `index.md` files.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Reconcile an okq doc bundle with the code via /task, then truncate dirty docs to high-signal prose without losing claims
+argument-hint: "[--here|-h] [--base &lt;branch&gt;] [--bundle|-b &lt;dir&gt;] [--refresh|-r] [--add|-a] [--prune|-p] [--dry-run|-n] [--yes|-y] [doc id / path / topic to scope to]"
+---
+
+Bring this repo's doc bundle back in line with the code it describes, then make the result lean. Three kinds of rot, all handled here: a doc that no longer matches the code (**stale**), a feature with no doc at all (**missing**), and a doc for something that was removed (**obsolete**). A final phase applies [truncate](truncate.md)'s claim-preserving density rules to the dirty queue, so a successful run never knowingly ships noisy docs.
+
+Both phases run inside one `/task` workflow (Step 0). Like `/task`, it defaults to a fresh worktree off the latest default branch (`defaultBranch` from `my-command-tools state`). Never invoke `/truncate` as a nested command; run its density rules inline before `/task` commits.
+
+The bundle is an [OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) collection of Markdown-with-frontmatter docs, queried with [okq](https://github.com/mikevalstar/okq). Use `okq` to explore, write, and check it — not `grep`. The `okq-reference`, `okq-explore`, `okq-write-okf`, and `okq-maintain` skills are the contract; load them via the `Skill` tool as each step needs them.
+
+Your input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; anything left over **scopes** the run (see Flags).
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags
+
+**Workspace** — where the reconciliation happens. Passed through to `/task` in Step 0; they mean exactly what they mean there.
+
+- `--here` / `-h` — do NOT create a worktree. Reconcile on the **current branch** as it is now.
+- `--base &lt;branch&gt;` — branch off `&lt;branch&gt;` instead of the default branch. Ignored when `--here` is set.
+- With neither, the default is a fresh worktree off the latest default branch (`defaultBranch` from `my-command-tools state`).
+
+**Passes and scope** — what gets reconciled. These stay here; they are not `/task` flags.
+
+- `--bundle &lt;dir&gt;` / `-b &lt;dir&gt;` — the bundle directory. Default: discover it (Step 1).
+- `--refresh` / `-r` — run only the staleness pass (Step 3).
+- `--add` / `-a` — run only the missing-docs pass (Step 4).
+- `--prune` / `-p` — run only the obsolete-docs pass (Step 5).
+- Pass flags combine (`-r -p` = refresh and prune, no additions). **With none of them, run all three** — that's the default.
+- `--dry-run` / `-n` — report the reconciliation plan and projected density queue, then change nothing. Stop after Step 2.
+- `--yes` / `-y` — apply without pausing for confirmation, including deletions and density cuts past the 40% size guard. Without it, every deletion, doc-vs-code conflict, and over-40% cut is confirmed with me first.
+- Anything left after flags scopes the run to a concept id (`features/pr`), a path or glob (`docs/adrs/*`), or a topic (`worktree handling`) — resolve a topic with `okq --bundle &lt;dir&gt; search "&lt;topic&gt;"` and audit the hits. Unscoped means the whole bundle.
+
+**`-a` means different things in the two commands.** Here `--add` / `-a` is the missing-docs pass; in `/task` it registers extra commands to weave in. Never forward this command's `-a` (or `-r`, `-p`, `-n`, `-y`, `-b`) to `/task` as a flag — they belong in the criteria text, not the invocation.
+
+## Step 0 — Choose the workspace, then hand the passes to `/task`
+
+This command does no branching, committing, or PR work of its own. It resolves **where** the reconciliation happens, then delegates to `/task`, which owns workspace setup, commits, `/clean`, `/pr`, and worktree teardown. Do this **before** Step 1 — the bundle you audit must be the one inside the workspace `/task` set up, not the checkout you started in.
+
+1. Map the workspace flag to the `/task` invocation:
+   - **Default (neither flag):** `/task &lt;criteria&gt;` — a fresh worktree off the latest default branch (`defaultBranch` from `my-command-tools state`), exactly like `/task`'s own default. The branch type is always `docs` (this command only ever changes docs), so: `docs/&lt;kebab-summary&gt;` — e.g. `docs/reconcile-bundle`, or scope-specific like `docs/refresh-pr-command`.
+   - **`--here` / `-h`:** `/task --here &lt;criteria&gt;` — reconcile on the current branch, no worktree. If that branch is `main`, `/task` creates a feature branch in place; let it.
+   - **`--base &lt;branch&gt;`:** `/task --base &lt;branch&gt; &lt;criteria&gt;` — worktree branched off `&lt;branch&gt;`.
+2. The `&lt;criteria&gt;` you hand `/task` is **this command's Steps 1–7 with the passes and scope already resolved** — state them in plain language rather than as flags (e.g. "reconcile the doc bundle per `/docs` Steps 1–7: refresh pass only, scoped to `features/pr`, then run the integrated density phase over the resulting dirty queue"). `/task`'s Step 2 *is* this pipeline.
+3. **Don't create the worktree yourself** — `/task` Step 1 does it. Doing both nests a worktree inside a worktree. Report the branch name once `/task` has it.
+4. `/task`'s Step 1.5 bootstrap can skip code generation (this is a docs-only change), but the workspace still needs `okq` on `PATH` — it's a device-level install, so a fresh worktree inherits it.
+5. **`--dry-run` / `-n` skips this step entirely.** A dry run writes nothing, so there is nothing to isolate, commit, or open a PR for: stay in the current checkout, run Steps 1–2 in place, report the reconciliation plan and projected density queue, and stop. Never spin up a worktree or call `/task` for a dry run.
+
+## Step 1 — Locate the bundle and learn its rules
+
+1. Confirm `okq` is installed (`command -v okq`). If it isn't, say so, point at the install instructions in the [okq repo](https://github.com/mikevalstar/okq) (`cargo install okq`, unless this repo documents its own way), and stop — this command is built on it.
+2. Resolve the bundle directory, in order: `--bundle` if given; the path this repo's own docs use (grep `AGENTS.md`/`CLAUDE.md`/`README.md` for `okq --bundle &lt;dir&gt;`); then a conventional directory that exists and holds Markdown with frontmatter (`docs/`, `.okf/`, `notes/`); then the repo root. Confirm the choice with `okq --bundle &lt;dir&gt; stats` — if it reports no concepts, you picked wrong. If two plausible bundles exist, ask me which rather than guessing.
+3. **Read the bundle's own contract before touching a file.** Its README/index, and any process spec it keeps about itself, define: which frontmatter keys it uses (`timestamp`, `updated`, `status`, `related`, `dirty`), whether directory `index.md` files are generated (`okq --bundle &lt;dir&gt; index`), whether a `_template.md` exists per folder, and — most importantly — **what unit it documents 1:1** (e.g. "one feature doc per command"). If the repo has a script or CI job gating docs (`scripts/check-*.sh`, a `docs` job in `.github/workflows/`), read it: it encodes the invariants in executable form.
+4. **The bundle's own rules win over anything in this command.** Where they conflict, follow the bundle and say you did.
+
+## Step 2 — Take inventory and classify, before editing anything
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+1. Structural health, from `okq-maintain`: `okq --bundle &lt;dir&gt; validate`, `deadlinks`, `orphans`, `stats`. Record what they report; these are inputs to the passes, not the passes themselves.
+2. List every concept (`okq --bundle &lt;dir&gt; find --type &lt;type&gt;` per type in `stats`, or `find` unfiltered).
+3. Enumerate the **documentable units in the code** using the 1:1 rule from Step 1 (e.g. every `src/commands/*.md`, every CLI entry point, every public package export). Derive the rule from the bundle's spec and gate script — do not invent your own.
+4. Reconcile the two lists into three buckets and report the table before acting:
+   - **CHECK** — unit and doc both exist → Step 3 audits it.
+   - **MISSING** — unit with no doc → Step 4 writes one.
+   - **OBSOLETE** — doc whose unit is gone → Step 5 prunes it.
+   - Docs that aren't 1:1 with a unit (ADRs, process specs, index/landing pages) are **CHECK only**. They are never "missing" and never auto-pruned.
+5. Apply the scope filter from `&lt;command-args&gt;`, if any, to all three buckets.
+6. **`--dry-run` stops here**, having reported the table, what each reconciliation pass would do, and the projected Step 6 queue: docs already marked dirty plus docs expected to be updated or added. Make no density edits and clear no flags.
+
+## Step 3 — Refresh pass: audit each doc individually
+
+Check docs **one at a time** — a doc is stale relative to its own subject, and a bundle-wide skim misses exactly the specific drift that matters.
+
+**Cheap signals first, to rank suspicion (never as proof):**
+
+- `git log -1 --format=%cI -- &lt;doc&gt;` versus the same for each source file the doc describes. Source newer than doc = suspect.
+- The doc's `timestamp`/`updated` frontmatter versus the source's last commit date.
+- Anything `validate`/`deadlinks` flagged in Step 2.
+
+Every suspect still gets the real audit — a doc can be stale with a newer mtime — and docs with no signal get a quick claim spot-check, not a free pass.
+
+**The audit itself, per `okq-maintain`'s "audit a document against the code":**
+
+1. `okq --bundle &lt;dir&gt; get &lt;id&gt;` (or `--section` for a big doc). Pull out the **checkable claims** — commands, flags, defaults, file paths, function/type names, exit codes, described behavior — not the prose.
+2. Find the implementation and compare each claim to it. Mark every claim **matches**, **drifted** (code changed under the doc), or **wrong** (the doc was never right). Record `old value → current value`.
+3. Then walk the graph and re-check what the doc's fix implicates: `okq --bundle &lt;dir&gt; neighbors &lt;id&gt; --depth 1` and `backlinks &lt;id&gt;`. Drift rarely sits in one doc — a renamed flag is usually wrong in the spec that references it too.
+
+**Dispatch each doc's audit to its own fresh subagent** via the `Agent` tool, with **`subagent_type: "mycommand-doc-auditor"`**, in parallel batches of about four. Each audit means reading a doc in full plus its implementation, and that is context this session does not need to keep — only the verdict is. That definition already carries the claim-inventory rules, the three verdicts, and the propose-don't-edit boundary, so give each subagent this run's specifics alone: the bundle dir, the concept id, and the source paths it maps to. Keep only the findings here.
+
+**Name no `model` on these dispatches — this site takes the definition's declared default.** That default is the cheap tier, and this audit is what it was chosen for: inventorying a doc's claims against the code it describes. `/truncate` shares the same definition and overrides it upward, because rewriting under an every-claim-survives bar is judgement rather than inventory; that override lives at its dispatch site, not here.
+
+**Applying what comes back:**
+
+- **Doc is stale** → update the doc to match the code, bump `updated`/`timestamp` if the bundle tracks it, and set `dirty: true` (Step 3.5).
+- **Code looks like the regression** → do **not** rewrite the doc to bless it. A doc can legitimately record intended behavior the code drifted from. Report it as a code-side finding for me to decide; without `--yes`, ask before treating either side as the source of truth.
+- **A committed ADR is now wrong** → never rewrite the decision. Supersede it with a new record following the bundle's convention (a new ADR, and `status: superseded` on the old one if the bundle uses status).
+- Edit prose only where a claim changed. Density belongs to Step 6; the `dirty` flag hands the corrected doc to that final phase.
+
+## Step 3.5 — Mark what you touched as `dirty`
+
+Every doc this run **updates** (Step 3) or **creates** (Step 4) gets `dirty: true` in its frontmatter. That flag is a work queue, not a defect: it says the doc's claims are now correct but its prose has not been evaluated for density since it changed. Step 6 consumes that queue with [truncate](truncate.md)'s rules before the surrounding `/task` commits.
+
+- Set it on updated and added docs only. A doc you audited and found **fresh** is not dirty — nothing changed in it.
+- Set it as a plain boolean (`dirty: true`) at the top level of the frontmatter, alongside `type` and `title`. `okq find --where` reads arbitrary frontmatter keys, so no schema change or okq upgrade is needed.
+- Leave an already-set `dirty: true` in place during reconciliation. Only the Step 6 density phase or a standalone `/truncate` run clears it.
+- **The bundle's own contract wins.** If it names a different key or tracks this some other way, follow the bundle and say you did.
+- `--dry-run` sets nothing, like every other write in this command.
+
+## Step 4 — Add pass: docs for undocumented features
+
+For each **MISSING** unit from Step 2:
+
+1. Start from a template — don't hand-roll frontmatter. A bundle-local `&lt;folder&gt;/_template.md` wins if it exists; otherwise `okq --bundle &lt;dir&gt; new &lt;type&gt; "&lt;name&gt;"`, which stamps correct frontmatter, a section skeleton, and today's date, then prints the path.
+2. Fill the skeleton **from the actual source you read** — the real flags, the real defaults, the real behavior. Never describe a feature from its name. Keep the template's headings; match the length and shape of an existing doc of the same type.
+3. Cross-link so the doc isn't born an orphan: a `Related` section (and/or frontmatter `related:`) pointing at the sibling docs and the spec it follows, **plus at least one inbound link** from wherever it belongs (the relevant index, spec, or hub doc). `okq --bundle &lt;dir&gt; orphans` at the end must not name it.
+4. Reuse the bundle's existing tags (`okq --bundle &lt;dir&gt; stats` lists them) instead of inventing near-duplicates.
+5. Set `dirty: true` per Step 3.5 — a doc written in one pass has never been evaluated for density, so it starts in `/truncate`'s queue.
+
+Also add a doc for genuinely undocumented **user-facing** behavior you hit while auditing, even where it isn't a 1:1 unit — a flag nobody wrote down, a documented-nowhere workflow. Keep it to features people invoke; internals don't need a doc, and a thin doc nobody needed is its own kind of rot.
+
+## Step 5 — Prune pass: docs for things that no longer exist
+
+Candidates are the **OBSOLETE** bucket plus orphans from Step 2 that look genuinely dead. Confirm each against history (`git log --diff-filter=D -- &lt;path&gt;`, `git log --oneline -- &lt;path&gt;`) before believing it.
+
+Rules that override "it looks unused":
+
+- **A rename is not a removal.** If the unit was renamed or moved, rename/rewrite the doc and repoint every inbound link (`okq --bundle &lt;dir&gt; backlinks &lt;old-id&gt;`) — don't delete and re-add.
+- **Never delete an ADR.** Decisions are append-only; mark it superseded/deprecated per the bundle's convention instead.
+- **Never delete a generated `index.md`.** It is output — regenerate it in Step 7.
+- **Orphan ≠ obsolete.** A landing or root doc legitimately has no inbound links, and a doc can be correct but simply unlinked — that's an add-a-link fix, not a delete.
+- **Confirm every deletion with me before it happens** unless `--yes` was given, with the evidence (the unit is gone as of commit X). Delete with `git rm` so it stays recoverable.
+
+After removing anything, fix what pointed at it: `okq --bundle &lt;dir&gt; deadlinks` must come back clean, and the removed doc's entry must be gone from any hand-maintained list that named it.
+
+## Step 6 — Truncate the dirty queue
+
+Run the density pass **inside the existing `/task` workflow**. Do not invoke `/truncate` and do not create another worktree, commit sequence, or PR.
+
+1. Build the queue with `okq --bundle &lt;dir&gt; find --where dirty=true --json` after reconciliation. This intentionally includes dirty docs from earlier hand edits or interrupted runs as well as docs updated or added above. Exclude generated indexes and anything the bundle marks generated. Record each queued doc's body lines and characters. An empty queue is a successful clean result.
+2. Evaluate each doc independently, in parallel subagents where allowed. Inventory every actionable claim first: commands, flags, defaults, exit codes, paths, environment variables, behavior, ordering, guardrails, non-obvious constraints, links, and the **force** of an instruction — must, should, and may are three different obligations, and flattening one into another changes the doc as surely as deleting a flag.
+3. Cut narration, ceremony, unactionable justification, repetition, linked-doc duplication, hedging, filler, and redundant examples. Preserve every inventoried claim, required section, ADR rationale, frontmatter `description`, command line, code block, and table. Never add claims, fix suspected drift, rewrite voice, or bump `updated` / `timestamp`. Shape each surviving sentence by the **Rewrite toward** rules below.
+4. Re-derive the claim inventory after each edit and restore anything missing. A missing claim is a bug, not a successful truncation. Confirm a cut over 40% of the body unless `--yes` / `-y` was given.
+5. Remove `dirty` from every evaluated doc, including one already lean enough to receive a `reviewed` verdict. If a doc cannot be evaluated safely, defer it, keep it dirty, and report why rather than silently declaring the queue clean.
+
+&lt;!-- include-block: shared/rewrite-toward.md --&gt;
+### Rewrite toward
+
+These govern **how a sentence you are already shortening comes out**. They are not a license to rewrite voice — the `Never rewrite for voice` rule still holds — and they are not a reason to touch a sentence you were not otherwise cutting.
+
+- **One instruction per sentence.** Split a sentence carrying two.
+- **One term per concept.** Reuse the doc's existing word every time it appears. A synonym introduced for variety reads as a second thing.
+- **The warning before the step it guards.** A caveat trailing its instruction arrives after the reader has acted.
+- **Active voice, imperative for an action.** "Run the gate", not "the gate should be run" — the passive drops the actor, and the actor is usually the claim.
+- **Literal over idiomatic.** Replace "paper over", "silently under-check", "fakes a pass" with what they actually mean.
+- **At most three nouns in a row.** Break a longer cluster with `of` or `for`.
+- **Explicit conjunction scope.** "Never do A or B" leaves how far the negation reaches ambiguous. Name each side.
+- **Uppercase MUST / MUST NOT / SHOULD / MAY** where the obligation is the point ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119)). Preserve the doc's existing force; never soften or strengthen it to fit the form.
+
+Deliberately **not** adopted from [ASD-STE100](https://asd-ste100.org) Simplified Technical English, which these rules are drawn from: its closed ~900-word dictionary, its sentence-length caps, and its restriction to simple tenses. Those serve a human reader with a limited English vocabulary. Here they cost precision and buy nothing.
+&lt;!-- /include-block --&gt;
+
+## Step 7 — Reconcile, verify, report
+
+1. Regenerate what's generated: `okq --bundle &lt;dir&gt; index` if the bundle has generated `index.md` files.
+2. Re-run the health checks until clean: `okq --bundle &lt;dir&gt; validate`, `deadlinks --check`, `orphans` (exit code 3 means the gate tripped, not the text). Send each as its own plain Bash call — the harness reports every call's exit status on its own, so there is nothing to capture with `$?` and no reason to wrap them in a `( … ; echo … )` line, which is refused on shape.
+3. Run the repo's own doc gate if it has one (e.g. `pnpm run check:commands`, the `docs` CI job's command). Report exactly what you ran.
+4. Report the reconciliation table — doc | verdict (`fresh` / `updated` / `added` / `pruned` / `flagged`) | what changed — then the density table — doc | verdict (`truncated` / `reviewed` / `deferred`) | lines before → after | what was cut. Then, separately, the **code-side findings** — places the code, not the doc, looked wrong — since those need my decision. Close with the remaining dirty count. A successful run leaves the queue empty; report every deferred dirty doc as incomplete work with its reason.
+5. Apply edits directly, then let the surrounding `/task` run take it from here — its Step 2 commits the complete reconciliation-and-density change, and its Step 3 runs `/clean`, `/pr`, and worktree teardown. Report the tables above as this pass's result rather than opening the PR yourself. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt; Under `--dry-run` there is nothing to hand off.
+
+## Notes
+
+- **Every claim you write traces to source you read.** Never fill a doc from the feature's name, and never soften a doc to match code you didn't verify.
+- **Docs are a contract, not a cache.** When doc and code disagree, that's a judgment call for me — this command surfaces it rather than silently picking the code.
+- **Correctness before density.** Steps 1–5 may make a doc longer to make it right; Step 6 then applies [truncate](truncate.md)'s claim-preserving density rules. Keeping the phases ordered prevents a style edit from deciding what a claim should say while still completing both in one PR.
+- `okq` over `grep` throughout: `search`/`find`/`get`/`neighbors` are ranked and structure-aware, and `get --section` keeps whole files out of context.
+- **Quote any Bash argument holding `*` or `?` that the invoked program — not the shell — should expand** (`okq --bundle docs find 'docs/adrs/*'`, `grep --include='*.md'`). The shell is zsh: an unquoted glob that matches nothing aborts the whole command with `no matches found`.
+- This command edits **docs only** — never source code, never tests. Code problems get reported, not fixed. That holds inside the `/task` run too: the PR it opens is a docs-only PR.
+- Delegating to `/task` means `/task`'s own rules apply. A doc-vs-code conflict still comes back to me before anything is blessed, and `--yes` / `-y` governs those confirmations, not whether a PR gets opened.
+- Hand-editing a generated `index.md` is always wrong; regenerate it.
+- `--dry-run` writes nothing at all — no `okq new` scaffolds, and no worktree, commit, or PR either.
+- If the bundle turns out to be healthy, say so plainly and stop. A no-op run is a real result — don't manufacture churn to look busy.
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+</script>
+
+<script type="application/json" id="node-links">{"task":"../index.html#/task","auditor":"../index.html#/agents/mycommand-doc-auditor","state":"../index.html#/tools/state"}</script>
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How /docs reconciles a doc bundle with the code";
+const SUB = "A walkthrough of src/commands/docs.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const BACK = { href: '../index.html#/docs', label: 'Back to guide' };
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"docs.md"}};
+const NODES = [
+  {"id":"docs","label":"/docs","kind":"command","x":500,"y":220},
+  {"id":"task","label":"/task","kind":"command","x":500,"y":45},
+  {"id":"auditor","label":"mycommand-doc-auditor","kind":"agent","x":860,"y":220},
+  {"id":"log","label":"git log --diff-filter","kind":"git","x":500,"y":395},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":140,"y":220},
+];
+const EDGES = [
+  {"id":"e_task","from":"docs","to":"task","label":"/task \u003cpasses>"},
+  {"id":"e_aud","from":"docs","to":"auditor","label":"Agent: mycommand-doc-auditor"},
+  {"id":"e_log","from":"docs","to":"log","label":"log --diff-filter=D"},
+  {"id":"e_state","from":"docs","to":"state","label":"state"},
+];
+const STEPS = [
+  {"t":"The passes are handed to /task","b":"\u003ccode>/docs\u003c/code> does no branching, committing or PR work of its own. It picks the workspace and hands the passes to \u003ccode>/task\u003c/code>, which owns the worktree, the commits, \u003ccode>/clean\u003c/code>, \u003ccode>/pr\u003c/code> and teardown.","nodes":["docs","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"user":"/docs --refresh --add","status":"STEP 0/9"},"code":{"f":"md","m":["## Step 0 — Choose the workspace, then hand the passes to `/task`","This command does no branching, committing, or PR work of its own."]},"claim":{"kind":"code","ref":"src/commands/docs.md:40"}},
+  {"t":"The bundle and its rules are located","b":"The run confirms \u003ccode>okq\u003c/code> is installed, then resolves the bundle directory from \u003ccode>--bundle\u003c/code>, the repo’s own docs, or a conventional folder.","nodes":["docs"],"edges":[],"ui":{"status":"STEP 1/9"},"code":{"f":"md","m":["## Step 1 — Locate the bundle and learn its rules","1. Confirm `okq` is installed"]},"claim":{"kind":"code","ref":"src/commands/docs.md:53"}},
+  {"t":"Without okq, the run stops","b":"The command uses okq and never \u003ccode>grep\u003c/code>, so a device without it is told how to install it and the run stops.","nodes":["docs"],"edges":[],"ui":{"error":"okq is not installed: cargo install okq","status":"STEP 1/9"},"code":{"f":"md","m":["1. Confirm `okq` is installed"]},"claim":{"kind":"code","ref":"src/commands/docs.md:55"}},
+  {"t":"Every doc is classified before any edit","b":"An inventory sorts docs into fresh, stale, missing and obsolete, in one batched pass, before a single edit.","nodes":["docs","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"status":"STEP 2/9"},"code":{"f":"md","m":["## Step 2 — Take inventory and classify, before editing anything"]},"claim":{"kind":"code","ref":"src/commands/docs.md:60"}},
+  {"t":"Each doc is audited on its own","b":"One \u003ccode>mycommand-doc-auditor\u003c/code> per doc, in parallel batches, checks it against the code it describes and proposes edits. A bundle-wide skim misses the specific drift that matters.","nodes":["docs","auditor"],"edges":["e_aud"],"packets":[{"p":["e_aud"],"c":"req"},{"p":["-e_aud"],"c":"res"}],"ui":{"status":"STEP 3/9"},"code":{"f":"md","m":["## Step 3 — Refresh pass: audit each doc individually","Check docs **one at a time**"]},"claim":{"kind":"code","ref":"src/commands/docs.md:82"}},
+  {"t":"Touched docs are marked dirty","b":"Every doc this run updates or creates gets \u003ccode>dirty: true\u003c/code>. The flag is a work queue: the claims are now right, but the prose has not been evaluated for density.","nodes":["docs"],"edges":[],"ui":{"status":"STEP 3.5/9"},"code":{"f":"md","m":["## Step 3.5 — Mark what you touched as `dirty`"]},"claim":{"kind":"code","ref":"src/commands/docs.md:111"}},
+  {"t":"Missing docs are added from a template","b":"For each undocumented unit, a bundle-local template or \u003ccode>okq new\u003c/code> stamps the frontmatter and skeleton.","nodes":["docs"],"edges":[],"ui":{"status":"STEP 4/9"},"code":{"f":"md","m":["## Step 4 — Add pass: docs for undocumented features","1. Start from a template"]},"claim":{"kind":"code","ref":"src/commands/docs.md:121"}},
+  {"t":"Obsolete docs are confirmed against history","b":"Before a doc is pruned, \u003ccode>git log --diff-filter=D\u003c/code> confirms its subject is really gone.","nodes":["docs","log"],"edges":["e_log"],"packets":[{"p":["e_log"],"c":"req"}],"ui":{"status":"STEP 5/9"},"code":{"f":"md","m":["## Step 5 — Prune pass: docs for things that no longer exist","Candidates are the **OBSOLETE** bucket"]},"claim":{"kind":"code","ref":"src/commands/docs.md:133"}},
+  {"t":"The dirty queue is truncated in the same task","b":"The density pass runs inside the same \u003ccode>/task\u003c/code> run: no second worktree, commit sequence or PR.","nodes":["docs","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 6/9"},"code":{"f":"md","m":["## Step 6 — Truncate the dirty queue","Run the density pass **inside the existing `/task` workflow**."]},"claim":{"kind":"code","ref":"src/commands/docs.md:147"}},
+  {"t":"Index, validate, then close","b":"Generated indexes are rebuilt and \u003ccode>okq validate\u003c/code> runs until clean. The last message ends with \u003ccode>RETURN /docs\u003c/code>. The counts and PR are examples.","nodes":["docs","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"reply":"Refreshed 4 docs, added 2, truncated 6; opened docs-only PR #221. RETURN /docs","status":"STEP 7/9"},"code":{"f":"md","m":["## Step 7 — Reconcile, verify, report","1. Regenerate what's generated:"]},"claim":{"kind":"code","ref":"src/commands/docs.md:174"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
+  }
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
+  }
+  svg.append(...labels);
+}
+
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
+})();
+</script>
+</body>
+</html>

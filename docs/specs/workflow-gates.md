@@ -58,6 +58,7 @@ is allowed to be another sentence.
 | A closing turn made only of chores | 4 | `Stop` refuses a final turn whose every call is `TodoWrite`/`TaskUpdate`/`TaskCreate` **or workspace teardown** (`worktree end`, `worktree reap`, `cleanup`, `ExitWorktree`), judged on the turn's shape rather than any tool's input — which is how `TaskUpdate`, ungateable at `PreToolUse`, is reached at all |
 | Post-merge branch deletion failing predictably | 4 | `my-command-tools cleanup` settles both halves from the PR: a squash merge's "not fully merged" is deleted on the PR's evidence, an auto-deleted remote ref reports `already-absent` rather than exiting 1 |
 | That cleanup composed as raw git anyway | 4 | `PreToolUse` refuses `git push <remote> --delete <branch>` and `git branch -d <branch>` and names `cleanup --branch <branch>`. `git branch -D` is left alone: it is the deliberate discard of work that never landed, and `/mc` prescribes it |
+| A process kill that matches machine-wide | 3 | `PreToolUse` refuses `pkill <pattern>`, `killall <name>`, and `pgrep`/`lsof -t`/`ps` output fed to `kill` unless the pattern carries the call's worktree path, and names `app stop` and `worktree reap --path`. A pid, `pkill -P`/`-F`, and a command carrying `MY_COMMAND_ALLOW_KILL=1` pass |
 | A dispatched unit making its own worktree | 4 | the dispatching command runs `worktree begin` and hands over `--worktree <path>`; concurrent siblings cannot learn from each other, so the affordance moves to the caller rather than the advice to the callee |
 | A dispatched unit told to *enter* a worktree | 4 | the instruction is gone. `worktree begin` reports `workingRoot` and an `enterWorktree` line saying it is not needed, and the prose makes the absolute-path form the normal mode rather than the fallback after a refusal |
 | Relative `cd` that cannot resolve | 3 | `PreToolUse` refuses it, naming the absolute form |
@@ -641,8 +642,10 @@ it. Three things close it:
 - **Every Claude install surface arms them**, so there is no longer a way to arrive with
   the commands and without the gates. See [Install and off switch](#install-and-off-switch).
 - **`doctor.hooks`** answers it from the two places that decide. For every entry the
-  settings fragment declares, it reports whether that exact command is registered in the
-  `settings.json` the harness reads, and whether the installed hooks directory is current —
+  settings fragment declares, it reports whether that script is registered in the
+  `settings.json` the harness reads, skipping a leading node interpreter so the older bare
+  command and the `'<node>' <script>` command both count as armed, and whether the
+  installed hooks directory is current —
   a symlink to *this* checkout, or the copy the wizard left and runs the toolkit from
   beside. `armed: false` names the missing entries, states the consequence —
   "they are files nobody executes" — and carries the `hint` that fixes it. **That hint
@@ -705,6 +708,12 @@ Two surfaces arm the gates, and both do the same two things: put the scripts at
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/my-command/hooks`, then run
 `install-hooks.mjs` to merge the registration into `settings.json`. Shipping the scripts
 alone would do nothing: the harness only runs what `settings.json` registers.
+
+The installer registers each hook as `'<node>' <script>`, not the bare script. A GUI app
+that launches Claude Code hands it a PATH without node, where the scripts'
+`#!/usr/bin/env node` exits 127 and every gate is off. `<node>` is the first `node` on the
+installer's PATH, falling back to `process.execPath`. Re-install replaces the older bare
+entries.
 
 - **`scripts/install-personal.sh`** — the clone install. It **symlinks** `src/hooks` to
   that path, so `git pull` updates the gates like it updates the commands.
@@ -848,6 +857,16 @@ each refusal is a statement about a command that was going to fail:
   further along the pipeline is grep's. And a path the one-liner only **writes** — a redirect
   target, or the argument of `writeFileSync`/`json.dump` and friends — is skipped, because a
   document being written was never guessed at; there is no shape to have got wrong.
+- **A process kill that matches machine-wide.** `pkill [-f] <pattern>`, `killall <name>`, a
+  `pgrep`/`lsof -t`/`ps` stage piped into `xargs kill`, and `kill $(pgrep …)`. A name or a port
+  belongs to no checkout: a verify run that cleaned up with `pkill -f vite` and
+  `pkill -f "tsx src/server.ts"` SIGTERMed another repository's dev servers, which ran the same
+  binaries in zellij panes. The anchor is the nearest directory at or above the call's cwd
+  holding `.git`, so a pattern or `lsof` argument containing that path passes, as do a kill by
+  pid, `pkill -P <pid>` and `pkill -F <pidfile>`. A pattern the shell computes is not judged.
+  The refusal names `my-command-tools app stop`, which stops what `app start` recorded, and
+  `worktree reap --path <worktree>`. A deliberate machine-wide kill says so in its own input,
+  `MY_COMMAND_ALLOW_KILL=1 pkill …`, and passes.
 
 ### The docs may not prescribe a refusal
 

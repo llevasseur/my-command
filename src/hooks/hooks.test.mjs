@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { install } from './install-hooks.mjs';
+import { install, nodeBinary } from './install-hooks.mjs';
 import {
   dumpedFiles,
   foregroundSleep,
@@ -23,6 +23,7 @@ import {
   ranToolkit,
   stdinProseFlag,
   unmatchedGlob,
+  unscopedKill,
 } from './lib/bash-shapes.mjs';
 import { isReadOnly } from './lib/read-only.mjs';
 import { entries, headlessClaude, lastFullReadOf, nestedRunOpen, returnMarker, timeline } from './lib/transcript.mjs';
@@ -1919,6 +1920,92 @@ test('cleanup: both halves of hand-rolled post-merge deletion are refused, namin
   assert.equal(denied(forced), false);
 });
 
+// ── process kills that match machine-wide ───────────────────────────────────────────
+
+const WT = '/Users/me/repo/.claude/worktrees/feat-x';
+
+test('kill: unanchored pkill, killall and discovery piped to kill are refused', () => {
+  // The recorded incident: a verify run's cleanup that SIGTERMed another repo's zellij panes.
+  assert.deepEqual(unscopedKill('pkill -f "vite"', WT), { via: 'pkill', target: 'vite' });
+  assert.equal(unscopedKill('pkill -f "vite"; pkill -f "tsx src/server.ts"', WT)?.target, 'vite');
+  assert.equal(unscopedKill('pkill -f "tsx.*src/server.ts"', WT)?.target, 'tsx.*src/server.ts');
+  assert.equal(unscopedKill('pkill node', WT)?.via, 'pkill');
+  assert.equal(unscopedKill('pkill -9 -f vite', WT)?.target, 'vite');
+  assert.equal(unscopedKill('sudo pkill -u me node', WT)?.target, 'node');
+  assert.equal(unscopedKill('killall node', WT)?.via, 'killall');
+  // killall matches a bare name, so even a path-looking argument names no worktree.
+  assert.equal(unscopedKill('killall -9 vite', WT)?.target, 'vite');
+  assert.equal(unscopedKill('pgrep -f vite | xargs kill', WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill('lsof -ti :5173 | xargs kill -9', WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill('pgrep -f vite 2>&1 | xargs kill', WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill('pgrep -f vite &>/dev/null | xargs kill', WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill("ps aux | grep vite | awk '{print $2}' | xargs kill", WT)?.via, 'xargs kill');
+  assert.equal(unscopedKill('kill $(pgrep -f vite)', WT)?.via, 'kill $(…)');
+  assert.equal(unscopedKill('kill -9 `lsof -ti :5173`', WT)?.via, 'kill $(…)');
+});
+
+test('kill: anchored patterns, explicit pids and the scoped verbs pass', () => {
+  assert.equal(unscopedKill(`pkill -f "${WT}/node_modules/.bin/vite"`, WT), null);
+  assert.equal(unscopedKill(`pkill -f '${WT.replace(/\./g, '\\.')}.*vite'`, WT), null);
+  assert.equal(unscopedKill(`pgrep -f ${WT} | xargs kill`, WT), null);
+  assert.equal(unscopedKill(`lsof -t +D ${WT} | xargs kill`, WT), null);
+  assert.equal(unscopedKill(`kill $(pgrep -f '${WT}/vite')`, WT), null);
+  assert.equal(unscopedKill('kill 12345', WT), null);
+  assert.equal(unscopedKill('kill -9 12345 12346', WT), null);
+  assert.equal(unscopedKill('echo 12345 | xargs kill', WT), null);
+  assert.equal(unscopedKill('pkill -P 12345', WT), null);
+  assert.equal(unscopedKill('pkill -F /tmp/app.pid', WT), null);
+  assert.equal(unscopedKill('my-command-tools app stop', WT), null);
+  assert.equal(unscopedKill(`my-command-tools worktree reap --path ${WT}`, WT), null);
+  // Discovery that never reaches a kill, and a kill named only inside quoted prose.
+  assert.equal(unscopedKill('pgrep -f vite', WT), null);
+  assert.equal(unscopedKill('rg -n "pkill -f vite; killall node" docs', WT), null);
+  // A pattern the shell computes cannot be judged here.
+  assert.equal(unscopedKill('pkill -f "$PATTERN"', WT), null);
+  // The override in the command's own input lets a deliberate machine-wide kill through.
+  assert.equal(unscopedKill('MY_COMMAND_ALLOW_KILL=1 pkill -f vite', WT), null);
+  assert.equal(unscopedKill('MY_COMMAND_ALLOW_KILL=1 killall node', WT), null);
+});
+
+test('kill: the gate refuses once per pattern, anchors to the cwd worktree, and names the scoped verbs', () => {
+  const root = scratch();
+  mkdirSync(join(root, '.git'));
+  const cwd = join(root, 'src');
+  mkdirSync(cwd);
+  const state = scratch();
+  /** @param {string} command */
+  const at = (command) =>
+    hook(
+      PRE_TOOL_USE,
+      {
+        session_id: 'kill1',
+        transcript_path: transcript(['prompt']),
+        cwd,
+        tool_name: 'Bash',
+        tool_input: { command },
+      },
+      state,
+    );
+
+  const first = at('pkill -f "vite"');
+  assert.equal(denied(first), true);
+  const reason = first.hookSpecificOutput.permissionDecisionReason;
+  assert.match(reason, /every process on this machine/);
+  assert.match(reason, /my-command-tools app stop/);
+  assert.ok(reason.includes(`my-command-tools worktree reap --path ${root}`));
+  assert.match(reason, /MY_COMMAND_ALLOW_KILL=1 pkill/);
+
+  // Never the same subject twice.
+  assert.equal(denied(at('pkill -f "vite"')), false);
+  assert.equal(denied(at('killall node')), true);
+
+  // The root is found by walking up from the cwd to its `.git`.
+  assert.equal(denied(at(`pkill -f "${root}/node_modules/.bin/tsx src/server.ts"`)), false);
+  assert.equal(denied(at('kill 4242')), false);
+  assert.equal(denied(at('my-command-tools app stop')), false);
+  assert.equal(denied(at('MY_COMMAND_ALLOW_KILL=1 pkill -f "tsx src/server.ts"')), false);
+});
+
 test('cleanup: the same branch is never refused twice', () => {
   const dir = scratch();
   const state = scratch();
@@ -2636,12 +2723,15 @@ test('install registers the gates and the allowlist, idempotently', () => {
   assert.ok(first.allowAdded > 0);
 
   const settings = JSON.parse(execFileSync('cat', [settingsPath], { encoding: 'utf8' }));
-  assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, join(hooksDir, 'pre-tool-use.mjs'));
+  // Run under an absolute node, so a PATH without node still executes the gates.
+  const node = `'${nodeBinary()}'`;
+  assert.equal(first.node, nodeBinary());
+  assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, `${node} ${join(hooksDir, 'pre-tool-use.mjs')}`);
   // The editor tools have to be matched or the read-before-write gate never sees a call.
   for (const tool of ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'NotebookEdit']) {
     assert.ok(settings.hooks.PreToolUse[0].matcher.split('|').includes(tool), `matcher must cover ${tool}`);
   }
-  assert.equal(settings.hooks.Stop[0].hooks[0].command, join(hooksDir, 'stop.mjs'));
+  assert.equal(settings.hooks.Stop[0].hooks[0].command, `${node} ${join(hooksDir, 'stop.mjs')}`);
   assert.ok(settings.permissions.allow.includes('Bash(my-command-tools:*)'));
 
   // A second run must not stack a second copy, which would refuse twice per violation.
@@ -2651,6 +2741,41 @@ test('install registers the gates and the allowlist, idempotently', () => {
   const again = JSON.parse(execFileSync('cat', [settingsPath], { encoding: 'utf8' }));
   assert.equal(again.hooks.PreToolUse.length, 1);
   assert.equal(again.hooks.Stop.length, 1);
+});
+
+test('install over an older bare-script registration replaces it with exactly one entry', () => {
+  const dir = scratch();
+  const settingsPath = join(dir, 'settings.json');
+  const hooksDir = join(dir, 'my-command', 'hooks');
+  // What every install before the node prefix wrote.
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      hooks: {
+        PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: join(hooksDir, 'pre-tool-use.mjs') }] }],
+        Stop: [{ hooks: [{ type: 'command', command: join(hooksDir, 'stop.mjs') }] }],
+      },
+    }),
+  );
+
+  const result = install({ hooksDir, settingsPath, uninstall: false, node: '/opt/test bin/node' });
+  assert.equal(result.replaced, 2);
+  const settings = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  assert.equal(settings.hooks.PreToolUse.length, 1);
+  assert.equal(settings.hooks.Stop.length, 1);
+  // Quoted, so a node path with a space survives the shell.
+  assert.equal(settings.hooks.Stop[0].hooks[0].command, `'/opt/test bin/node' ${join(hooksDir, 'stop.mjs')}`);
+});
+
+test('nodeBinary prefers the node on PATH over the versioned execPath', () => {
+  const dir = scratch();
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\n', { mode: 0o755 });
+  assert.equal(nodeBinary({ PATH: ['relative/bin', join(dir, 'empty'), bin].join(':') }), join(bin, 'node'));
+  // No node anywhere on PATH: the binary running the installer is the only answer left.
+  assert.equal(nodeBinary({ PATH: join(dir, 'empty') }), process.execPath);
+  assert.equal(nodeBinary({}), process.execPath);
 });
 
 test('install preserves unrelated settings and foreign hooks', () => {

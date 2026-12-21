@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How /task-bootstrap writes a repo’s own worktree bootstrap</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
+.node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
+.edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+.ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
+#bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
+#bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--ink);border-color:var(--accent)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
+</style>
+</head>
+<body>
+<p class="ttl" id="ttl" hidden></p>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
+<main class="grid">
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
+</main>
+<footer class="player">
+  <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
+  <button type="button" id="play">Play</button>
+  <button type="button" id="next" aria-label="Next step">&#9654;</button>
+  <div id="bar"></div>
+</footer>
+
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
+<script type="text/plain" id="src-md">
+…
+## Step 1 — Set up the workspace
+…
+Same as `/task` Step 1, based on **live** git state from `my-command-tools state`:
+…
+- **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`, then `EnterWorktree` at the `path` it reports. **The `path` `worktree begin` printed is this run's wo …
+…
+## Step 2 — Detect the stack (before asking anything)
+…
+Read the repo so you ask only about what you can't infer:
+…
+- **Package manager + install:** lockfile decides it — `pnpm-lock.yaml`→`pnpm install`, `package-lock.json`→`npm ci`, `yarn.lock`→`yarn install`, `bun.lockb`→`bun install`. Non-JS stacks: `Cargo.toml` …
+…
+- **Gitignored env files:** find `.env` / `.env.*`, then test each with `git check-ignore` — only the **gitignored** ones are symlink candidates (tracked env like `.env.example` stays put).
+…
+- **A recorded opt-out outranks every one of those.** An existing bootstrap carrying the `jira-contract: declined` marker Step 3.6 writes means this repo was already asked and already said no. Record …
+…
+## Step 3 — Interview to confirm + fill gaps
+…
+Present what you detected and ask only for the unknowns and confirmations — one tight round, using AskUserQuestion for structured choices. If the notes in the arguments already answer something, don't …
+…
+- **Output form:** committed `scripts/bootstrap-worktree.sh` (recommended) / a "Worktree Setup" doc section / both.
+…
+## Step 3.5 — Second round: the run contract
+…
+`/verify` and `/task` Step 2.6 boot this repo's app and check the change inside it. They need
+…
+- **Boot** — the command that starts the app. `pnpm dev`, `make serve`, whatever it is.
+…
+- **Routes** — a map of source glob to route. `src/settings/**` → `/settings`. Several entries
+…
+## Step 3.6 — Third round: the Jira contract
+…
+`/ticket` creates and moves this repo's Jira work items, and it hardcodes none of this repo's
+…
+## Step 4 — Recommendations (rules the generated bootstrap MUST follow)
+…
+Design the bootstrap around these, and explain each as you apply it:
+…
+- **Auto-detect the main checkout** via `git rev-parse --git-common-dir` → its parent dir. Never hardcode absolute paths. This is what makes the script portable *and* independent of which branch the w …
+…
+- **Refuse to run from the main checkout** (guard: detected main == worktree root → exit non-zero).
+- **Commit it, don't gitignore it.** Only *tracked* files land in fresh worktrees (where `/task` looks for it), and teammates who share the `/task` command should get the bootstrap too. Keeping it fre …
+…
+## Step 5 — Write the bootstrap
+…
+- Write `scripts/bootstrap-worktree.sh` (and/or the doc section) per the answers, following every rule in Step 4; `chmod +x` the script.
+…
+## Step 6 — Verify
+…
+- `bash -n scripts/bootstrap-worktree.sh`; run `shellcheck` if it's available.
+…
+- **Dry-run the logic without a slow real install:** shim the package manager onto `PATH` (a stub that just echoes its args), run the script, and confirm — env symlinks point at the main checkout, mis …
+…
+## Step 7 — Changelog, then /clean and /pr
+…
+- If the repo tracks a changelog, add an entry.
+…
+- **Tear the worktree down yourself** if Step 1 created one; `/pr` skips teardown for a worktree its session didn't create. **Remove a worktree through the same mechanism that created it.** One create …
+…
+## Close the run in a text-only turn
+…
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a "Worktree Setup" doc section) that /task's Step 1.5 discovers and /verify reads. One-time per repo; keeps /task device- and project-agnostic.
+argument-hint: "[--here|-h] [--base &lt;branch&gt;] [--draft|-d] [notes about the stack]"
+---
+
+Set up a **repo-local worktree bootstrap** so a fresh `git worktree` behaves like the main checkout — and so the device-wide `/task` command never has to hardcode this repo's paths. `/task` Step 1.5 looks for exactly this: a `scripts/bootstrap-worktree.sh` (or a "Worktree Setup" section in `AGENTS.md`/`CLAUDE.md`).
+
+Run it **once per repo** — or to update an existing bootstrap when the stack changes.
+
+The `&lt;command-args&gt;` block above: parse leading flags off the front; anything else is free-text **notes about the stack** that seed the interview.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+## Flags (where the work happens — mirrors /task)
+
+- `--here` / `-h` — work on the current branch; no worktree.
+- `--base &lt;branch&gt;` — branch the worktree off `&lt;branch&gt;` instead of `main`.
+- `--draft` / `-d` — open the PR as a draft (passed to `/pr`).
+
+## Step 1 — Set up the workspace
+
+Same as `/task` Step 1, based on **live** git state from `my-command-tools state`:
+
+- **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`, then `EnterWorktree` at the `path` it reports. &lt;!-- include: shared/enter-worktree.md --&gt;**The `path` `worktree begin` printed is this run's working root: resolve every read, edit, commit and `--cwd` under it as an absolute path, whether or not the session itself ever moves.** That is the documented mode rather than a recovery from something refused. **`EnterWorktree` only moves the session, and only a run you invoked directly, in the repo this session started in, has any reason to call it.** A run dispatched with the `Agent` tool starts with its cwd already *at* a repository root, where the tool refuses — "the current working directory … is the repository root" — so a dispatched run does not call it at all and works by absolute path from its first call (ADR 0023). Where it is called, the form is `EnterWorktree({path: "&lt;absolute path&gt;"})` with the path copied byte for byte from the `path` field — never `name`, which asks for a *new* worktree and is refused for a session that already made one another way, and never a relative or reassembled path, which is not in `git worktree list`. **Decide teardown with entry, because it is not `ExitWorktree({action: "remove"})`:** a worktree `my-command-tools worktree begin` created is not the session tool's to remove, so step out with `ExitWorktree({action: "keep"})` and then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the path.&lt;!-- /include --&gt;
+- **`--base &lt;branch&gt;`:** the same call plus `--base &lt;branch&gt;`.
+- **`--here`:** stay on the current branch; if `state` reports `onDefaultBranch`, create a feature branch first and say so.
+
+Don't pass `--bootstrap` — the bootstrap you're creating doesn't exist yet, so this command's own worktree can't use it. That's expected; a fresh worktree here only needs git, which it has.
+
+## Step 2 — Detect the stack (before asking anything)
+
+Read the repo so you ask only about what you can't infer:
+
+- **Package manager + install:** lockfile decides it — `pnpm-lock.yaml`→`pnpm install`, `package-lock.json`→`npm ci`, `yarn.lock`→`yarn install`, `bun.lockb`→`bun install`. Non-JS stacks: `Cargo.toml`, `go.mod`, `pyproject.toml`/`poetry.lock`, `Gemfile`, etc.
+- **Monorepo layout:** `workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`.
+- **Gitignored env files:** find `.env` / `.env.*`, then test each with `git check-ignore` — only the **gitignored** ones are symlink candidates (tracked env like `.env.example` stays put).
+- **Derived/generated code + its generator:** `schema.prisma`→`prisma generate`; `codegen.ts`/`codegen.yml`→`graphql-codegen`; TanStack route trees; `*.proto`; etc. Map each generator to the `package.json` script that runs it **and the package dir it runs in**.
+- **Repo conventions:** existing `scripts/` shebang style + `set -euo pipefail`; whether a `CHANGELOG.md` or changelog command exists; `shellcheck` availability.
+- **Boot + routes:** a `dev`, `start`, or `preview` script in `package.json`; a health or readiness endpoint; the route directories a framework implies (`app/`, `pages/`, `routes/`, `src/routes/`).
+- **Jira signal — and only signal.** Four things count, and the first outranks the rest because it is also the *answer*: a **Jira board URL in the notes** passed to this command (`https://&lt;site&gt;/jira/software/projects/&lt;KEY&gt;/boards/&lt;ID&gt;`, and the variants Step 3.6 parses), the **Atlassian MCP server connected** in this session, a **Jira URL in the README** (`*.atlassian.net/browse/…`, or a project or board link), and **issue keys in branch names** (`git branch -a` carrying `&lt;PROJECT&gt;-&lt;number&gt;`). None of the four present means this repo has no Jira, which is a complete answer — record it and ask nothing. There is no `--board-url` flag: the notes are the fast path.
+- **A recorded opt-out outranks every one of those.** An existing bootstrap carrying the `jira-contract: declined` marker Step 3.6 writes means this repo was already asked and already said no. Record no-Jira and ask nothing, however loud the signal.
+
+## Step 3 — Interview to confirm + fill gaps
+
+Present what you detected and ask only for the unknowns and confirmations — one tight round, using AskUserQuestion for structured choices. If the notes in the arguments already answer something, don't re-ask.
+
+- Confirm the **env files** to symlink.
+- Confirm the **install** command.
+- For each **generator**: confirm command + package dir; add any you missed.
+- **Generation granularity:** lazy by target (recommended for monorepos) vs all-at-once; name the targets.
+- **Extra setup:** native builds, `docker compose up`, DB migrate/seed, config-file copies, tool installs.
+- **Output form:** committed `scripts/bootstrap-worktree.sh` (recommended) / a "Worktree Setup" doc section / both.
+
+## Step 3.5 — Second round: the run contract
+
+`/verify` and `/task` Step 2.6 boot this repo's app and check the change inside it. They need
+four facts. Ask for them in one round; skip whatever Step 2 already settled.
+
+- **Boot** — the command that starts the app. `pnpm dev`, `make serve`, whatever it is.
+- **Health** — a URL that answers once the app is up, path included.
+- **Login** — a seeded dev account, in the repo's own shape. Optional. Say plainly when asking:
+  it is used only against a localhost URL the verification run itself booted, and never against
+  any other host.
+- **Routes** — a map of source glob to route. `src/settings/**` → `/settings`. Several entries
+  is normal, and a diff matching none is what lets a verification round skip itself.
+- **API suite** — optional, and only for a repo with its own API tests. The command that runs
+  them from the repo root, the directory holding their HTML report's `index.html`, and any URL
+  that returns the app's outbound-call journal as JSON. It becomes the contract's `api` object,
+  and an API-only change is then verified by that suite and photographed from its report rather
+  than probed with ad hoc `curl`. Detect it first: a `test:api`, `test:e2e` or similar script, or
+  a report directory the test config names.
+
+Nothing to boot — a library, a CLI, a docs repo — is a real answer. Record it, emit no contract,
+and `/verify` skips. Never invent a boot command to fill the field.
+
+**The browser driver is not a fifth fact, so never ask for one.** A verification run reads it
+off `my-command-tools doctor` as a device fact and reaches its browser tier through a global
+`playwright-cli` when the repo has no Playwright of its own — so the contract stays these four
+facts, and the generated bootstrap never installs Playwright or downloads a browser to raise a
+tier.
+
+## Step 3.6 — Third round: the Jira contract
+
+`/ticket` creates and moves this repo's Jira work items, and it hardcodes none of this repo's
+values — it reads them from a contract this step writes.
+
+**Ask only when Step 2 saw signal and found no opt-out marker.** No signal means no Jira: record
+that, emit no contract, and move on.
+
+**Open the round with a yes/no — write a Jira contract for this repo?** Ask it once, before any of
+the lookups below.
+
+**On a no, write the opt-out marker where the contract would have gone**, then stop. In
+`scripts/bootstrap-worktree.sh` that is the spot the `--print-jira-contract` branch would have
+occupied; in a doc section it is the `## Jira` heading's spot:
+
+```bash
+# jira-contract: declined — this repo was asked and opted out.
+# Delete this line to re-open the question on the next /task-bootstrap run.
+```
+
+Emit **no** `--print-jira-contract` flag beside it.
+
+With a yes, **query Jira for the facts rather than asking me to recite them.**
+
+1. **Resolve the site and project — from a board URL when the notes carry one.** It answers site,
+   project key, and board id at once. Four shapes:
+
+   - `https://&lt;site&gt;/jira/software/projects/&lt;KEY&gt;/boards/&lt;ID&gt;` — team-managed.
+   - `https://&lt;site&gt;/jira/software/c/projects/&lt;KEY&gt;/boards/&lt;ID&gt;` — company-managed. The `/c/`
+     segment is the only difference, and it is the part that gets dropped when a URL is retyped
+     rather than copied.
+   - Either shape with a trailing `/backlog`. That is what the backlog view puts in the address
+     bar, so it is what most people actually copy.
+   - `https://&lt;site&gt;/secure/RapidBoard.jspa?rapidView=&lt;ID&gt;&amp;projectKey=&lt;KEY&gt;` — the legacy form,
+     still what an old bookmark or a wiki page hands you. `rapidView` is the board id.
+
+   **Confirm what you parsed instead of trusting it.** `getAccessibleAtlassianResources` for the
+   sites this account can reach, then `getVisibleJiraProjects` for the key. A URL naming a site
+   this account cannot reach, or a key that site does not have, is a URL pasted from the wrong
+   Jira — say so and ask for the right one, because the alternative is a contract that resolves
+   to nothing the first time `/ticket` runs.
+
+   With no URL in the notes, resolve the same two facts the same way: the sites from
+   `getAccessibleAtlassianResources`, and the project key from the signal Step 2 found, confirmed
+   with `getVisibleJiraProjects`.
+2. **Read the project's issue types** — `getJiraProjectIssueTypesMetadata` — and record each one's
+   **name and id**.
+3. **Read the transition ids from a real item.** `getTransitionsForJiraIssue` against one existing
+   issue in the project returns the live transition ids and names. Ask which transition means
+   *work has started* and which means *ready for review*, and record for each: the transition id,
+   the transition name, **and the target status's id and name**. All four, because `/ticket`
+   checks the declared name and id against the live workflow before it fires anything, and
+   confirms the resulting status afterwards.
+4. **Ask which transitions are forbidden**, and why. Closing an item, skipping QA, reopening —
+   whatever this team does not let a tool do. Each entry carries its reason, because that reason
+   is what `/ticket` reports when one is asked for.
+5. **Ask the remaining four:** the board, the sprint policy, the default issue type, and the link
+   type used for a blocking relationship. The last two are plain `AskUserQuestion` choices off
+   what steps 2 and `getIssueLinkTypes` already returned. The board and the sprint are not.
+
+   **The board is three paths tried in order, and only the last of them asks.**
+
+   1. **A board URL parsed in step 1** already carries the id. Ask nothing.
+   2. **Otherwise look the boards up — when the API token is there.** The Atlassian MCP server
+      exposes no board or sprint tool, but the Agile REST API does, and the auth is the one
+      `/ticket` already uses for attachments: an API token from the macOS Keychain under service
+      `my-command-jira`, the account being the email `atlassianUserInfo` resolves, piped into
+      `curl --config -` so it never reaches argv. Probe first — `security find-generic-password
+      -s my-command-jira -a &lt;resolved account email&gt; -w &gt;/dev/null 2&gt;&amp;1` — and treat a non-zero
+      exit as the absent case rather than an error:
+
+      ```bash
+      security find-generic-password -s my-command-jira -a &lt;resolved account email&gt; -w | sed 's/^/user = "&lt;resolved account email&gt;:/; s/$/"/' | curl --silent --show-error --fail --config - --url "https://&lt;site&gt;/rest/agile/1.0/board?projectKeyOrId=&lt;KEY&gt;"
+      ```
+
+      That returns the project's boards under `values`, each with an `id` and a `name`.
+      **Present them by name through `AskUserQuestion`** — the name is the only part of a board
+      anyone recognizes, and the id is the part this contract needs. A project with exactly one
+      board needs no question at all: take it, and say which one you took.
+   3. **No URL and no token — then ask, in prose.** Not `AskUserQuestion`: a URL is free text
+      rather than a discrete choice, and a picker with nothing to pick is a worse way to ask for
+      one. Ask for the board's **URL** — whatever the address bar shows on the board or its
+      backlog — never "the board id", which nobody knows and everybody would have to go look up.
+      Offer **skipping Jira for this repo** in the same breath, because someone who cannot
+      produce a board URL may be telling you this repo does not want a contract after all; a skip
+      here takes the decline path above, marker and all.
+
+   **The sprint policy is the one answer with no URL behind it**, so ask it outright: `null` for
+   no sprint, a specific sprint id, or `"active"` for whichever sprint is open when a ticket is
+   created. **Offer `"active"` as the default** — it is what a team working off a board almost
+   always means, and it is the only one of the three that cannot go stale. With a board id in
+   hand the answer is checkable rather than taken on trust: `GET
+   /rest/agile/1.0/board/&lt;ID&gt;/sprint` through the same authenticated `curl` lists that board's
+   sprints, each carrying a `state` of `future`, `active`, or `closed`. A board with an open
+   sprint confirms `"active"` means something here; a board with none is worth saying out loud
+   before recording it.
+6. Map each issue type to the template it usually wants — `story`, `bug`, `chore`, `spike`, or
+   `technical`. It is a default: `/ticket` picks by whether the change is user-visible and may
+   override it.
+
+**Never write `cloudId` or an Atlassian account email into the contract.** `/ticket` resolves
+both at run time — the cloud id from `site`, the email from whoever is authenticated.
+
+**This leg is additive and re-runnable.** A repo that already has `scripts/bootstrap-worktree.sh`
+gains **only** the Jira contract: existing flags, guards, symlinks, install, and codegen are left
+as they are, and an existing Jira contract is updated in place.
+
+## Step 4 — Recommendations (rules the generated bootstrap MUST follow)
+
+Design the bootstrap around these, and explain each as you apply it:
+
+- **Auto-detect the main checkout** via `git rev-parse --git-common-dir` → its parent dir. Never hardcode absolute paths. This is what makes the script portable *and* independent of which branch the worktree sits on.
+- **Branch/base-agnostic.** `/task` and its callers create worktrees off `main`, off a `--base &lt;branch&gt;`, or check out an existing `--target &lt;branch&gt;` — so the bootstrap must never assume `main` or any branch. Operate only on (a) the worktree's own working tree and (b) the main checkout as the env source of truth. Regenerate derived code from the **worktree's own** schema so a non-`main` base with a different schema is handled correctly — never symlink or copy generated artifacts in (they'd reflect the wrong branch and hide drift).
+- **Symlink gitignored env** from the main checkout (single source of truth) — never copy or edit; skip any missing; never overwrite an existing file.
+- **Install** with the repo's package manager at the worktree root.
+- **Regenerate lazily** by target; docs-only work can skip generation.
+- **Refuse to run from the main checkout** (guard: detected main == worktree root → exit non-zero).
+- **Commit it, don't gitignore it.** Only *tracked* files land in fresh worktrees (where `/task` looks for it), and teammates who share the `/task` command should get the bootstrap too. Keeping it free of machine-specific paths (via auto-detection) is what makes committing safe.
+- **Print the run contract behind `--print-verify-contract`.** It prints `{boot, health, login, routes}` as JSON on stdout, exits 0, and does nothing else — no install, no symlink, no codegen. Add an optional `stop` command when the repo has its own teardown, such as freeing ports or deleting build output: `my-command-tools worktree end` runs it inside the worktree before it reaps processes and removes the checkout. Add an optional `api` object when the repo has its own API test suite: `{"suite": "&lt;shell command run from repo root&gt;", "report": "&lt;repo-relative dir holding the suite's HTML report index.html&gt;", "journal": ["&lt;URL returning the outbound-call journal as JSON&gt;", ...]}`. Only `suite` is required. The verifier's `http` tier then runs that suite instead of ad hoc `curl`, and screenshots the report and each journal URL as the PR's evidence (ADR 0035). Handle it **first**, ahead of the main-checkout guard: a caller asking what the contract is has no worktree yet, and the guard would refuse it.
+- **Print the Jira contract behind `--print-jira-contract`**, on the same terms: JSON on stdout, exit 0, nothing else, handled first alongside `--print-verify-contract` and ahead of the main-checkout guard, since `/ticket` asks for it from wherever it is standing. It prints `{site, projectKey, board, sprint, defaultIssueType, issueTypes, lifecycle, never, linkType}` and **never a `cloudId`**. Emit the flag only where Step 3.6 got a yes; a repo with no Jira — and a repo that declined — omits it and `/ticket` skips. Where the answer was a decline, the `jira-contract: declined` comment goes in the flag's place so the next run of this command reads it instead of re-asking.
+- **Omitting the contract is allowed.** A bootstrap without the flag makes `/verify` fall through to detection — the `dev`/`start`/`preview` script, and the real bound port read out of the startup log. Emit the flag when the answers are worth pinning; leave it out for a repo with no app.
+- Match repo conventions: shebang + `set -euo pipefail`, `chmod +x`.
+
+## Step 5 — Write the bootstrap
+
+- Write `scripts/bootstrap-worktree.sh` (and/or the doc section) per the answers, following every rule in Step 4; `chmod +x` the script.
+- If emitting a doc section, add a short **Worktree Setup** heading to `AGENTS.md`/`CLAUDE.md` (whichever the repo uses) that points at the script or lists the steps.
+- Skeleton to adapt (JS/monorepo shown — swap in the detected stack):
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+# The run contract, first: /verify asks for it from anywhere, worktree or not.
+if [ "${1:-}" = "--print-verify-contract" ]; then
+  cat &lt;&lt;'JSON'
+{
+  "boot": "pnpm dev",
+  "health": "http://localhost:3000/api/health",
+  "login": {"email": "dev@example.com", "password": "dev-only"},
+  "routes": {"src/settings/**": "/settings", "src/api/**": "/api/health"},
+  "api": {
+    "suite": "pnpm test:api",
+    "report": "reports/api",
+    "journal": ["http://localhost:3000/__journal"]
+  }
+}
+JSON
+  exit 0
+fi
+# The Jira contract, on the same terms. Emit this branch only where Step 3.6 got a yes.
+if [ "${1:-}" = "--print-jira-contract" ]; then
+  cat &lt;&lt;'JSON'
+{
+  "site": "example.atlassian.net",
+  "projectKey": "ENG",
+  "board": 12,
+  "sprint": "active",
+  "defaultIssueType": "Task",
+  "issueTypes": {"Task": {"id": "10002", "template": "technical"}},
+  "lifecycle": {
+    "start":  {"transitionId": "21", "transitionName": "Start work", "statusId": "3", "statusName": "In Progress"},
+    "review": {"transitionId": "31", "transitionName": "Ready for review", "statusId": "10004", "statusName": "In Review"}
+  },
+  "never": [{"transitionId": "41", "transitionName": "Done", "reason": "only QA closes an item"}],
+  "linkType": "Blocks"
+}
+JSON
+  exit 0
+fi
+WORKTREE_ROOT="$(git rev-parse --show-toplevel)"
+# --git-common-dir points at the MAIN checkout's .git even from a linked worktree
+GIT_COMMON_DIR="$(cd "$WORKTREE_ROOT" &amp;&amp; cd "$(git rev-parse --git-common-dir)" &amp;&amp; pwd)"
+MAIN_CHECKOUT="$(dirname "$GIT_COMMON_DIR")"
+cd "$WORKTREE_ROOT"
+[ "$MAIN_CHECKOUT" = "$WORKTREE_ROOT" ] &amp;&amp; { echo "run from a linked worktree, not the main checkout" &gt;&amp;2; exit 1; }
+# symlink gitignored env from "$MAIN_CHECKOUT" (skip missing, never overwrite) …
+# install deps at the worktree root …
+# regenerate derived code lazily by target arg (default all) …
+```
+
+## Step 6 — Verify
+
+- `bash -n scripts/bootstrap-worktree.sh`; run `shellcheck` if it's available.
+- If the script emits a contract, prove it parses: `bash scripts/bootstrap-worktree.sh --print-verify-contract | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"`. Run it from the main checkout too — the flag must answer before the guard, not be refused by it. Prove `--print-jira-contract` the same way where Step 3.6 emitted one, and confirm its JSON carries no `cloudId`.
+- **Dry-run the logic without a slow real install:** shim the package manager onto `PATH` (a stub that just echoes its args), run the script, and confirm — env symlinks point at the main checkout, missing files are skipped, a re-run keeps existing files, target selection works, and it refuses to run from the main checkout.
+- Optionally offer a real run to confirm install + codegen actually succeed.
+
+## Step 7 — Changelog, then /clean and /pr
+
+- If the repo tracks a changelog, add an entry.
+- Commit only the files you created: `my-command-tools commit --message &lt;text&gt; &lt;path&gt; [&lt;path&gt;...]`, or `--message-file &lt;absolute path&gt;` for a multi-line message written out with `Write` — never a heredoc on stdin, which a `PreToolUse` gate refuses. Staging is always explicit — the verb refuses whole-tree staging — so nothing you didn't author comes along. Invoking this command is standing permission to commit on this branch (never on `main`).
+  - &lt;!-- include: shared/signing-retry.md --&gt;`1Password: failed to fill whole buffer` with `fatal: failed to write commit object` is an unapproved signing prompt, not a repository problem: the commit did not happen and the tree is untouched. Retry the same commit once after the prompt is approved. Never rewrite the commit, pass `--no-gpg-sign`, or change the repo's signing configuration to get around it.&lt;!-- /include --&gt;
+- Run **`/clean`**, commit any edits it makes (it deliberately leaves them uncommitted for the invoker — that's you — and `/pr` never commits), then **`/pr`** (`/pr --draft` if `--draft`/`-d`).
+- **Tear the worktree down yourself** if Step 1 created one; `/pr` skips teardown for a worktree its session didn't create. &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt; Here that branch is `chore/worktree-bootstrap`.
+
+## Notes
+
+- One-time per repo. If a bootstrap already exists, **update** it rather than scaffolding a new one — inspect it first.
+- Keep this command device- and project-agnostic: everything project-specific comes from detection + the interview, never hardcoded here.
+- Report the branch up front and the PR number/URL at the end. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
+## Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
+</script>
+
+<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","commit":"../index.html#/tools/commit","clean":"../index.html#/clean","pr":"../index.html#/pr"}</script>
+<script>
+(() => {
+// ── Data: the only part a build replaces ──────────────────────────────
+const TITLE = "How /task-bootstrap writes a repo’s own worktree bootstrap";
+const SUB = "A walkthrough of src/commands/task-bootstrap.md, built with /artifact --template command-run. Example values are marked in each step.";
+const EXPIRES = null; // durable page, written with --out
+const KEEP = '';
+const BACK = { href: '../index.html#/task-bootstrap', label: 'Back to guide' };
+const PANELS = ['narration', 'flow', 'code', 'ui'];
+const FILES = {"md":{"tab":"task-bootstrap.md"}};
+const NODES = [
+  {"id":"tb","label":"/task-bootstrap","kind":"command","x":500,"y":220},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
+  {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":812,"y":133},
+  {"id":"ignore","label":"git check-ignore","kind":"git","x":812,"y":308},
+  {"id":"commit","label":"my-command-tools commit","kind":"verb","x":500,"y":395},
+  {"id":"clean","label":"/clean","kind":"command","x":188,"y":308},
+  {"id":"pr","label":"/pr","kind":"command","x":188,"y":133},
+];
+const EDGES = [
+  {"id":"e_state","from":"tb","to":"state","label":"state"},
+  {"id":"e_wt","from":"tb","to":"wt","label":"worktree begin --no-bootstrap"},
+  {"id":"e_ignore","from":"tb","to":"ignore","label":"check-ignore .env*"},
+  {"id":"e_commit","from":"tb","to":"commit","label":"commit --message"},
+  {"id":"e_clean","from":"tb","to":"clean","label":"/clean"},
+  {"id":"e_pr","from":"tb","to":"pr","label":"/pr"},
+];
+const STEPS = [
+  {"t":"A worktree is cut without a bootstrap","b":"\u003ccode>worktree begin --branch chore/worktree-bootstrap --no-bootstrap\u003c/code>: there is no bootstrap yet to run.","nodes":["tb","state","wt"],"edges":["e_state","e_wt"],"packets":[{"p":["e_state","e_wt"],"c":"req"}],"ui":{"user":"/task-bootstrap pnpm monorepo with prisma","status":"STEP 1/9"},"code":{"f":"md","m":["## Step 1 — Set up the workspace","- **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:23"}},
+  {"t":"The stack is detected before anything is asked","b":"The lockfile decides the package manager, workspace files reveal a monorepo, and \u003ccode>git check-ignore\u003c/code> picks out which env files are gitignored.","nodes":["tb","ignore"],"edges":["e_ignore"],"packets":[{"p":["e_ignore"],"c":"req"}],"ui":{"status":"STEP 2/9"},"code":{"f":"md","m":["## Step 2 — Detect the stack (before asking anything)","- **Package manager + install:**","- **Gitignored env files:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:33"}},
+  {"t":"The interview confirms and fills gaps","b":"Detection proposes and you confirm: generation granularity, extra setup, and whether the output is a script, a doc section or both.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3/9"},"code":{"f":"md","m":["## Step 3 — Interview to confirm + fill gaps","- **Output form:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:46"}},
+  {"t":"A second round sets the run contract","b":"Boot command, health URL, optional login, and a map of source globs to routes. \u003ccode>/verify\u003c/code> reads this to boot the app.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3.5/9"},"code":{"f":"md","m":["## Step 3.5 — Second round: the run contract","- **Boot**","- **Routes**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:57"}},
+  {"t":"A third round, only with a Jira signal","b":"The Jira contract is asked for only when the repo shows a signal for it. A recorded opt-out outranks every signal.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3.6/9"},"code":{"f":"md","m":["## Step 3.6 — Third round: the Jira contract","- **A recorded opt-out outranks every one of those.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:85"}},
+  {"t":"The bootstrap follows fixed rules","b":"It finds the main checkout through \u003ccode>git rev-parse --git-common-dir\u003c/code>, symlinks gitignored env, installs, regenerates lazily, and refuses to run in the main checkout.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 4/9"},"code":{"f":"md","m":["## Step 4 — Recommendations (rules the generated bootstrap MUST follow)","- **Auto-detect the main checkout**","- **Refuse to run from the main checkout**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:192"}},
+  {"t":"The script is written and committed","b":"\u003ccode>scripts/bootstrap-worktree.sh\u003c/code> is committed, never gitignored, because only tracked files land in fresh worktrees.","nodes":["tb","commit"],"edges":["e_commit"],"packets":[{"p":["e_commit"],"c":"req"}],"ui":{"status":"STEP 5/9"},"code":{"f":"md","m":["## Step 5 — Write the bootstrap","- **Commit it, don't gitignore it.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:208"}},
+  {"t":"A dry run catches a broken script","b":"The script is run with the package manager shimmed onto PATH, so the logic is checked without a slow install. A failed check is fixed before the PR. The failure is an example.","nodes":["tb"],"edges":[],"ui":{"error":"dry run: env symlink target missing for apps/web/.env (example)","status":"STEP 6/9"},"code":{"f":"md","m":["## Step 6 — Verify","- **Dry-run the logic without a slow real install:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:265"}},
+  {"t":"Changelog, then /clean and /pr","b":"A changelog entry, then \u003ccode>/clean\u003c/code> and \u003ccode>/pr\u003c/code>. The run tears down the worktree it made, since \u003ccode>/pr\u003c/code> will not.","nodes":["tb","clean","pr"],"edges":["e_clean","e_pr"],"packets":[{"p":["e_clean","e_pr"],"c":"req"}],"ui":{"status":"STEP 7/9"},"code":{"f":"md","m":["## Step 7 — Changelog, then /clean and /pr","- **Tear the worktree down yourself**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:272"}},
+  {"t":"Close in a text-only turn","b":"The last message names the PR and ends with \u003ccode>RETURN /task-bootstrap\u003c/code>. The PR number is an example.","nodes":["tb"],"edges":[],"ui":{"reply":"Opened PR #12 adding scripts/bootstrap-worktree.sh with a run contract. RETURN /task-bootstrap","status":"STEP 7/9"},"code":{"f":"md","m":["## Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:286"}},
+];
+
+// ── Player: keep as is ─────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NS = 'http://www.w3.org/2000/svg';
+const node = (id) => NODES.find((n) => n.id === id);
+const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
+
+document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
+if (EXPIRES) {
+  const when = new Date(EXPIRES).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  $('ttl').innerHTML = `Throwaway: this page is deleted after ${esc(when)}. Keep it with <code>${esc(KEEP)}</code>.`;
+  $('ttl').hidden = false;
+}
+document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
+const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
+const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
+if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
+STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
+
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
+  for (const e of EDGES) {
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
+  }
+  for (const n of NODES) {
+    const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
+    if (n.kind) g.dataset.kind = n.kind;
+    g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
+  }
+  svg.append(...labels);
+}
+
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
+function drawUi() {
+  const out = [];
+  for (let k = 0; k <= i; k++) {
+    const u = STEPS[k].ui; if (!u) continue;
+    if (u.user) out.push(`<div class="bub u">${esc(u.user)}</div>`);
+    if (u.reply) out.push(`<div class="bub a">${esc(u.reply)}</div>`);
+    if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
+  }
+  const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
+}
+
+function lit(lines, marks) {
+  const on = new Set();
+  for (const m of marks ?? []) {
+    const needle = typeof m === 'string' ? m : m.range, start = lines.findIndex((l) => l.includes(needle));
+    if (start < 0) { console.warn('marker not found:', needle); continue; }
+    on.add(start);
+    if (typeof m === 'object') {
+      let depth = 0, opened = false;
+      for (let k = start; k < lines.length; k++) {
+        on.add(k);
+        for (const ch of lines[k]) { if (ch === '{') { depth++; opened = true; } else if (ch === '}') depth--; }
+        if (opened && depth <= 0) break;
+      }
+    }
+  }
+  return on;
+}
+
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
+}
+
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
+function go(k) {
+  i = Math.max(0, Math.min(STEPS.length - 1, k));
+  const s = STEPS[i];
+  $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
+  const kind = s.claim?.kind ?? 'illustrative';
+  $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
+    + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
+  if (PANELS.includes('flow')) drawFlow(s);
+  if (PANELS.includes('ui')) drawUi();
+  if (PANELS.includes('code')) drawCode(s);
+  if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
+  if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
+  [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
+}
+$('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
+})();
+</script>
+</body>
+</html>

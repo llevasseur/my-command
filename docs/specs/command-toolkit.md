@@ -184,10 +184,13 @@ directory.
 `shots record` writes the second thing that lives in that directory: `verdict.json`, naming
 the driver tier a verification loop ran, the verdict it reached, the round count, and the
 verifier's read-back of each screenshot: one `--shot "<file> | <label> | <sentence>"` per
-image and one `--gap <text>` per thing the round could not prove. `pr` renders those into
-the screenshot cells and the closing "What these shots do not prove" section rather than
-writing anything of its own; a shot recorded without one is reported under `undescribed`
-and published as unlabelled. It
+image and one `--gap <text>` per thing the round could not prove, or the verifier's replies
+whole as `--saw-file <path>`, whose `saw:` and `gap:` lines are taken as written. `pr` renders
+those into the screenshot cells and the closing "What these shots do not prove" section
+rather than writing anything of its own. **An image with no line is refused, not recorded**:
+the verb writes nothing, leaves the run open, and lists each such image by absolute path under
+`undescribed`. `shots describe` adds a line to a run already recorded, and `pr` posts no
+screenshot comment while one is missing, listing them under `shotsUnlabelled`. It
 refuses a tier or verdict outside `mycommand-verifier`'s own vocabulary rather than storing
 a typo, since a misspelled tier would record fine and silently withhold the screenshots
 later. Recording also **closes the run**, so a second loop in the same workspace — routine

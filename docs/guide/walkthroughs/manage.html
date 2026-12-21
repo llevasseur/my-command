@@ -4,55 +4,132 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How a /manage run splits one goal into parallel units</title>
+<script>
+// Runs before first paint: the theme the guide saved, else the system's, and whether a frame holds this page.
+(() => {
+  const root = document.documentElement;
+  let saved = null;
+  try { saved = localStorage.getItem('mc-guide-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (self !== top) root.classList.add('embedded');
+})();
+</script>
 <style>
-:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif}
+:root{--ink:#1d1d1f;--mute:#6b6b70;--rule:#e3e1db;--paper:#f6f5f1;--card:#fff;--chip:#f1efe9;--accent:#2b59e0;--accent-bg:#edf1fd;--live:#0b8a5e;--warn:#b8740b;--warn-bg:#fbf1df;--bad:#c0392b;--bad-bg:#fdecea;--me:#1d1d1f;--me-ink:#fff;--k-command:#f1edfb;--k-verb:#e9f6f0;--k-git:#fcf3e6;--k-agent:#eef3fd;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light}
+[data-theme="dark"]{--ink:#e8ecf6;--mute:#97a2ba;--rule:#343d5c;--paper:#0e1220;--card:#161b2c;--chip:#222a41;--accent:#8fb0ff;--accent-bg:#1b2a55;--live:#3fb950;--warn:#d29922;--warn-bg:#33270d;--bad:#f85149;--bad-bg:#3a1618;--me:#8fb0ff;--me-ink:#0e1220;--k-command:#2b2350;--k-verb:#13342a;--k-git:#3a2b12;--k-agent:#17284c;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans)}
-.ttl{margin:0;padding:8px 24px;background:#fbf1df;color:var(--warn);font:12px var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:12px var(--mono);color:var(--ink)}.ttl[hidden]{display:none}
-header{padding:20px 24px 8px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+html{font-size:14px}
+body{margin:0;min-width:375px;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans)}
+.ttl{margin:0;padding:8px 24px;background:var(--warn-bg);color:var(--warn);font:.857rem var(--sans);border-bottom:1px solid var(--rule)}.ttl code{font:.857rem var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:16px 24px 4px}
+.heads{flex:1 1 240px;min-width:0}h1{margin:0;font-size:1.43rem}#sub{margin:4px 0 0;color:var(--mute)}
+.tool{flex:none;display:inline-flex;align-items:center;gap:6px;height:2.15rem;padding:0 .8rem;border:1px solid var(--rule);border-radius:7px;background:var(--card);color:var(--ink);font:.857rem var(--sans);text-decoration:none;cursor:pointer}
+.tool:hover{border-color:var(--accent);color:var(--accent)}.embedded .tool{display:none}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 24px 96px}
+.stage,.side{display:contents}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
-.card.wide{grid-column:1/-1}.card h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
-.card[hidden]{display:none}
-#flow{width:100%;height:auto}
-.node rect{fill:#fff;stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);text-anchor:middle;dominant-baseline:middle}
-.node.k-command rect{fill:#f1edfb}.node.k-verb rect{fill:#e9f6f0}.node.k-git rect{fill:#fcf3e6}.node.k-agent rect{fill:#eef3fd;stroke-dasharray:5 3}
+.card.wide{grid-column:1/-1}[data-panel="code"]{order:1}
+.card h3{margin:0 0 8px;font:600 .786rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#flow{display:block;width:100%;height:auto}
+.node rect{fill:var(--card);stroke:var(--rule);stroke-width:1.5;rx:8}.node text{font:12px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:middle}
+.node.k-command rect{fill:var(--k-command)}.node.k-verb rect{fill:var(--k-verb)}.node.k-git rect{fill:var(--k-git)}.node.k-agent rect{fill:var(--k-agent);stroke-dasharray:5 3}
 .node.on rect{stroke:var(--accent);stroke-width:2.5}.node.on:not([data-kind]) rect{fill:var(--accent-bg)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:11px var(--mono);color:var(--mute)}.legend[hidden]{display:none}
+/* A box with a page of its own is a link: it grows a little under the pointer or keyboard focus. */
+.nlink{cursor:pointer;outline:none}.nlink .node{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.nlink:hover .node,.nlink:focus-visible .node{transform:scale(1.06)}.nlink:focus-visible rect{stroke:var(--accent);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:.786rem var(--mono);color:var(--mute)}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border:1.5px solid var(--rule);border-radius:3px}
-.legend .k-command{background:#f1edfb}.legend .k-verb{background:#e9f6f0}.legend .k-git{background:#fcf3e6}.legend .k-agent{background:#eef3fd;border-style:dashed}
+.legend .k-command{background:var(--k-command)}.legend .k-verb{background:var(--k-verb)}.legend .k-git{background:var(--k-git)}.legend .k-agent{background:var(--k-agent);border-style:dashed}
 .edge line{stroke:var(--rule);stroke-width:2}.edge text{font:11px var(--mono);fill:var(--mute);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:4px}
 .edge.on line{stroke:var(--accent)}.edge.on text{fill:var(--accent)}
-.pk.req{fill:var(--accent)}.pk.res{fill:var(--live)}.pk.err{fill:var(--bad)}
-.kicker{font:12px var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:17px}#sb{margin:0}
-.badge{display:inline-block;margin-top:8px;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:#efede7;color:var(--mute)}
-.badge.illustrative{background:#fbf1df;color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
+/* Packets: HTML dots over the SVG, moved by transform alone (see placePackets). */
+[data-panel="flow"]{position:relative}.pkts{position:absolute;inset:0;pointer-events:none}
+.pk{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}.pk.req{background:var(--accent)}.pk.res{background:var(--live)}.pk.err{background:var(--bad)}
+.kicker{font:.857rem var(--mono);color:var(--mute)}#st{margin:2px 0 6px;font-size:1.214rem;line-height:1.3}#sb{margin:0}
+#sb code{font:.9em var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-block;margin-top:8px;font:.786rem var(--mono);padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--mute);overflow-wrap:anywhere}
+.badge.illustrative{background:var(--warn-bg);color:var(--warn)}.badge.side{background:var(--accent-bg);color:var(--accent);margin-left:4px}
 .ui{display:flex;flex-direction:column;gap:6px;min-height:120px}
-.bub{max-width:85%;padding:7px 11px;border-radius:12px}.bub.u{align-self:flex-end;background:var(--ink);color:#fff}.bub.a{align-self:flex-start;background:#f1efe9}
-.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:#fdecea;color:var(--bad)}
-pre{margin:0;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word}
+.bub{max-width:85%;padding:7px 11px;border-radius:12px;overflow-wrap:anywhere}.bub.u{align-self:flex-end;background:var(--me);color:var(--me-ink)}.bub.a{align-self:flex-start;background:var(--chip)}
+.status{align-self:flex-start;color:var(--mute);font-style:italic}.bub.err{background:var(--bad-bg);color:var(--bad)}
+pre{margin:0;max-width:100%;font:.857rem/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.code{max-height:340px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.ln{display:block;padding:0 8px}.ln.x{box-shadow:inset 2px 0 var(--rule)}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
+.fold{display:block;width:100%;margin:1px 0;padding:0 8px;border:0;border-radius:4px;background:var(--chip);color:var(--mute);font:inherit;text-align:left;cursor:pointer}.fold:hover,.fold:focus-visible{color:var(--accent)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
 .player{position:fixed;inset:auto 0 0 0;display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--card);border-top:1px solid var(--rule)}
-.player button{height:30px;min-width:34px;border:1px solid var(--rule);background:#fff;border-radius:7px;cursor:pointer}
+.player button{height:2.15rem;min-width:2.45rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;border-radius:7px;cursor:pointer}
 #bar{flex:1;display:flex;gap:3px}#bar button{flex:1;height:6px;min-width:0;padding:0;border:0;border-radius:3px;background:var(--rule)}
 #bar button.done{background:var(--mute)}#bar button.cur{background:var(--accent)}
-#tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
-#tabs button{border:0;background:none;padding:5px 9px;font:12px var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#tabs button{border:0;background:none;padding:5px 9px;font:.857rem var(--mono);color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
 #tabs button.on{color:var(--ink);border-color:var(--accent)}
-.code{max-height:340px;overflow:auto}.ln{display:block;padding:0 8px}.ln.hl{background:var(--accent-bg);box-shadow:inset 3px 0 var(--accent)}
-dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:var(--mute)}dd{margin:0;font-family:var(--mono)}
+/* A step change fades colours for 250ms; between steps nothing repaints. */
+.node rect,.edge line{transition:stroke .25s,fill .25s}.edge text{transition:fill .25s}.ln{transition:background-color .25s,box-shadow .25s}#bar button{transition:background-color .25s}#tabs button{transition:color .15s,border-color .15s}
+@media (prefers-reduced-motion:reduce){.node rect,.edge line,.edge text,.ln,#bar button,#tabs button,.nlink .node{transition:none}}
 @media (max-width:860px){.grid{grid-template-columns:1fr}}
+@media (max-width:480px){.ttl,.top{padding-left:12px;padding-right:12px}.grid{padding:12px 12px 96px}.player{padding:10px 12px}}
+/* Fit: outside a frame, from tablet size up, every panel shows at once and the page never scrolls. */
+@media (min-width:700px) and (min-height:600px){
+html:not(.embedded){font-size:clamp(13px,calc(5px + .4vw + .4vh),22px)}
+html:not(.embedded) body{height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+html:not(.embedded) .ttl{grid-row:1}
+html:not(.embedded) .top{grid-row:2;flex-wrap:nowrap;align-items:center;padding:.6rem 1rem .15rem}
+html:not(.embedded) .heads{display:flex;align-items:baseline;gap:.9rem}
+html:not(.embedded) h1{flex:none;max-width:70%;font-size:1.25rem}
+html:not(.embedded) #sub{margin:0}
+html:not(.embedded) h1,html:not(.embedded) #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(.embedded) .grid{grid-row:3;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.7rem;padding:.5rem 1rem .6rem;min-height:0}
+html:not(.embedded) .grid.solo{grid-template-columns:minmax(0,1fr)}
+html:not(.embedded) :is(.stage,.side){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:.7rem;min-width:0;min-height:0}
+html:not(.embedded) .card{grid-column:auto;grid-row:span 4;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;padding:.75rem .9rem}
+html:not(.embedded) [data-panel="flow"]{grid-row:span 6}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 5}
+html:not(.embedded) [data-panel="flow"]{grid-template-rows:auto minmax(0,1fr) auto}
+html:not(.embedded) [data-panel="code"]{grid-template-rows:auto auto minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{display:block;overflow-y:auto}
+html:not(.embedded) #flow{height:100%}
+html:not(.embedded) :is(.ui,.code,#wire,#ev){min-height:0;max-height:none;overflow-y:auto}
+html:not(.embedded) .ui{gap:.3rem;font-size:.93rem}
+html:not(.embedded) .bub{max-width:92%;padding:.3rem .7rem}
+html:not(.embedded) .player{grid-row:4;position:static;padding:.5rem 1rem}
+}
+/* Short, wide screens: a wider side column. */
+@media (min-width:700px) and (min-height:600px) and (max-height:720px){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+html:not(.embedded) [data-panel="narration"]{grid-row:span 4}
+html:not(.embedded) .top{padding-top:.4rem}
+html:not(.embedded) .card{padding:.55rem .8rem}
+html:not(.embedded) .card h3{margin-bottom:.3rem}
+}
+/* A screen taller than it is wide stacks: the dataflow across the top, narration beside the user's view, code across the bottom. */
+@media (min-width:700px) and (min-height:600px) and (max-aspect-ratio:1/1){
+html:not(.embedded) .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1.2fr);grid-auto-rows:minmax(0,1.1fr)}
+html:not(.embedded) :is(.stage,.side){display:contents}
+html:not(.embedded) .card{grid-row:auto}
+html:not(.embedded) .card.wide{grid-column:1/-1}
+}
+/* Last, so a hidden element stays hidden under every display rule above. */
+[hidden],html:not(.embedded) [hidden]{display:none}
 </style>
 </head>
 <body>
 <p class="ttl" id="ttl" hidden></p>
-<header><h1 id="title">Walkthrough</h1><p id="sub"></p></header>
+<header class="top">
+  <a class="tool" id="back" href="./" hidden><span aria-hidden="true">&#8592;</span><span id="backLabel">Back</span></a>
+  <div class="heads"><h1 id="title">Walkthrough</h1><p id="sub"></p></div>
+  <button type="button" class="tool" id="theme">Theme</button>
+</header>
 <main class="grid">
-  <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
-  <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
-  <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
-  <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
-  <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
-  <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  <div class="stage">
+    <section class="card wide" data-panel="flow"><h3>Dataflow</h3><svg id="flow" viewBox="0 0 1000 440" role="img" aria-label="Dataflow"></svg><div class="legend" id="legend" hidden></div></section>
+    <section class="card wide" data-panel="code"><h3>Code</h3><nav id="tabs"></nav><pre class="code" id="code"></pre></section>
+  </div>
+  <div class="side">
+    <section class="card" data-panel="narration"><div class="kicker" id="count"></div><h2 id="st">Step</h2><p id="sb"></p><div id="badges"></div></section>
+    <section class="card" data-panel="ui"><h3>What the user sees</h3><div class="ui" id="ui"></div></section>
+    <section class="card" data-panel="wire"><h3>On the wire</h3><pre id="wire"></pre></section>
+    <section class="card" data-panel="evidence"><h3>Measured</h3><dl id="ev"></dl></section>
+  </div>
 </main>
 <footer class="player">
   <button type="button" id="prev" aria-label="Previous step">&#9664;</button>
@@ -61,58 +138,260 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:va
   <div id="bar"></div>
 </footer>
 
-<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. -->
+<!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
 ## Step 1 — Read the goal and settle the preconditions
 …
-1. `my-command-tools state` — one call gives `branch`, `defaultBranch`, `root`, and `worktree`. That `defaultBranch` is this run's **root base** unless `--base &lt;branch&gt;` was given, in which case the g …
-2. Resolve the delegate named by `--delegate` the way `/task` Step 0 resolves an added command: from what is actually installed on this device, never from the name looking plausible. An unresolvable d …
-3. **Settle the forwarded flags against that resolved delegate before planning anything.** Which of them it accepts, which are dropped for it, and whether any is refused outright — `--draft` / `-d` un …
-4. Confirm the goal is genuinely multi-part. **A goal that decomposes into fewer than three units is not worth an orchestrator** — say so and hand it to the delegate directly as a single run, rather t …
+1. `my-command-tools state` for `branch`, `defaultBranch`, `root`, and `worktree`. The root base is `defaultBranch`, or `--base` when given.
+…
+4. Fewer than three units is not worth orchestrating: hand it to the delegate as one run. For `work on`, fewer than three areas is one `/work --area &lt;list&gt;`.
 …
 ## Step 2 — Decompose the goal into units
 …
-Read the repo enough to know what each unit touches, then write the plan down. Every unit gets five facts, and all five are decided **here**, before anything is spawned:
+Read the repo enough to know what each unit touches, then decide five facts per unit before spawning anything:
 …
-**Three to eight units.** Below three there is nothing to orchestrate. Above eight the plan stops being holdable — the failure is not the spawning, it is that nothing left in the run can still say wha …
+Three to eight units. More than eight is planned in full and dispatched in successive waves.
 …
 ## Step 3 — Batch the units into waves
 …
-- **File-scope overlap.** Units whose file scopes intersect are **sequenced, however independent they look**. Two branches editing the same file buy a conflict per unit, and the conflict is paid later …
+- **File-scope overlap.** Intersecting units are sequenced however independent they look. A clean textual merge is not independence.
 …
-Give every unit in a wave an explicit **lane**: the paths it owns and the paths it must not touch. The lane goes into that unit's prompt, because the subagent cannot see its siblings' plans.
-…
-**Record the graph in the harness task list, not in a file.** One `TaskCreate` per unit, then `TaskUpdate` with `addBlockedBy` to link the dependencies — **after** every task exists, since the link ne …
-…
-Under `--dry-run` / `-n`, print the plan and **stop here** — before `TaskCreate`, before any spawn.
+Everything else goes out together. **Dispatching independent units one after another is the failure this command exists to prevent.** Give each unit a lane (paths it owns, paths it must not touch) in …
 …
 ## Step 4 — Dispatch each wave
 …
-Send a wave as **multiple `Agent` calls in a single assistant turn**, each with **`subagent_type: "mycommand-delegate"`**. One subagent per unit. Star topology: every worker talks to this session and  …
+Send a wave as multiple `Agent` calls in one turn, each `subagent_type: "mycommand-delegate"`, one per unit, star topology. A unit's model goes in that call's `model` parameter, never in the prompt.
 …
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist  …
+- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist …
 …
 Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
-Branch: &lt;type&gt;/&lt;kebab-summary&gt;, cut from &lt;base&gt;. Own &lt;paths&gt;; do not touch &lt;paths&gt;.
-Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 …
 ## Step 5 — Collect the wave, isolate the failures
 …
-Wait for the whole wave, then read every result. **One failed unit must not cancel its siblings or end the run.**
+Wait for the whole wave and read every result. One failed unit never cancels its siblings or ends the run.
 …
-**The replanning loop is bounded at one round.** If a unit fails and its retry fails, it is reported as failed and the run moves on. Do not decompose it again, do not route it to a different delegate, …
+- Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
 …
-Where that holds, call `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;` yourself, once per edge, here — **not** through the units' `--add` lists, where `/ticket` runs adopt-only and could not link a  …
+Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;`, called here, never through `--add`. Mint no key, invent no …
 …
 ## Step 6 — Synthesize the run
 …
-**Synthesis is mandatory, and raw subagent reports are not the deliverable.** A subagent's report is never visible to me and is never the run's outcome — the outcome belongs to this session. So end wi …
+A subagent's report is never the outcome; end with one summary naming, per unit:
 …
-**Never batch-merge the resulting branches onto `main`.** If the run was meant to land as one thing, the way to do that is an integration branch: merge the unit branches there, verify there, and open  …
+**Never batch-merge the resulting branches onto `main`.** To land them as one thing, merge them into an integration branch, verify there, and open one PR.
 …
+</script>
+<script type="text/plain" id="full-md">
+---
+description: Orchestrate one multi-part goal across existing commands — decompose it into units, assign a branch to each, and delegate every unit to its own subagent in waves that cannot collide
+argument-hint: "[--delegate|-D task|god|fb|work|work:god] [--parallel|-p &lt;n&gt;] [--sequential] [--dry-run|-n] [--mesh] [--here|-h] [--base &lt;branch&gt;] [--into &lt;branch&gt;] [--draft|-d] [--sub|-s] [--add|-a &lt;command + prompt&gt;[, &lt;command + prompt&gt;]] &lt;goal&gt; | work on &lt;area&gt;[, &lt;area&gt;...]"
+---
+
+Take one multi-part goal, decompose it into units, and delegate each unit to an existing MyCommand command in its own subagent: in parallel where units are independent, in sequence where they are not.
+
+This command owns planning, routing, dependency ordering, batching, failure handling, and synthesis. **It never branches, commits, opens a PR, merges, or tears down a worktree**; the delegate holds the worktree, and two owners corrupt a branch. Its unit of delegation is one invocation of one existing command, never "edit these three files".
+
+Your input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; everything else is the **goal**.
+
+&lt;!-- include-block: shared/step-marker.md --&gt;
+**Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+&lt;!-- /include-block --&gt;
+
+Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before the first step and follow it alongside this command.
+
+## Flags
+
+- `--delegate &lt;command&gt;` / `-D &lt;command&gt;` — `task` (default: it stops at an open PR and leaves the merge to a human), `god`, `fb`, `work`, or `work:god`. `god` and `work:god` merge without asking, so they must be typed, never inherited.
+  - **`fb` cannot cut a branch.** An `fb` unit runs `/fb --target &lt;existing branch&gt;` on a branch the goal names. A goal that cannot name one for an `fb` unit is a stop, not a new branch.
+  - **`work` cuts one branch per idea itself**, so a `work` unit is planned around one area (see `work on`). `work:god` runs `/work --delegate god`, merging every idea's PR: areas × ideas.
+- `--parallel &lt;n&gt;` / `-p &lt;n&gt;` — units in flight at once. Default `3`, cap `8` (a larger value is clamped and the clamp reported).
+- `--sequential` — one unit at a time. Overrides `--parallel`.
+- `--dry-run` / `-n` — print the Step 3 plan and spawn nothing: no task list, subagent, or branch.
+- `--mesh` — peer messaging between workers. Off by default; see Step 4.
+- `--add &lt;list&gt;` / `-a &lt;list&gt;` — forwarded to every `task`, `god`, and `work` unit, in `/god`'s `&lt;command&gt; &lt;prompt&gt;` shape.
+- `--into &lt;branch&gt;` — the merge target for every merging unit, forwarded verbatim. `/task` does not take it, so it is dropped for `task`, `fb`, and plain `work` units; `work:god` forwards it through `/work` to each `/god`. Without it `/god` merges into the default branch.
+- Other flags `/task` recognizes (`--here`/`-h`, `--base &lt;branch&gt;`, `--draft`/`-d`, `--sub`/`-s`, `--add`/`-a`, and any in its Flags section) are forwarded to every `task`, `god`, and `work` unit, subject to the rules below.
+- Anything else is part of the goal.
+
+### The `work on` form
+
+`/manage work on &lt;area 1&gt;[, &lt;area 2&gt;, ...]` selects the `work` delegate, one unit per area, each `/work --area &lt;area&gt;`. `--delegate work` with a goal naming areas means the same.
+
+- The area is both the unit and its lane: every idea sits in one area, so units select disjoint ideas, and `/work`'s claim is the backstop. Never compose `--idea` into a `work` unit.
+- A `work` unit's file scope is unknown until `/work` reads the ledger, so it cannot be sequenced on overlap. Overlapping areas yield two PRs to reconcile, not a corrupted branch. Say so in the plan; use `--sequential` for adjacent areas.
+- `--parallel` bounds units, not ideas per unit; `/work`'s `--max` does not cap a unit either, since an area is an explicit selector.
+- An unknown area is `/work`'s stop. Step 5 records it as one failed unit.
+
+### Forwarded flags
+
+A behaviour a delegate has a flag for is asked for with that flag, never described in the goal: a flag is composed into the invocation and printed in the plan, a sentence is not checkable.
+
+**Never hand a delegate a flag it does not document.** Compare the forwarded set against the resolved delegate's own Flags section, and for each undocumented flag drop it from that unit and report the drop (per unit, per flag, naming the delegate). Never pass it anyway (it would be read as criteria) and never restate it in the criteria.
+
+- **`task`** — everything except `--into` (it merges nothing). A dropped `--into` here suggests `--delegate god` was meant.
+- **`god`** — `--here`, `--base`, `--into`, `--add`. `--sub` is accepted and redundant. **`--draft` with `god` is a Step 1 stop:** `/god` rejects it. Suggest `--delegate task -d`.
+- **`fb`** — only `--target`, filled from the goal. Every forwarded flag is dropped and listed.
+- **`work` / `work:god`** — `--here`, `--base`, `--draft`, `--add`, plus the planned `--area`. `--sub` is dropped. `--into` is dropped for `work` and kept for `work:god`. **`--draft` with `work:god` is a Step 1 stop**, as with `god`; suggest a plain `work` unit.
+
+**`--base` sets only the root of the branch plan:** the base for units that wait on nothing. A stacked unit is cut from the branch of the unit it depends on, so it has the interface it consumes. Under `--delegate god` a stacked unit is cut from the run's merge target instead, because `/god` merges and deletes the dependency's branch before the stacked unit is dispatched, and the merge target already carries the dependency.
+
+**`--into` is uniform and never inherited down a stack.** Every `god` unit carries the run's one `--into`. `/god` keeps cut point and merge target independent, a stacked unit already holds its dependency's commits, and by its merge step the dependency's branch is deleted. Cut points fan out; merge targets all match. Two units showing different merge targets is a planning bug.
+
+**`--here` forces `--sequential` and collapses the branch plan:** every unit runs in one checkout on one branch, yielding one branch and one PR; say so in the plan and the report. `--base` is ignored with it; `--into` still applies.
+
+## Step 1 — Read the goal and settle the preconditions
+
+Ask with `AskUserQuestion` only at a true branch point: an irreversible action the goal does not authorize, or a requirement genuinely missing.
+
+1. `my-command-tools state` for `branch`, `defaultBranch`, `root`, and `worktree`. The root base is `defaultBranch`, or `--base` when given.
+2. Resolve the delegate from what is installed on this device, as `/task` resolves an added command. An unresolvable delegate is a stop, not a fallback.
+3. Settle the forwarded flags against the resolved delegate's Flags section: accepted, dropped, or a stop (`--draft` under `god` or `work:god`); `--here` forces `--sequential`. Never guess a flag's fate from its name.
+4. Fewer than three units is not worth orchestrating: hand it to the delegate as one run. For `work on`, fewer than three areas is one `/work --area &lt;list&gt;`.
+
+## Step 2 — Decompose the goal into units
+
+&lt;!-- include-block: shared/batched-discovery.md --&gt;
+### Discovery runs as one batched pass
+
+This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+
+1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+&lt;!-- /include-block --&gt;
+
+Read the repo enough to know what each unit touches, then decide five facts per unit before spawning anything:
+
+- **The invocation:** one command with its surviving flags and criteria; drops written down here.
+- **Branch and base:** `&lt;type&gt;/&lt;kebab-summary&gt;`, assigned up front so no two delegates derive the same name. Every parallel unit gets its own branch and worktree. An `fb` unit takes the existing branch the goal names; a `work` unit gets no branch; under `--here`, none is planned. Base: the root base, or the dependency's branch for a stacked unit (the merge target under `--delegate god`).
+- **Files it touches**, as concretely as possible; Step 3 batches on them. A `work` unit's scope is its area.
+- **Dependencies**, if any.
+- **Model:** only when the goal or the repo's guidance (`AGENTS.md`, `CLAUDE.md`, a named plan doc) assigns one to that kind of work, as a value the `Agent` tool's `model` parameter accepts. Otherwise none (the `mycommand-delegate` tier). Never pick one yourself.
+
+Three to eight units. More than eight is planned in full and dispatched in successive waves.
+
+## Step 3 — Batch the units into waves
+
+Only two things make a unit wait:
+
+- **File-scope overlap.** Intersecting units are sequenced however independent they look. A clean textual merge is not independence.
+- **A stated dependency** on an interface, migration, or command another unit introduces.
+
+Everything else goes out together. **Dispatching independent units one after another is the failure this command exists to prevent.** Give each unit a lane (paths it owns, paths it must not touch) in its prompt.
+
+Record the graph in the harness task list, not a file: one `TaskCreate` per unit, then `TaskUpdate` with `addBlockedBy` once every task exists. Build no other task store, progress file, or dashboard.
+
+Under `--dry-run`, print the plan and stop before `TaskCreate`.
+
+**The printed plan**, per unit: the full Step 4 invocation with flags in order; the branch, its **cut point**, and its **merge target** as separate fields; its lane; what it waits on; its model (or `inherit`) and what assigned it; and every dropped flag with the delegate that cannot parse it. `god`/`work:god` units show the run's `--into` (or the default branch); `task`, `fb`, and `work` units show no merge target and list `--into` among drops. A `work` unit shows its area and says its scope is undetermined. For the run: the delegate, the waves, the `--parallel` cap and any clamp, and any schedule change (`--here` forcing `--sequential`, one branch and PR).
+
+## Step 4 — Dispatch each wave
+
+Send a wave as multiple `Agent` calls in one turn, each `subagent_type: "mycommand-delegate"`, one per unit, star topology. A unit's model goes in that call's `model` parameter, never in the prompt.
+
+**Do not wire workers to each other.** Peer messaging costs about 2.4–2.7x the tokens of a fan-out (150K vs 400K for three agents, 500K vs 1.2M for eight), and lanes already settled what they would negotiate. `--mesh` overrides this only when typed.
+
+Keep each prompt to the invocation, criteria, branch, and lane; the command file and the definition already carry the rest.
+
+&lt;!-- include-block: shared/dispatch-worktree.md --&gt;
+### Make the workspace here, before the subagent exists
+
+**A dispatched unit must never be the thing that creates or enters its own worktree.** Make it at the dispatch site, one `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` per unit, and hand the `path` it prints to that unit as `--worktree &lt;path&gt;`.
+
+The reason is the shape of a wave rather than any one agent's judgement. Siblings go out in the same turn and run concurrently, so a lesson one of them learns is unreachable to the other four — they are already past the point where it would have helped. A note in the repo's own conventions has the same problem from the other side: the unit reads it only once it has been dispatched, with the repo root as its working directory, which is precisely the state in which the worktree call it is about to make cannot succeed. Every sibling in a wave hits the same refusal at the same step, so the fix belongs to the fan-out, not to any one agent (ADR 0023).
+
+So the dispatch site does the work rather than handing out advice. Concretely, for every unit:
+
+- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist yet.
+- Put `--worktree &lt;path&gt;` in the invocation, with the path copied byte for byte from that `path` field.
+- Add the line **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`** to the unit's prompt. A subagent's working directory is the repo root, so an absolute path is the only form that resolves for it either way.
+- Keep teardown here too. The unit that did not make the worktree does not remove it; collect the wave first, then end each branch's worktree from this session.
+
+A unit dispatched **without** `--worktree` sets its own workspace up — this is a handover, not a new precondition on the delegate.
+&lt;!-- /include-block --&gt;
+
+A unit's prompt, naming the resolved delegate:
+
+```
+Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
+Branch: &lt;type&gt;/&lt;kebab-summary&gt;, cut from &lt;base&gt;. Own &lt;paths&gt;; do not touch &lt;paths&gt;.
+Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
+```
+
+The flags are exactly the set the plan printed. `--base` carries this unit's base; `--into` carries the run's merge target, identical in every `god` invocation. Never add or re-derive a flag here.
+
+An `fb` unit's workspace is made with `--existing` on `worktree begin`, since its branch exists:
+
+```
+Run /fb --target &lt;existing branch&gt; --worktree &lt;path&gt; &lt;this unit's criteria&gt;.
+Own &lt;paths&gt;; do not touch &lt;paths&gt;.
+Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
+```
+
+A `work` unit gets no workspace from here: its branches are unknown until `/work` reads the ledger, so `/work` makes each one at its own dispatch step.
+
+```
+Run /work --area &lt;this unit's area&gt; &lt;this unit's surviving forwarded flags&gt; &lt;any extra context from the goal&gt;.
+Own that area alone; never select an idea filed under &lt;the other units' areas&gt;.
+```
+
+For `work:god` add `--delegate god`, plus `--into` when the run has one. `/work` claims each idea before coding, so a race resolves in the ledger.
+
+`--parallel &lt;n&gt;` splits a larger wave, reported in the plan.
+
+## Step 5 — Collect the wave, isolate the failures
+
+Wait for the whole wave and read every result. One failed unit never cancels its siblings or ends the run.
+
+- Record each failure with its cause.
+- Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
+- A unit whose retry fails is reported failed. Never re-decompose it, reroute it, or re-plan the wave.
+
+Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;`, called here, never through `--add`. Mint no key, invent no edge, skip keyless edges silently, and let no failed link stop the run.
+
+Then dispatch the next wave.
+
+## Step 6 — Synthesize the run
+
+A subagent's report is never the outcome; end with one summary naming, per unit:
+
+- the command, the forwarded flags it carried, and its model if any;
+- the branch, and its base when not the root base;
+- the PR (for a `work` unit, one line per idea with its slug);
+- the verify verdict and tier the unit reported, or that verify was skipped;
+- the outcome: shipped, merged, failed with its cause, or not dispatched.
+
+Then one line for the run: units, how many landed, what is left for a human. Name every unit that merged with a red verify verdict, with its PR. Name every dropped flag and its units.
+
+**Never batch-merge the resulting branches onto `main`.** To land them as one thing, merge them into an integration branch, verify there, and open one PR.
+
+## Notes
+
+- Announce up front when the run will merge (`--delegate god`, `work:god`), and for `work:god` that the count is unknown until the areas are read.
+- A `work` unit delegates twice: `/work` hands each idea to `/task` or `/god`, which own branch and PR. The ledger is `/work`'s.
+- &lt;!-- include: shared/approval-own-call.md --&gt;**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&amp;&amp;` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.&lt;!-- /include --&gt;
+- Report each unit's branch up front and its PR at the end. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+
 ## Step 7 — Close the run in a text-only turn
+
+&lt;!-- include-block: shared/closing-turn.md --&gt;
+**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+
+- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
+- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+
+In every case:
+
+- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
+- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
+- The first line states the outcome on its own. Detail follows.
+- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
+- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
+- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+&lt;!-- /include-block --&gt;
 </script>
 
+<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","d1":"../index.html#/agents/mycommand-delegate","d2":"../index.html#/agents/mycommand-delegate","d3":"../index.html#/agents/mycommand-delegate","task":"../index.html#/task","ticket":"../index.html#/ticket"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
@@ -120,6 +399,7 @@ const TITLE = "How a /manage run splits one goal into parallel units";
 const SUB = "A walkthrough of src/commands/manage.md, built with /artifact --template command-run. The goal, the units and the PR numbers are examples.";
 const EXPIRES = null; // durable page, written with --out
 const KEEP = '';
+const BACK = { href: '../index.html#/manage', label: 'Back to guide' };
 const PANELS = ['narration', 'flow', 'code', 'ui'];
 const FILES = {"md":{"tab":"manage.md"}};
 const NODES = [
@@ -144,15 +424,15 @@ const EDGES = [
   {"id":"e_ticket","from":"manage","to":"ticket","label":"link A blocks B"},
 ];
 const STEPS = [
-  {"t":"The goal and the delegate are settled first","b":"<code>my-command-tools state</code> gives the default branch, which is the root base unless <code>--base</code> names another. The delegate named by <code>--delegate</code> (<code>/task</code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Confirm the goal is genuinely multi-part."]},"claim":{"kind":"code","ref":"src/commands/manage.md:100"}},
-  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","**Three to eight units.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:116"}},
-  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. <code>--dry-run</code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give every unit in a wave an explicit **lane**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:130"}},
-  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `worktree begin` **here**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:164"}},
-  {"t":"A whole wave goes out in one turn","b":"The wave is several <code>Agent</code> calls in one assistant turn, each with <code>subagent_type: \"mycommand-delegate\"</code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as **multiple `Agent` calls","Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:147"}},
-  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:175"}},
-  {"t":"A failed unit does not sink its siblings","b":"<code>/manage</code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave, then read every result.","**The replanning loop is bounded at one round.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:205"}},
-  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a <code>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;</code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["Where that holds, call `/ticket link"]},"claim":{"kind":"code","ref":"src/commands/manage.md:215"}},
-  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. <code>/manage</code> never batch-merges the branches onto <code>main</code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["**Synthesis is mandatory","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:221"}},
+  {"t":"The goal and the delegate are settled first","b":"\u003ccode>my-command-tools state\u003c/code> gives the default branch, which is the root base unless \u003ccode>--base\u003c/code> names another. The delegate named by \u003ccode>--delegate\u003c/code> (\u003ccode>/task\u003c/code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Fewer than three units is not worth orchestrating"]},"claim":{"kind":"code","ref":"src/commands/manage.md:63"}},
+  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","Three to eight units."]},"claim":{"kind":"code","ref":"src/commands/manage.md:79"}},
+  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. \u003ccode>--dry-run\u003c/code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give each unit a lane"]},"claim":{"kind":"code","ref":"src/commands/manage.md:93"}},
+  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `worktree begin` **here**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:121"}},
+  {"t":"A whole wave goes out in one turn","b":"The wave is several \u003ccode>Agent\u003c/code> calls in one assistant turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as multiple `Agent` calls in one turn","Run /\u003cdelegate> --worktree \u003cpath>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:106"}},
+  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:132"}},
+  {"t":"A failed unit does not sink its siblings","b":"\u003ccode>/manage\u003c/code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave and read every result.","- Retry at most once"]},"claim":{"kind":"code","ref":"src/commands/manage.md:160"}},
+  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a \u003ccode>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;\u003c/code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["`/ticket link \u003cblocker key> blocks \u003cblocked key>`"]},"claim":{"kind":"code","ref":"src/commands/manage.md:166"}},
+  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. \u003ccode>/manage\u003c/code> never batch-merges the branches onto \u003ccode>main\u003c/code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["A subagent's report is never the outcome","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:172"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────
@@ -162,7 +442,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const node = (id) => NODES.find((n) => n.id === id);
 const unesc = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const src = (f) => unesc($(`src-${f}`)?.textContent ?? '').replace(/^\n/, '').replace(/\s+$/, '');
-let i = 0, timer = null, tab = Object.keys(FILES)[0];
+// The whole file an excerpt quotes, when the page carries one, with include tags dropped as a reader sees it.
+const TAG = /<!-- \/?include(?:-block)?(?:: [^>]+)? -->/g;
+const wholes = {};
+const whole = (f) => {
+  if (!(f in wholes)) {
+    const el = $(`full-${f}`);
+    wholes[f] = el ? unesc(el.textContent).replace(/^\n/, '').replace(/\n$/, '').split('\n').map((l) => l.replace(TAG, '')) : null;
+  }
+  return wholes[f];
+};
+const open = new Set(); // folds the reader has expanded, keyed `<tab>:<first hidden line>`
+let i = 0, timer = null, tab = Object.keys(FILES)[0], drawn = {};
 
 document.title = TITLE; $('title').textContent = TITLE; $('sub').textContent = SUB;
 if (EXPIRES) {
@@ -171,42 +462,125 @@ if (EXPIRES) {
   $('ttl').hidden = false;
 }
 document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = !PANELS.includes(el.dataset.panel); });
+const cols = [...document.querySelectorAll('.stage, .side')];
+for (const col of cols) col.hidden = [...col.children].every((card) => card.hidden);
+document.querySelector('.grid').classList.toggle('solo', cols.some((col) => col.hidden));
+
+const root = document.documentElement, THEME_KEY = 'mc-guide-theme'; // the guide reads and writes the same key
+const saved = () => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } };
+const paint = (theme) => {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+};
+$('theme').onclick = () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, next); } catch {} paint(next); };
+addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) paint(e.newValue); });
+// A page that embeds this one posts { mcTheme } when its own theme changes.
+addEventListener('message', (e) => { const theme = e.data?.mcTheme; if (theme === 'dark' || theme === 'light') paint(theme); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) paint(e.matches ? 'dark' : 'light'); });
+paint(root.dataset.theme);
+if (BACK && !root.classList.contains('embedded')) { $('back').href = BACK.href; $('back').title = `${BACK.label} (Esc)`; $('backLabel').textContent = BACK.label; $('back').hidden = false; }
+// The page each box opens, keyed by node id, from a `node-links` block a build writes into the page.
+const LINKS = (() => { try { return JSON.parse($('node-links')?.textContent || '{}'); } catch { return {}; } })();
 const KINDS = { command: 'command', verb: 'my-command-tools verb', git: 'git / gh', agent: 'subagent' };
 const kinds = Object.keys(KINDS).filter((k) => NODES.some((n) => n.kind === k));
 if (kinds.length) { $('legend').innerHTML = kinds.map((k) => `<span><i class="k-${k}"></i>${esc(KINDS[k])}</span>`).join(''); $('legend').hidden = false; }
 STEPS.forEach((_, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Step ${k + 1}`); b.onclick = () => go(k); $('bar').append(b); });
 
-function drawFlow(s) {
-  const svg = $('flow'); svg.replaceChildren();
+// Motion. Everything that moves animates transform or opacity only, through the Web Animations API,
+// so the compositor runs it and the main thread does no layout or paint while it plays.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const enter = (els, from) => { if (still.matches) return; for (const el of els) el.animate([from, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE }); };
+
+// The flow is drawn once; a step only moves the `on` class, and CSS fades the colours.
+const flowEl = { nodes: {}, edges: {} };
+if (PANELS.includes('flow')) {
+  const svg = $('flow'), labels = [];
   for (const e of EDGES) {
-    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
-    g.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
-    svg.append(g);
+    const a = node(e.from), b = node(e.to), line = document.createElementNS(NS, 'g'), label = document.createElementNS(NS, 'g');
+    line.setAttribute('class', 'edge'); line.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+    label.setAttribute('class', 'edge'); label.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
+    svg.append(line); labels.push(label); flowEl.edges[e.id] = [line, label];
   }
-  const labels = EDGES.map((e) => {
-    const a = node(e.from), b = node(e.to), g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', `edge${s.edges?.includes(e.id) ? ' on' : ''}`);
-    g.innerHTML = `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 10}">${esc(e.label)}</text>`;
-    return g;
-  });
   for (const n of NODES) {
     const g = document.createElementNS(NS, 'g'), w = Math.max(110, n.label.length * 7.5 + 24);
-    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}${s.nodes?.includes(n.id) ? ' on' : ''}`);
+    g.setAttribute('class', `node${n.kind ? ` k-${n.kind}` : ''}`);
     if (n.kind) g.dataset.kind = n.kind;
     g.innerHTML = `<rect x="${n.x - w / 2}" y="${n.y - 20}" width="${w}" height="40"/><text x="${n.x}" y="${n.y}">${esc(n.label)}</text>`;
-    svg.append(g);
+    flowEl.nodes[n.id] = g;
+    const href = LINKS[n.id];
+    if (!href) { svg.append(g); continue; }
+    const a = document.createElementNS(NS, 'a');
+    a.setAttribute('class', 'nlink'); a.setAttribute('href', href); a.setAttribute('target', '_top');
+    a.innerHTML = `<title>Open the ${esc(n.label)} page</title>`;
+    // In a frame, the page that embeds this one follows the link, so it can reopen this step on the way back.
+    a.addEventListener('click', (e) => {
+      if (!root.classList.contains('embedded') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      parent.postMessage({ mcFollow: href.slice(href.indexOf('#')), mcStep: i + 1 }, '*');
+    });
+    a.append(g); svg.append(a);
   }
   svg.append(...labels);
-  for (const pk of s.packets ?? []) {
-    const pts = pk.p.map((ref) => { const rev = ref.startsWith('-'), e = EDGES.find((x) => x.id === ref.replace('-', '')); const a = node(e.from), b = node(e.to); return rev ? [b, a] : [a, b]; });
-    const d = pts.map(([a, b], k) => `${k ? 'L' : 'M'}${a.x} ${a.y} L${b.x} ${b.y}`).join(' ');
-    const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 6); c.setAttribute('class', `pk ${pk.c || 'req'}`);
-    c.innerHTML = `<animateMotion dur="${0.9 * pts.length}s" repeatCount="indefinite" path="${d}"/>`;
-    svg.append(c);
-  }
 }
 
+// Packets are HTML dots over the SVG, not SVG animation: an SVG child cannot get its own
+// compositor layer, so animating one repaints the whole diagram every frame. Each dot's
+// keyframes are the path's corners in pixels, timed by distance so it moves at one speed.
+const LOOPS = Infinity; // a step's packets cycle until the step changes
+const layer = document.createElement('div');
+layer.className = 'pkts'; layer.setAttribute('aria-hidden', 'true');
+let packets = [], anims = [], seen = true;
+function placePackets(keepTime) {
+  const t = keepTime ? anims[0]?.currentTime ?? 0 : 0;
+  for (const a of anims) a.cancel();
+  anims = []; layer.replaceChildren();
+  const m = $('flow').getScreenCTM(), r = layer.getBoundingClientRect();
+  if (!m || !packets.length || !r.width) return;
+  const at = (n) => [m.a * n.x + m.e - r.left, m.d * n.y + m.f - r.top], size = 12 * m.a;
+  for (const pk of packets) {
+    const pts = [];
+    for (const ref of pk.p) {
+      const e = EDGES.find((x) => x.id === ref.replace('-', '')), ends = [node(e.from), node(e.to)];
+      if (ref.startsWith('-')) ends.reverse();
+      for (const n of ends) if (pts.at(-1) !== n) pts.push(n);
+    }
+    const px = pts.map(at), dist = [0];
+    for (let k = 1; k < px.length; k++) dist.push(dist[k - 1] + Math.hypot(px[k][0] - px[k - 1][0], px[k][1] - px[k - 1][1]));
+    const total = dist.at(-1) || 1, dot = document.createElement('i');
+    dot.className = `pk ${pk.c || 'req'}`;
+    Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    layer.append(dot);
+    const frames = px.map(([x, y], k) => ({ transform: `translate(${x}px,${y}px)`, offset: dist[k] / total }));
+    if (still.matches) { dot.style.transform = frames.at(-1).transform; continue; }
+    const a = dot.animate(frames, { duration: 900 * pk.p.length, iterations: LOOPS, easing: 'linear' });
+    a.currentTime = t;
+    if (!seen) a.pause();
+    anims.push(a);
+  }
+}
+if (PANELS.includes('flow')) {
+  $('flow').after(layer);
+  let queued = false;
+  new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; placePackets(true); }); } }).observe($('flow'));
+  // Off screen, in a hidden tab, or in a closed panel of the page that frames this one, the dots stop.
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    for (const a of anims) if (!seen) a.pause(); else if (a.playState === 'paused') a.play();
+  }).observe($('flow'));
+  still.addEventListener('change', () => placePackets(false));
+}
+
+function drawFlow(s) {
+  for (const [id, g] of Object.entries(flowEl.nodes)) g.classList.toggle('on', !!s.nodes?.includes(id));
+  for (const [id, gs] of Object.entries(flowEl.edges)) for (const g of gs) g.classList.toggle('on', !!s.edges?.includes(id));
+  packets = s.packets ?? [];
+  placePackets(false);
+}
+
+let shownUi = 0;
 function drawUi() {
   const out = [];
   for (let k = 0; k <= i; k++) {
@@ -216,7 +590,12 @@ function drawUi() {
     if (u.error) out.push(`<div class="bub a err">${esc(u.error)}</div>`);
   }
   const st = STEPS[i].ui?.status; if (st) out.push(`<div class="status">${esc(st)}</div>`);
-  $('ui').innerHTML = out.join('');
+  const box = $('ui'), had = shownUi;
+  box.innerHTML = out.join('');
+  shownUi = box.querySelectorAll('.bub').length;
+  // A bubble this step added rises in; stepping back removes without motion.
+  if (shownUi > had) enter([...box.querySelectorAll('.bub')].slice(had), { opacity: 0, transform: 'translateY(8px) scale(0.97)' });
+  box.scrollTop = box.scrollHeight;
 }
 
 function lit(lines, marks) {
@@ -237,29 +616,94 @@ function lit(lines, marks) {
   return on;
 }
 
-function drawCode(s) {
-  if (s.code?.f) tab = s.code.f;
-  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
-  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
-  const lines = src(tab).split('\n'), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
-  $('code').innerHTML = lines.map((l, k) => `<span class="ln${on.has(k) ? ' hl' : ''}">${esc(l) || ' '}</span>`).join('');
-  $('code').querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
+// The rows a tab shows. With a full copy, each excerpt line is found in the file in order and shown
+// whole, and every run of lines between two shown ones folds behind a toggle; blank-only runs stay
+// open between lines and drop at the edges. Without one, the excerpt shows as written.
+const views = {};
+function view(f) {
+  if (!views[f]) views[f] = buildView(f);
+  return views[f];
+}
+function buildView(f) {
+  const ex = src(f).split('\n'), all = whole(f);
+  if (!all) return { lines: ex, rows: ex.map((_, k) => ({ k })) };
+  const shown = new Set();
+  let pos = 0;
+  for (const l of ex) {
+    const want = l.replace(/\s*…+\s*$/, '').replace(/^…\s+/, '').replace(TAG, '').replace(/<!--[^>]*$/, '').trim();
+    if (!want || /^(\/\/|#|<!--)\s*…/.test(l.trim())) continue;
+    let k = all.findIndex((t, n) => n >= pos && t.includes(want));
+    if (k < 0) k = all.findIndex((t) => t.includes(want));
+    if (k >= 0) { shown.add(k); pos = k + 1; }
+  }
+  if (!shown.size) return { lines: all, rows: all.map((_, k) => ({ k })) };
+  const rows = [];
+  for (let k = 0; k < all.length;) {
+    if (shown.has(k)) { rows.push({ k: k++ }); continue; }
+    let end = k;
+    while (end < all.length && !shown.has(end)) end++;
+    if (all.slice(k, end).some((t) => t.trim())) rows.push({ fold: [k, end] });
+    else if (k > 0 && end < all.length) for (let n = k; n < end; n++) rows.push({ k: n });
+    k = end;
+  }
+  return { lines: all, rows };
 }
 
+// The panel is rebuilt only when its tab or its open folds change. Otherwise a step moves the
+// highlight on the lines already there, which CSS fades, and the panel scrolls to it smoothly.
+let codeKey = '';
+function drawCode(s, keep) {
+  drawn = s;
+  if (s.code?.f && !keep) tab = s.code.f;
+  $('tabs').innerHTML = Object.entries(FILES).map(([k, f]) => `<button class="${k === tab ? 'on' : ''}" data-f="${k}">${esc(f.tab)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.f; drawCode({}); }; });
+  const { lines, rows } = view(tab), on = s.code?.f === tab ? lit(lines, s.code.m) : new Set();
+  // A step opens any fold that hides a line it lights; a fold the reader toggles stays as they left it.
+  if (!keep) for (const r of rows) if (r.fold) for (let n = r.fold[0]; n < r.fold[1]; n++) if (on.has(n)) { open.add(`${tab}:${r.fold[0]}`); break; }
+  const box = $('code'), top = box.scrollTop, key = `${tab}|${[...open].filter((id) => id.startsWith(`${tab}:`)).sort()}`;
+  const rebuilt = key !== codeKey;
+  if (rebuilt) {
+    codeKey = key;
+    const line = (n, x) => `<span class="ln${x ? ' x' : ''}${on.has(n) ? ' hl' : ''}" data-n="${n}">${esc(lines[n]) || ' '}</span>`;
+    box.innerHTML = rows.map((r) => {
+      if (!r.fold) return line(r.k);
+      const [a, b] = r.fold, id = `${tab}:${a}`, n = `${b - a} line${b - a === 1 ? '' : 's'}`;
+      if (!open.has(id)) return `<button type="button" class="fold" data-id="${id}" aria-expanded="false">… ${n} hidden · show</button>`;
+      let out = `<button type="button" class="fold" data-id="${id}" aria-expanded="true">▴ hide ${n}</button>`;
+      for (let k = a; k < b; k++) out += line(k, true);
+      return out;
+    }).join('');
+    box.querySelectorAll('.fold').forEach((b) => {
+      b.onclick = () => { const id = b.dataset.id; if (!open.delete(id)) open.add(id); drawCode(drawn, true); box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); };
+    });
+  } else {
+    for (const el of box.querySelectorAll('.ln')) el.classList.toggle('hl', on.has(+el.dataset.n));
+  }
+  if (keep) { box.scrollTop = top; return; }
+  // Scroll the code panel alone; scrollIntoView would also move the page off the dataflow.
+  const hl = box.querySelector('.hl');
+  if (hl) box.scrollTo({ top: box.scrollTop + hl.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: rebuilt || still.matches ? 'instant' : 'smooth' });
+}
+
+let first = true;
 function go(k) {
   i = Math.max(0, Math.min(STEPS.length - 1, k));
   const s = STEPS[i];
   $('count').textContent = `Step ${i + 1} of ${STEPS.length}`;
-  $('st').textContent = s.t; $('sb').innerHTML = s.b;
+  $('st').textContent = s.t; $('sb').innerHTML = s.b; $('st').parentElement.scrollTop = 0;
   const kind = s.claim?.kind ?? 'illustrative';
   $('badges').innerHTML = `<span class="badge ${kind}" title="${esc(s.claim?.ref ?? '')}">${esc(kind)}${s.claim?.ref ? ` · ${esc(s.claim.ref)}` : ''}</span>`
     + (s.side ? `<span class="badge side">${s.side === 'a' ? 'before' : 'after'}</span>` : '');
+  if (!first) enter([$('st'), $('sb'), $('badges')], { opacity: 0, transform: 'translateY(4px)' });
+  first = false;
   if (PANELS.includes('flow')) drawFlow(s);
   if (PANELS.includes('ui')) drawUi();
   if (PANELS.includes('code')) drawCode(s);
   if (PANELS.includes('wire')) $('wire').textContent = s.wire ?? '(nothing crosses the wire at this step)';
   if (PANELS.includes('evidence')) $('ev').innerHTML = (s.evidence ?? []).map((e) => `<dt>${esc(e.label)}</dt><dd title="${esc(e.source)}">${esc(e.value)}</dd>`).join('') || '<dt>—</dt><dd>no measurement for this step</dd>';
   [...$('bar').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'cur' : ''; });
+  // The step lives in the URL, so a link followed from here comes back to it.
+  if (location.hash !== `#s=${i + 1}`) history.replaceState(history.state, '', `#s=${i + 1}`);
 }
 
 function play() {
@@ -268,8 +712,10 @@ function play() {
   timer = setInterval(() => { if (i >= STEPS.length - 1) play(); else go(i + 1); }, 3200);
 }
 $('prev').onclick = () => go(i - 1); $('next').onclick = () => go(i + 1); $('play').onclick = play;
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ') { e.preventDefault(); play(); } });
-go(0);
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); if (e.key === ' ' && !e.target.closest?.('.fold')) { e.preventDefault(); play(); } if (e.key === 'Escape' && !$('back').hidden) $('back').click(); });
+const fromHash = () => +(/^#s=(\d+)$/.exec(location.hash)?.[1] ?? 1) - 1;
+addEventListener('hashchange', () => go(fromHash()));
+go(fromHash());
 })();
 </script>
 </body>

@@ -132,8 +132,35 @@ and more than 5 uppercase MUST/NEVER/CRITICAL in one file. Fix a hit in `src/com
 `src/shared/`, then run `./scripts/build-plugin.sh`.
 
 It also runs `scripts/build-guide.mjs --check` (`pnpm check:guide`), which fails when a command
-is missing from `NAV` in `docs/guide/curated.js` or `docs/guide/commands.generated.js` is
-stale. Fix it by adding the command to `NAV` and running `node scripts/build-guide.mjs`.
+is missing from `NAV` in `docs/guide/curated.js`, has no walkthrough at
+`docs/guide/walkthroughs/<name>.html`, or `docs/guide/commands.generated.js` is stale. Fix it
+by adding the command to `NAV`, building the walkthrough with `/artifact --template command-run
+--out docs/guide/walkthroughs/<name>.html <name>`, and running `node scripts/build-guide.mjs`.
+
+**The walkthrough player has one source**, the skeleton in `src/references/artifact.md`.
+`node scripts/build-guide.mjs` copies its `<style>` and player into every walkthrough, so fix the
+player there, never in a walkthrough; `skills/artifact/references/player.md` is a byte copy of it.
+The guide holds 60 fps by moving things with `transform` and `opacity` only, and `check:guide`
+fails on SMIL `<animate…>`, anime.js, `transition: all`, a transition on a layout property, or
+`@keyframes` that animate anything else (`scripts/guide-player.mjs`).
+
+**A command's four files are linked:** `src/commands/<name>.md`, `skills/<name>/SKILL.md`,
+`docs/features/<name>.md` and `docs/guide/walkthroughs/<name>.html`. `docs/guide/links.json`
+holds a hash of each, and `check:guide` fails when any one changes until the other three are
+brought in line and `node scripts/build-guide.mjs --stamp <name>` records them. It also fails
+when a walkthrough quotes an excerpt line or marker its command no longer has, or shows a
+`STEP n/N` the command lacks; `node scripts/build-guide.mjs` repairs claim line numbers itself.
+See *Four files, one link* in
+[`docs/specs/adding-a-command.md`](docs/specs/adding-a-command.md).
+
+**Every toolkit verb and every agent has a generated guide page.** `node scripts/build-guide.mjs`
+writes them from each verb's `usage` and opening comment and each `agents/*.md` frontmatter
+into `docs/guide/reference.generated.js`. `check:guide` fails when that file is stale, or when a
+verb or agent is missing from the Tools or Agents group of `NAV`. A walkthrough box links to the
+page its `kind` and label name, through a `node-links` block the build writes; never write that
+block by hand. A verb with a walkthrough at `docs/guide/walkthroughs/tools/<verb>.html` is
+linked to its source under the name `tools/<verb>`. When that verb changes, bring the
+walkthrough in line and run `node scripts/build-guide.mjs --stamp tools/<verb>`.
 
 Docs also validate: `okq --bundle docs validate` (and `okq --bundle docs index` to refresh
 the generated `docs/**/index.md` after adding a feature doc).
