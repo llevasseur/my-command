@@ -124,8 +124,7 @@ const SKILL_PATCHES = {
         replace: 'Announce up front when the run will merge (`--delegate god`).',
       },
       { from: '- A `work` unit delegates twice', to: "The ledger is `$work`'s.\n", replace: '' },
-      // A background unit can find no route for a permission prompt, so its shell is denied before
-      // it does any work. That is the host, not the unit, so it earns its own retry.
+      // A background unit with no permission route has its shell denied: a host failure, retried in the foreground.
       {
         find: '   - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).\n',
         replace:
@@ -286,9 +285,8 @@ export function copilotAgent(name, claude) {
               // none either: Copilot lists every tool up front, so there is nothing to load.
               .filter((tool) => tool !== 'Skill' && tool !== 'ToolSearch')
               .map((tool) => {
-                // Copilot CLI runs inside T3 Code over ACP, so T3's MCP tools stay, in Copilot's
-                // `<server>/<tool>` form. Copilot ignores a name it does not recognise, so outside
-                // T3, or where the server is named otherwise, the agent loses only these tools.
+                // T3's MCP tools, in Copilot's `<server>/<tool>` form. Copilot ignores unknown names,
+                // so outside T3 the agent loses only these.
                 const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
                 if (mcp) return `${mcp[1]}/${mcp[2]}`;
                 const alias = TOOL_ALIASES[tool];
