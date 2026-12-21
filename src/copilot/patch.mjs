@@ -124,6 +124,13 @@ const SKILL_PATCHES = {
         replace: 'Announce up front when the run will merge (`--delegate god`).',
       },
       { from: '- A `work` unit delegates twice', to: "The ledger is `$work`'s.\n", replace: '' },
+      // A background unit can find no route for a permission prompt, so its shell is denied before
+      // it does any work. That is the host, not the unit, so it earns its own retry.
+      {
+        find: '   - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).\n',
+        replace:
+          '   - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).\n   - A unit run in background mode whose shell calls were denied with "no permission response path was available" failed on a host-permission limitation, not on its work. Report it as that, and retry that unit once as a foreground `task` call.\n',
+      },
     ],
     forbid: ['work:god', '`work`', '$work', 'ledger', 'session task list'],
   },
@@ -182,6 +189,17 @@ function applyPatch(text, patch, file) {
 }
 
 /**
+ * Whether a workflow takes the T3 Code section: exactly those whose Claude command points at
+ * `my-command-tools section t3-host`. The Codex skills carry no T3 text to patch, and Copilot CLI
+ * runs inside T3 Code over ACP, so the Copilot build adds its own port of that section.
+ * @param {string} name
+ */
+export function takesT3Section(name) {
+  const claude = join(HERE, '..', 'commands', `${name}.md`);
+  return existsSync(claude) && readFileSync(claude, 'utf8').includes('section t3-host');
+}
+
+/**
  * The Copilot CLI `SKILL.md` for one workflow, from its Codex skill.
  * @param {string} name @param {string} codex the Codex `SKILL.md`
  * @returns {string}
@@ -196,7 +214,8 @@ export function copilotSkill(name, codex) {
     if (text.includes(gone)) throw new CopilotPatchError(file, `still mentions ${JSON.stringify(gone)} after patching`);
   }
   const notes = readFileSync(join(HERE, 'host-notes.md'), 'utf8');
-  return `${text.trimEnd()}\n\n${notes}`;
+  const t3 = takesT3Section(name) ? `\n${readFileSync(join(HERE, 't3-host.md'), 'utf8')}` : '';
+  return `${text.trimEnd()}\n\n${notes}${t3}`;
 }
 
 /** @type {Record<string, Patch[]>} */
@@ -222,6 +241,11 @@ const AGENT_PATCHES = {
       replace: 'Open each screenshot from this\n   round with `view`',
     },
     { find: 'absolute path; `Read` it.', replace: 'absolute path; `view` it.' },
+    {
+      find: 'Load the tools with `ToolSearch` (`select:mcp__t3-code__preview_open,…`) first.',
+      replace:
+        "They are already in your tool list, bare (`preview_open`) or under T3's server name; call them directly.",
+    },
   ],
 };
 
@@ -258,10 +282,15 @@ export function copilotAgent(name, claude) {
             declared
               .split(',')
               .map((tool) => tool.trim())
-              // Skill has no Copilot alias: a finisher reads each skill's file instead. ToolSearch and
-              // the MCP tools serve T3 Code's preview browser, a host Copilot does not run under.
-              .filter((tool) => tool !== 'Skill' && tool !== 'ToolSearch' && !tool.startsWith('mcp__'))
+              // Skill has no Copilot alias: a finisher reads each skill's file instead. ToolSearch has
+              // none either: Copilot lists every tool up front, so there is nothing to load.
+              .filter((tool) => tool !== 'Skill' && tool !== 'ToolSearch')
               .map((tool) => {
+                // Copilot CLI runs inside T3 Code over ACP, so T3's MCP tools stay, in Copilot's
+                // `<server>/<tool>` form. Copilot ignores a name it does not recognise, so outside
+                // T3, or where the server is named otherwise, the agent loses only these tools.
+                const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
+                if (mcp) return `${mcp[1]}/${mcp[2]}`;
                 const alias = TOOL_ALIASES[tool];
                 if (!alias) throw new CopilotPatchError(file, `no Copilot CLI alias for tool ${tool}`);
                 return alias;

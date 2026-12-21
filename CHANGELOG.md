@@ -5,6 +5,12 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-21
+
+### Fixed
+
+- **Copilot CLI inside T3 Code follows the T3 rules.** Its `/task`, `/god`, `/fb`, `/pr`, `/review` and `/manage` skills gain the T3 section, so a run links PRs, waits with `watch_pull_request`, and dispatches `/manage` waves in the foreground, where background units had every shell call denied. Outside T3, `/manage` retries such a unit once in the foreground. Re-run the wizard's Copilot choice to pick it up. See [manage](docs/features/manage.md).
+
 ## 2026-12-13
 
 ### Changed

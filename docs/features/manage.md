@@ -4,7 +4,7 @@ title: manage
 description: Orchestrate one multi-part goal across existing commands — decompose it into units, assign a branch to each, delegate every unit to its own subagent in waves that cannot collide, and synthesize one report.
 tags: [command, workflow, agents]
 timestamp: 2026-08-11
-updated: 2026-10-31
+updated: 2026-12-21
 dirty: true
 ---
 
@@ -224,6 +224,14 @@ assistant turn. **Dispatching independent units one after another is the specifi
 failure this command exists to prevent**: it is the shape a run falls into by
 default, because each unit reads as the natural next thing to do, and it turns a
 wave into a queue while reporting success either way.
+
+On GitHub Copilot CLI a wave is one `task` call per unit in a single turn, in the
+tool's background mode where offered. **Inside T3 Code it stays in the foreground**:
+a background unit there can have every shell call denied with "no permission response
+path was available", while foreground calls issued in one turn still run in parallel.
+Outside T3, a unit that hits that denial is reported as a host-permission limitation
+and retried once in the foreground. See
+[Copilot CLI under T3 Code](../specs/t3-host.md#copilot-cli-under-t3-code).
 
 Every unit in a wave carries an explicit **lane** — the paths it owns and the paths
 it must not touch — because a subagent cannot see its siblings' plans.
