@@ -320,7 +320,7 @@ Where the repository's docs are a generated bundle, whenever a plan or the map i
 
 Only for a run with `--unattended` typed on it; otherwise this workflow issues no merge.
 
-Three merges are authorised: the **planning pull request**, each **ticket pull request** (by `$god` into `--into wayfinder/<slug>`), and the **campaign pull request**. The planning and campaign pull requests land on the map's integration branch; confirm each is based on it before merging. Never merge a pull request this run did not open, never use `--admin`, never force-push, and never merge a red pull request. Issue a merge once and read the resulting state rather than re-issuing it: a merge already in progress is a state to inspect, pending required checks are a wait to re-issue as an auto-merge, and a stale base is a merge-in of the base branch followed by a single retry.
+Three merges are authorised: the **planning pull request**, each **ticket pull request** (by `$god` into `--into wayfinder/<slug>`), and the **campaign pull request**. The planning and campaign pull requests land on the map's integration branch; confirm each is based on it before merging. Never merge a pull request this run did not open, never use `--admin`, never force-push, and never merge a red pull request. Merge only on a passing full run that covers the exact commit: green checks that run the repository's tests, or a full local `my-command-tools verify` where it has none. Issue a merge once and read the resulting state rather than re-issuing it: a merge already in progress is a state to inspect, pending required checks are a wait to re-issue as an auto-merge, and a stale base is a merge-in of the base branch followed by a single retry.
 
 ## Notes
 

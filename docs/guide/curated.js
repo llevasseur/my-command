@@ -85,7 +85,7 @@ window.MC_GUIDE_CURATED = {
     { id: 'verify', from: 3, to: 3, note: 'boots the app and fixes until the change works' },
     { id: 'clean', from: 4, to: 4, note: 'comments only, never code' },
     { id: 'pr', from: 5, to: 5, end: 'open', note: 'pushes and writes the description' },
-    { id: 'review', from: 6, to: 6, note: 'a fresh reviewer, then [[fb]] applies the findings' },
+    { id: 'review', from: 6, to: 6, note: 'a fresh reviewer, then [[fb]] applies the findings that hold' },
     { id: 'mc', from: 7, to: 7, note: "brings a branch up to date with its PR's base" },
   ],
 

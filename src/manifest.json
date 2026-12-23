@@ -9,7 +9,7 @@
       "claimTerm": "idea claim",
       "env": ["IDEAS_URL", "IDEAS_TOKEN"],
       "forbiddenEnv": ["LOG_DIR"],
-      "cli": "pnpm --filter server ideas",
+      "cli": "pnpm --silent --filter @agent-proxy/claude-server ideas",
       "mcpTools": ["ideas_list", "ideas_claim", "ideas_mark"]
     },
     "suggestions": {
@@ -17,7 +17,7 @@
       "judgedBy": "judge",
       "markedBy": ["improve", "judge"],
       "env": ["LOG_DIR"],
-      "cli": "pnpm --filter server suggestions"
+      "cli": "pnpm --silent --filter @agent-proxy/claude-server suggestions"
     },
     "concepts": {
       "description": "The hosted concept store.",
@@ -216,7 +216,7 @@
       "claudeProxy": "none"
     },
     "review": {
-      "flags": ["--here", "--target"],
+      "flags": ["--here", "--target", "--worktree"],
       "verbs": ["pr", "prs", "scope", "section", "state", "verify", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"
@@ -267,6 +267,7 @@
         "identity",
         "jev-record",
         "pr",
+        "prs",
         "section",
         "shots",
         "state",

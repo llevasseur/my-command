@@ -307,7 +307,9 @@ re-issue the identical command as an auto-merge and record the pull request as
 queued; a stale base is a merge-in of the base branch followed by a single retry.
 Never reach for an administrator override, a raw API call standing in for the
 merge, or a re-run under a different token. Never merge a red pull request and
-never force-push. Delete a merged branch as its own step rather than as a flag on
+never force-push. Merge only on a passing full run that covers the exact commit:
+green checks that run the repository's tests, or a full local
+`my-command-tools verify` where it has none. Delete a merged branch as its own step rather than as a flag on
 the merge, and address a worktree by passing its path as a flag rather than by
 changing directory into it. A refusal that comes from the harness rather than from
 the forge is final: surface it and carry on with the rest of the run.

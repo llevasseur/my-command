@@ -75,10 +75,10 @@ Generic fallback:
 <!-- include-block: shared/batched-discovery.md -->
 ### Discovery runs as one batched pass
 
-This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+Whenever a phase of this command looks at more than one file:
 
-1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
-2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+1. **List every path, pattern, and probe first, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 <!-- /include-block -->
 
 Send batched calls as separate tool calls in one turn, never joined with `&&`, `;`, or `echo` separators. End an individual read-only probe that may miss with `|| true`; never suppress a state-changing command's failure. The shell is zsh: quote any `*` or `?` meant for the program.
@@ -89,7 +89,7 @@ Send batched calls as separate tool calls in one turn, never joined with `&&`, `
 - For "create/initialize X", inspect the target first; X may exist and need extending.
 - The work lives under the worktree path. Scratch (backups, notes, throwaway scripts) may go under `$CLAUDE_JOB_DIR/tmp`.
 - **If the criteria are already satisfied, change nothing.** Report what you inspected and fall through to Step 3's no-change check.
-- **Verify before claiming done** with `my-command-tools verify` (the repo's own gates, fastest-failing first; `--only <script,...>` to narrow). Report which gates ran; `pass: false` means not done. Wait on it as the section below says.
+- **Test what you changed, as you change it:** only the tests that cover it (`my-command-tools verify --only <script,...>` runs named gates). The one full sweep is Step 3's. A failing test means this step is not done.
 - **Commits are allowed** on this branch, never the default branch, in logical commits without asking again.
   - `my-command-tools commit --message <text> <path> [<path>...]`, one call per commit. For a multi-line message, `Write` a file and pass `--message-file <absolute path>`.
   - Paths are explicit and only yours: the verb refuses whole-tree staging and lists carried-over untracked files under `remaining`.
@@ -113,18 +113,12 @@ Send batched calls as separate tool calls in one turn, never joined with `&&`, `
 - **Internal wiring stays out** unless it changes behavior someone sees.
 <!-- /include-block -->
 
-<!-- include-block: shared/verify-wait.md -->
-**A verification run is waited on with one call, never polled.** `my-command-tools verify` runs the repo's own gates; a full sweep outlives the Bash tool's two-minute window, so start it detached and then **block on it**:
+<!-- include-block: shared/full-sweep.md -->
+**One full sweep per change.** A full sweep is `my-command-tools verify` with no `--only`.
 
-```bash
-my-command-tools verify --background
-```
-
-That returns `wait.blocking` — a `my-command-tools verify --wait <verdict>` command — and `wait.blockingCall`, the same thing as a ready-to-send foreground `Bash` call carrying `timeout: 600000`. Send it. It blocks until the gates finish, prints that run's whole report, and exits on its verdict, so the wait is one call with the answer in its result. There is no watch to arm, no log to tail, and nothing to read afterwards.
-
-**Do not read the report while the run is going** — it is written at exit, so every early read returns nothing. A `PreToolUse` gate refuses a poll of a watched report and explains why when it does.
-
-`wait.input` serves a run that must stay free while the gates go — a backgrounded call that notifies once and ends by itself. Take it only when you have other work to do in the meantime; otherwise `wait.blockingCall` is strictly fewer turns. Either way, **one wait per run**: a second watch over the same file is a duplicate that collides with the first.
+- **While changing code, run only the tests that cover the change:** the test runner on those files, plus the type check where the repo has one. Check a risky change, or a bug that is hard to reproduce, as much as it needs.
+- **Reuse a passing sweep while the code it ran on is unchanged.** Note the commit it passed on and name it in the report. Comment-only edits from `/clean` do not call for another before the PR.
+- **Once the branch has an open PR, CI does the full run.** After review fixes or a CI repair, run the targeted tests and push. That needs PR checks that run the repo's tests, so read its CI configuration rather than assuming. Where there are none, run one full sweep after the last fix.
 <!-- /include-block -->
 
 ## Step 2.5 — Anti-slop lint, while the code is still yours to change
@@ -135,7 +129,7 @@ That returns `wait.blocking` — a `my-command-tools verify --wait <verdict>` co
 2. **Absent:** skip, and record the skip in the report and PR description. Never add the script, a plugin, or lint config.
 3. **Present:** run `pnpm lint:anti-slop` from the repo root and read every error and warning.
 4. Fix findings on this run's changes, code and naming included. Leave findings on untouched lines and name them in the report.
-5. Re-run the gates as a fresh run: a new `my-command-tools verify --background`, blocked on with the `wait.blockingCall` that new run returns. Step 2's wait would return Step 2's stale report instantly. `pass: false` means this step is not done. Commit the fixes like Step 2 work.
+5. Run the tests that cover the fixes, then commit them like Step 2 work. A failing test means this step is not done.
 
 The lint output is input, not a gate. A finding you leave standing (false positive, or overridden by repo convention) is reported with that reason, never silenced through config or the script.
 
@@ -177,7 +171,7 @@ Step 2.5 asked whether the code reads well; this asks whether it works in the re
    Later rounds are `SendMessage` to the same agent against the same server. Under `--no-implement`, the criteria are intent to demonstrate; with none, say so and let it infer from the diff and PR body.
 3. **Read the verdict, not the logs:** `green`, `red`, `unverified`, or `skipped`, plus a driver tier, an `exercised` line, an evidence path, saved screenshots, one `saw:` line per shot (`<file> | <label> | <sentence>`), and `gap:` lines. A shot that contradicts the criteria makes it `red`. Shots on a `playwright` or `http` tier with no `saw:` lines means it has not looked at its evidence: message it back.
    <!-- include: shared/http-tier-evidence.md -->**The `http` tier photographs its exchanges, not the app.** It writes every HTTP exchange it ran (method, URL, status, key headers, body, and each assertion with pass or fail) into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back as a `saw:` line plus `gap:` lines, exactly as `playwright` does. When the run contract declares an `api` object, it runs the repo's own `api.suite` instead of ad hoc `curl` and screenshots the `api.report` HTML and each `api.journal` URL. With no `playwright-cli` it records a `gap:` and saves no image, and it never installs one. `/pr` publishes an `http` run's screenshots only when they carry `saw:` lines, captioned as rendered from recorded HTTP exchanges and not loaded in a browser (ADR 0035).<!-- /include -->
-4. **Repair here;** the verifier never edits code. Fix, commit, then `SendMessage` it to re-check with that round's name from `my-command-tools browser session --round <n>`. One session per round, closed by that round.
+4. **Repair here;** the verifier never edits code. Fix, run the tests that cover the fix, commit, then `SendMessage` it to re-check with that round's name from `my-command-tools browser session --round <n>`. One session per round, closed by that round.
 5. **At most 12 rounds.** Only `red` earns another.
 6. **`my-command-tools app stop` on every exit path**, including refusals and early stops; `worktree reap` misses servers whose argv lacks the worktree path, which is all of them under `--here`. A run stops only what `app start` recorded, never by name with `pkill`/`killall`. Never run `playwright-cli close-all`; it would take a browser a human is driving.
 
@@ -191,12 +185,34 @@ Repo-wide smoke scenarios are off by default; persisted browser specs are out of
 
 <!-- include: shared/label-every-shot.md -->**Every screenshot has a label and a sentence before anything is published.** Save the verifier's reply, with its `saw:` and `gap:` lines unchanged, to a file with `Write`, and pass that file as `shots record --saw-file <path>` instead of retyping each line as a `--shot`. Lines go missing when a long round is retyped. While any image in the run has no line, `shots record` refuses and writes nothing. It lists each such image under `undescribed`, by its absolute path in the shots folder. For each one, open the image at that path with `Read` (in the shots folder, never on the PR) and write `--shot "<file> | <label> | <sentence>"` from what it shows: a label of a few words that names the view, and one sentence on what it proves, or a sentence that says it proves nothing. Then record again. To add a missing line to a run that is already recorded, use `shots describe --shot "<absolute path> | <label> | <sentence>"`.<!-- /include -->
 
-## Step 3 — Clean, then PR (inline by default; one fresh subagent with `--sub`)
+## Step 3 — Sweep, clean, then PR
 
 First confirm there is something to ship: `my-command-tools state`, with `--base <ref>` when this run did not branch off the default (the `--base` used, or under `--here` the commit the branch started at).
 
 - **`hasWork: false`** (no `commits` since the base and no `changes.tracked`; untracked strays do not count): run neither `/clean` nor `/pr` and do not push. Go to teardown (2), then say the criteria were already satisfied, what established that, and that no PR was opened. Under `--here`, leave any older unpushed commits alone and mention them.
 - **`hasWork: true`:** carry on.
+
+### The one full sweep
+
+Run `my-command-tools verify`, the repo's own gates, over the committed work, and report which gates ran and the commit they passed on. `pass: false` means the task is not done: fix it, run the tests that cover the fix, commit, and sweep again with a new `--background` run, since the old wait returns the old report. A fix to something the app serves also goes back through Step 2.6.
+
+Skip the sweep when a passing one already covers this commit, or when `my-command-tools prs view` shows the branch already has an open PR whose checks run the repo's tests. That is the `/fb` case after a review or a red check: the targeted tests are enough and CI does the full run.
+
+<!-- include-block: shared/verify-wait.md -->
+**A verification run is waited on with one call, never polled.** `my-command-tools verify` runs the repo's own gates; a full sweep outlives the Bash tool's two-minute window, so start it detached and then **block on it**:
+
+```bash
+my-command-tools verify --background
+```
+
+That returns `wait.blocking` — a `my-command-tools verify --wait <verdict>` command — and `wait.blockingCall`, the same thing as a ready-to-send foreground `Bash` call carrying `timeout: 600000`. Send it. It blocks until the gates finish, prints that run's whole report, and exits on its verdict, so the wait is one call with the answer in its result. There is no watch to arm, no log to tail, and nothing to read afterwards.
+
+**Do not read the report while the run is going** — it is written at exit, so every early read returns nothing. A `PreToolUse` gate refuses a poll of a watched report and explains why when it does.
+
+`wait.input` serves a run that must stay free while the gates go — a backgrounded call that notifies once and ends by itself. Take it only when you have other work to do in the meantime; otherwise `wait.blockingCall` is strictly fewer turns. Either way, **one wait per run**: a second watch over the same file is a duplicate that collides with the first.
+<!-- /include-block -->
+
+### Clean, then PR (inline by default; one fresh subagent with `--sub`)
 
 Run `/clean` then `/pr` on this branch. `--sub` changes only where:
 
@@ -213,19 +229,18 @@ A Step 0 command scheduled here runs in the same place as the pair.
 ## Step 4 — Close the run in a text-only turn
 
 <!-- include-block: shared/closing-turn.md -->
-**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+Only a message with text and zero tool calls ends the turn and records an outcome.
 
-- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
-- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+- **Typed by the user, or dispatched with the `Agent` tool:** after the last tool call returns, close in a text-only turn.
+- **Invoked by another command with the `Skill` tool:** this run hands back without spending a text-only turn, which would strand the parent's remaining steps. Put the report and marker as text in the same message as the parent's next tool call.
 
-In every case:
+Either way:
 
-- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
-- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive <thread id>` when the thread id is known.
-- The first line states the outcome on its own. Detail follows.
-- The last line, alone and written exactly once, is `RETURN /<command>`: the name this run was invoked under, with any namespace prefix.
-- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
-- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+- Anchor it before the first tool call: make "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") the last todo item. Mark it done alongside the last real work, never in a call of its own.
+- Every exit closes this way: shipped, nothing to do, a failed gate, blocked, refused, or waiting for my answer. An early stop says where, what is on the branch, and `/revive <thread id>` when known.
+- The first line states the outcome on its own. The last line, alone and written once, is `RETURN /<command>`, the name this run was invoked under, with any namespace prefix.
+- Answer my messages, and recap prompts or notices after a compaction, in text before more tool calls: say where the run stands, and restore a lost anchor. A compaction is not an ending.
+- A `SendMessage` or `Agent` result is not this close. Write your own.
 <!-- /include-block -->
 
 Here the run is not over when the PR opens or the worktree goes. Lead with what shipped, the branch, and the PR number/URL, or what stopped the run. Under `--sub` the subagent's report is not this turn. Close even if the anchor was lost to a compaction. Under `--jev`, the `jev:` lines come after what shipped.

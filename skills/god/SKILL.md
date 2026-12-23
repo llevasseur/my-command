@@ -18,22 +18,28 @@ non-default cut point and a non-default landing branch states each one.
 1. Record the main checkout and task branch, and resolve the merge target once —
    `--into <branch>` when given, the default branch otherwise. Invoke `$task`
    with `--sub` so its cleanup and PR stage runs as one delegated subagent,
-   weaving in `$review --here` there unless disabled, and require the resulting
-   PR to belong to this run's branch. Added workflows are forwarded untouched
+   which does nothing else, and require the resulting PR to belong to this run's
+   branch. Added workflows are forwarded untouched
    with one exception: a `ticket` entry is rewritten to invoke `$ticket --yes`,
    so an unattended run never hangs on a prompt. It does **not** reach the
    forbidden-transition list, which refuses whatever flags it is handed.
-2. Re-resolve the PR from GitHub. When its base is not the merge target, retarget
+2. Re-resolve the PR from GitHub. Unless review is disabled, run `$review` on it
+   from this session, never inside the cleanup subagent: `$review --target
+   <number>`, plus `--worktree <path>` when a checkout of the branch still stands.
+   `$review` hands the review to a separate reviewer agent and this session
+   applies the fixes. Never pass its here mode, which makes this session its own
+   reviewer. When it cannot run, for example because no subagent can be
+   dispatched, carry on and report the merge as unreviewed. When the PR's base is not the merge target, retarget
    it — `gh pr edit <number> --base <merge target>` — before anything else, since
    the PR wrapper opens every PR against the default branch by design and stays
    untouched, and since `$mc` reads a branch's base from that same PR. Then detect
    conflicts against the merge target locally with
    `git merge-tree --write-tree <merge target> <branch>`; invoke
    `$mc --target <branch>` when needed and stop on unresolved conflicts.
-3. Unless `--auto`, watch required checks without foreground sleeps. For red CI, inspect the failing job log and spend at most the requested repair rounds through `$fb --target <branch>`.
+3. Watch the checks without foreground sleeps. `--auto` skips the wait only when a required check runs the repository's tests, since GitHub merges at once without one. Nothing merges without a passing full run on the exact commit being merged: green checks that run the tests, or, where the repository has none, one full local `verify` on that commit, reusing the task workflow's when it ran on the same commit. For red CI, inspect the failing job log and spend at most the requested repair rounds through `$fb --target <branch>`.
 4. Merge with `gh pr merge` using the requested method and branch protection; the PR's base is already the merge target, so the merge takes no extra flag. Never use `--admin`, force-push, or push directly to the merge target. If checks are pending, enable auto-merge; if the base moved, refresh conflicts once.
 5. Check out and fast-forward the local merge target in the recorded main checkout. Stop on divergence. Then retire the task branch with the repository helper's `cleanup` verb rather than by hand: a squash merge leaves no shared history, so git calls the branch unmerged and refuses to delete it, and the platform's auto-delete setting has usually already taken the remote ref, so deleting it again fails too. The verb settles both halves against the merged pull request instead of against git's error, and reports which of them was already done.
-6. Report task, merge target and any retarget, review, repairs, checks, the task workflow's verify verdict with its tier and round count (naming a red verdict that merged as merged red, since the verdict is advisory and checks alone decide the merge), merge, and local update in a final text-only outcome.
+6. Report task, merge target and any retarget, review (what was applied, and each rejected finding with its reason), repairs, checks, the task workflow's verify verdict with its tier and round count (naming a red verdict that merged as merged red, since the verdict is advisory and checks alone decide the merge), merge, and local update in a final text-only outcome.
 
 Use `my-command-tools doctor`, `state`, and `verify` for deterministic repository checks when available.
 

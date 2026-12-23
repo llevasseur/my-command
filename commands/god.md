@@ -1,13 +1,13 @@
 ---
-description: Take a task all the way to merged — run /my-command:task (with /my-command:review woven in), resolve conflicts with /my-command:mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
+description: Take a task all the way to merged — run /my-command:task, have the PR reviewed independently with /my-command:review, resolve conflicts with /my-command:mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
 argument-hint: "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] <task criteria>"
 ---
 
-`/my-command:task` plus the last mile: `/my-command:task` takes the criteria to a reviewed, open PR; this command gets that PR mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
+`/my-command:task` plus the last mile: `/my-command:task` takes the criteria to an open PR; this command has that PR reviewed independently, gets it mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
 
 Input is the text in the `<command-args>` block above. Parse leading flags off the front; everything else is the **task criteria**, handed to `/my-command:task` verbatim.
 
-**Announce at start**: the criteria, the merge method, whether review is woven in, and that this run will merge to `main` without asking again. Invoking `/my-command:god` is standing permission to merge this run's own PR.
+**Announce at start**: the criteria, the merge method, whether the PR will be reviewed, and that this run will merge to `main` without asking again. Invoking `/my-command:god` is standing permission to merge this run's own PR.
 
 <!-- include-block: shared/step-marker.md -->
 **Open the first message of each step with `STEP <n>/<N>`.** Copy `<n>` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `<N>` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
@@ -18,11 +18,11 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 ## Flags
 
-Forwarded to `/my-command:task` untouched: `--here` / `-h`, `--mc-worktree`, `--base <branch>` (the **cut point** — where the branch is cut from, and nothing else), `--add` / `-a <list>` (this command appends its own `review` entry after any entries you pass).
+Forwarded to `/my-command:task` untouched: `--here` / `-h`, `--worktree <path>`, `--mc-worktree`, `--base <branch>` (the **cut point** — where the branch is cut from, and nothing else), `--add` / `-a <list>`.
 
 **One exception to untouched: a `ticket` entry is rewritten to invoke `/my-command:ticket --yes`**, so an unattended run never hangs on a prompt. It does **not** reach `/my-command:ticket`'s `never` list, which refuses a forbidden transition whatever flags it is handed.
 
-Always added to the `/my-command:task` invocation, whether or not you pass it: **`--sub`** — `/my-command:task` runs `/my-command:clean` + `/my-command:pr` inline by default, and this command needs that stage to be one subagent, because that is where the woven-in `review` entry lands and where an unattended run should keep the reviewer's context off this conversation. Passing `--sub` / `-s` yourself is accepted and redundant.
+Always added to the `/my-command:task` invocation, whether or not you pass it: **`--sub`** — `/my-command:task` runs `/my-command:clean` + `/my-command:pr` inline by default, and an unattended run keeps that work off this conversation by giving the pair to one finisher subagent. The review is not part of that stage: Step 3.5 runs it from this session. Passing `--sub` / `-s` yourself is accepted and redundant.
 
 Owned here:
 
@@ -30,7 +30,7 @@ Owned here:
 - `--squash` (default) / `--merge` / `--rebase` — method handed to `gh pr merge`. Mutually exclusive.
 - `--auto` — don't wait on CI. Enable auto-merge and finish; the `main` pull is skipped and the PR is reported as queued.
 - `--fix <n>` — auto-repair rounds spent on red CI. Default `1`; `0` disables repair.
-- `--no-review` — don't weave `/my-command:review` into the `/my-command:task` run.
+- `--no-review` — skip Step 3.5.
 - `--draft` / `-d` — **rejected**: a draft can't merge. Stop and say to use `/my-command:task -d` instead.
 - Anything not a recognized flag is task criteria.
 
@@ -44,31 +44,23 @@ Owned here:
    - When `worktree` is true, `root` is the worktree's root, not the main checkout. Resolve the main checkout separately in that case: `git rev-parse --path-format=absolute --git-common-dir`, minus `/.git`.
 3. The criteria are specific enough to act on and no mutually exclusive flags conflict.
 
-## Step 2 — Run `/my-command:task`, with `/my-command:review` woven in
+## Step 2 — Run `/my-command:task`
 
 <!-- include-block: shared/batched-discovery.md -->
 ### Discovery runs as one batched pass
 
-This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+Whenever a phase of this command looks at more than one file:
 
-1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
-2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+1. **List every path, pattern, and probe first, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 <!-- /include-block -->
 
-Invoke `/my-command:task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/my-command:clean` → `/my-command:pr` → teardown pipeline. Don't re-implement any of it here. `--sub` is what makes `/my-command:task`'s `/my-command:clean` + `/my-command:pr` stage a single fresh subagent, so the `review` entry below has a subagent to land in.
-
-Unless `--no-review` was given, append this entry to `/my-command:task`'s `--add` list (after any entries I passed, so mine keep their order):
-
-```
-review after /my-command:pr has opened or updated the PR, run /my-command:review --here in that same subagent before any teardown, and carry /my-command:review through to its own end there — including running the /my-command:fb it emits, if it emits one. Show the reviewer's output verbatim. Never hand remaining review work back to the parent.
-```
-
-`/my-command:review` resolves both of its outcomes in place, so nothing comes back here as pending review work.
+Invoke `/my-command:task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/my-command:clean` → `/my-command:pr` → teardown pipeline. Don't re-implement any of it here. The finisher subagent `--sub` dispatches runs `/my-command:clean` and `/my-command:pr` and nothing else; never add a review to its brief or to the `--add` list.
 
 Then:
 
 - **`/my-command:task` reports no changes and no PR** (criteria already satisfied) → skip to Step 8. No PR, no merge, don't touch `main`.
-- **Otherwise** capture the branch name and PR number/URL from its report.
+- **Otherwise** capture the branch name, the PR number/URL, and any checkout of the branch it left standing from its report.
 
 ## Step 3 — Resolve the PR
 
@@ -77,6 +69,17 @@ Re-resolve from git rather than trusting the hand-off text: `gh pr view <branch>
 - Only act on the PR whose `headRefName` is **this run's branch**. Never merge a PR this run did not create or update.
 - Draft (a `--draft` slipped through an inner command) → `gh pr ready <number>` first.
 - Already `MERGED` → skip to Step 7.
+
+## Step 3.5 — Review the PR independently
+
+Skip with `--no-review`. Otherwise run `/my-command:review` **inline in this session** with the `Skill` tool, never through the finisher or any other `Agent` call: `/my-command:review` dispatches a fresh `mycommand-reviewer` with the `Agent` tool, and this session applies the fixes through `/my-command:fb`. The finisher must not review or fix, because it just ran `/my-command:clean` and `/my-command:pr` on this branch, has no `Agent` tool, and runs on a cheaper model.
+
+- **`/my-command:task` removed its worktree:** `/my-command:review --target <number>`, which makes its own worktree and removes it.
+- **A checkout of the branch still stands** (`--here`, `--worktree <path>`, a T3 Code worktree): `/my-command:review --target <number> --worktree <that path>`, since git refuses a second checkout of one branch.
+- Never pass `--here`: that makes this session its own reviewer.
+- End either call with the commit `/my-command:task`'s full sweep passed on, so the reviewer does not repeat it.
+
+`/my-command:review` settles both outcomes itself, so carry straight on to Step 4 when it hands back. If it could not run (no `Agent` tool here, or a refused checkout), do not review the PR yourself: carry on, and report the merge as **unreviewed** with the reason.
 
 ## Step 4 — Make it mergeable (`/my-command:mc` on conflict)
 
@@ -90,10 +93,19 @@ The merge target may have moved while `/my-command:task` worked. Test **locally*
 
 ## Step 5 — Get it green
 
-- **`--auto`** → skip the wait; Step 6 hands the merge to GitHub.
-- **Otherwise** → `gh pr checks <number> --watch --fail-fast`. A PR with no required checks returns immediately; that's a pass.
+- **`--auto`** → when `gh pr checks <number> --required` lists a check that runs the repo's tests, skip the wait; Step 6 hands the merge to GitHub, which holds it until that check passes. With no such required check GitHub would merge at once, so take the wait below.
+- **Otherwise** → `gh pr checks <number> --watch --fail-fast`. `no checks reported` just after a push can mean CI has not started: read the repo's CI configuration before taking it for no CI.
+- **No CI that runs the repo's tests** → the pass is a full local sweep on the PR's exact head commit. Reuse `/my-command:task`'s or `/my-command:review`'s when it ran on that commit. Otherwise run one: `my-command-tools worktree begin --branch <branch> --existing --bootstrap` (or the checkout still standing), `my-command-tools verify --cwd <path> --background`, block on the wait it returns, then `my-command-tools worktree end --branch <branch>` for a worktree made here. A failing sweep takes the red path below.
 - **Inside T3 Code, as the thread's run** → `watch_pull_request` with `until: "merged"` replaces the `--watch`, and the turn ends there. The wake that reports passed required checks is the pass; one that reports a failed check starts the red path below. A `/my-command:god` dispatched as a subagent keeps `--watch`.
 - **Never wait by sleeping.** `--watch` is the wait — a foreground `sleep` is blocked by the harness, and so is polling with `sleep N && gh pr checks …`. If a condition needs waiting on outside `--watch`, use the `Monitor` tool with an until-loop.
+
+<!-- include-block: shared/full-sweep.md -->
+**One full sweep per change.** A full sweep is `my-command-tools verify` with no `--only`.
+
+- **While changing code, run only the tests that cover the change:** the test runner on those files, plus the type check where the repo has one. Check a risky change, or a bug that is hard to reproduce, as much as it needs.
+- **Reuse a passing sweep while the code it ran on is unchanged.** Note the commit it passed on and name it in the report. Comment-only edits from `/my-command:clean` do not call for another before the PR.
+- **Once the branch has an open PR, CI does the full run.** After review fixes or a CI repair, run the targeted tests and push. That needs PR checks that run the repo's tests, so read its CI configuration rather than assuming. Where there are none, run one full sweep after the last fix.
+<!-- /include-block -->
 
 Red, with repair budget (`--fix <n>`, default `1`) left:
 
@@ -112,6 +124,7 @@ Merge through GitHub so branch protection is honored — never push to the merge
 
 The merge steps are where this pipeline's failed shell calls concentrate, and almost every one is a rejected merge re-issued verbatim. Read the error text and branch on it; never send the same call twice.
 
+- **Merge only on a passing full run that covers the exact commit being merged:** green PR checks that run the repo's tests, or, where the repo has none, a passing `my-command-tools verify` on that commit. A merge from the base or a late fix makes a new commit, so an earlier run no longer covers it.
 - **Merging a PR into the default branch** is `gh pr merge <number> --<method>`, issued **once**, and **never with `--delete-branch`**. That flag runs a local branch cleanup after the merge, which fails with `fatal: '<default>' is already used by worktree at …` on any device that keeps the default branch checked out — so the merge lands and the call still exits 1, reporting a failure for work that succeeded. Delete the branch as its own step instead — see the cleanup bullet below. Its rejections are states, not usage errors:
   - `Merge already in progress`, or a failing `mergePullRequest` GraphQL call — GitHub accepted a merge and is still processing it. **Do not re-issue it.** Read the outcome instead: `my-command-tools prs view <number>`, whose result already carries `state`, `mergedAt`, and `mergeStateStatus`. `MERGED` is success, and the run continues at its next step. Only a PR that settles back to `OPEN` is merged again, and then once.
   - Pending required checks — a wait, not a refusal. Re-issue the identical command **with `--auto`** and record the PR as queued.
@@ -143,7 +156,7 @@ Under `--here` this leaves you on the merge target rather than the branch you st
 
 ## Step 8 — Report
 
-One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/my-command:review` found and what was applied (or clean / skipped); whether `/my-command:mc` ran and on which files; CI green first try or the repair rounds spent; `/my-command:task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
+One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/my-command:review` found, what was applied, and each rejected finding with its reason (or clean, skipped, or **unreviewed** and why); whether `/my-command:mc` ran and on which files; CI green first try or the repair rounds spent, or, with no CI, the commit the full local sweep passed on; `/my-command:task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
 
 ## Notes
 
@@ -157,17 +170,16 @@ One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that repo
 ## Close the run in a text-only turn
 
 <!-- include-block: shared/closing-turn.md -->
-**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+Only a message with text and zero tool calls ends the turn and records an outcome.
 
-- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
-- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+- **Typed by the user, or dispatched with the `Agent` tool:** after the last tool call returns, close in a text-only turn.
+- **Invoked by another command with the `Skill` tool:** this run hands back without spending a text-only turn, which would strand the parent's remaining steps. Put the report and marker as text in the same message as the parent's next tool call.
 
-In every case:
+Either way:
 
-- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
-- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/my-command:revive <thread id>` when the thread id is known.
-- The first line states the outcome on its own. Detail follows.
-- The last line, alone and written exactly once, is `RETURN /<command>`: the name this run was invoked under, with any namespace prefix.
-- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
-- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+- Anchor it before the first tool call: make "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") the last todo item. Mark it done alongside the last real work, never in a call of its own.
+- Every exit closes this way: shipped, nothing to do, a failed gate, blocked, refused, or waiting for my answer. An early stop says where, what is on the branch, and `/my-command:revive <thread id>` when known.
+- The first line states the outcome on its own. The last line, alone and written once, is `RETURN /<command>`, the name this run was invoked under, with any namespace prefix.
+- Answer my messages, and recap prompts or notices after a compaction, in text before more tool calls: say where the run stands, and restore a lost anchor. A compaction is not an ending.
+- A `SendMessage` or `Agent` result is not this close. Write your own.
 <!-- /include-block -->

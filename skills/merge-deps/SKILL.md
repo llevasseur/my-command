@@ -14,7 +14,8 @@ Parse `--label <name>` (default `dependencies`), one merge method (default squas
 3. Process one PR fully before the next: fetch its head freshly, invoke `$mc --target <branch>`, and skip unresolved conflicts.
 4. Verify in `.codex/worktrees/deps-<safe-branch>` using
    `my-command-tools worktree begin --existing`, repository bootstrap, and
-   `my-command-tools verify --fast` when available. End it with the toolkit only
+   `my-command-tools verify` when available, the full run on the exact commit to be
+   merged. End it with the toolkit only
    after confirming it has no authored or unpushed work. Retire the merged PR's
    remote branch with the helper's `cleanup` verb, keeping the local ref, rather
    than deleting the ref by hand — the platform's auto-delete setting has usually

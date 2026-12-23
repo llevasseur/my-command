@@ -15,7 +15,7 @@
 //
 // **Recording never changes a gate's answer.** Every function here swallows its own failures:
 // an unwritable file or an unreadable transcript costs a row, never a refusal or a crash.
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { asRecord, asText, text } from './parse.mjs';
@@ -124,6 +124,18 @@ export function firesPath() {
   // The directory `state.logPath()` puts `hooks.log` in, restated so the two modules do not
   // import each other.
   return join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'my-command', 'rule-fires.jsonl');
+}
+
+/**
+ * The live store when `CLAUDE_PROXY_STORE` names claude-proxy's retired root `logs/sessions`,
+ * else null. That directory still exists, so nothing else would notice.
+ * @returns {{value: string, live: string} | null}
+ */
+export function staleStore() {
+  const value = process.env.CLAUDE_PROXY_STORE?.trim().replace(/\/+$/, '');
+  if (!value) return null;
+  const stack = join(dirname(dirname(value)), 'stacks', 'claude');
+  return existsSync(join(stack, 'server', 'package.json')) ? { value, live: join(stack, 'logs', 'sessions') } : null;
 }
 
 /** What the current hook event says about whose run this is, set once by `readEvent`. */

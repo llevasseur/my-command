@@ -2,12 +2,21 @@
 // session and the model, and recording can never change or break a gate's answer.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { firesPath, GATE_NAMES, modelFromTranscript, RULES, readFires, recordFire, ruleById } from './lib/rules.mjs';
+import {
+  firesPath,
+  GATE_NAMES,
+  modelFromTranscript,
+  RULES,
+  readFires,
+  recordFire,
+  ruleById,
+  staleStore,
+} from './lib/rules.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(dirname(HERE));
@@ -143,6 +152,24 @@ test('the fire record sits beside the proxy store when one is configured', () =>
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
+  }
+});
+
+test('a store at the retired root logs/sessions is reported with the live path', () => {
+  const root = scratch();
+  const live = join(root, 'stacks', 'claude', 'logs', 'sessions');
+  const saved = process.env.CLAUDE_PROXY_STORE;
+  try {
+    process.env.CLAUDE_PROXY_STORE = join(root, 'logs', 'sessions');
+    assert.equal(staleStore(), null, 'no stack checkout above it, so nothing says it moved');
+    mkdirSync(join(root, 'stacks', 'claude', 'server'), { recursive: true });
+    writeFileSync(join(root, 'stacks', 'claude', 'server', 'package.json'), '{}');
+    assert.deepEqual(staleStore(), { value: join(root, 'logs', 'sessions'), live });
+    process.env.CLAUDE_PROXY_STORE = live;
+    assert.equal(staleStore(), null);
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_PROXY_STORE;
+    else process.env.CLAUDE_PROXY_STORE = saved;
   }
 });
 

@@ -4,7 +4,8 @@ title: revive
 description: Resume an interrupted Claude Code session from its recorded transcript — find where it stopped, finish only what's outstanding, and carry the original workflow to its documented end.
 tags: [command, workflow, git]
 timestamp: 2026-07-24
-updated: 2026-08-08
+updated: 2026-12-23
+dirty: true
 ---
 
 # revive
@@ -47,13 +48,13 @@ environment, so the command works regardless of where claude-proxy lives:
 | `CLAUDE_PROXY_ARCHIVE` | no | Root that relocated older transcripts live under; searched recursively for `<id>.md`. Unset means the archive is skipped and the command says so. |
 
 ```sh
-export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
 export CLAUDE_PROXY_ARCHIVE="$HOME/path/to/archived/claude/logs"   # optional
 ```
 
 If `CLAUDE_PROXY_STORE` is unset or its path is missing, the command **stops** and
 says so rather than guessing a path or silently falling back — `--source cli` and
-`--source <path>` remain available.
+`--source <path>` remain available. A value still naming the root `logs/sessions` is **stale**: that directory exists but the proxy no longer writes there. The command uses `stacks/claude/logs/sessions` for the run and says so, and never edits shell or device config.
 
 ## Behavior
 

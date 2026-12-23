@@ -453,9 +453,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/fb.html"
   },
   "god": {
-    "description": "Take a task all the way to merged — run /task (with /review woven in), resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.",
+    "description": "Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.",
     "argumentHint": "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] <task criteria>",
-    "summary": "`/task`'s pipeline plus the last mile. `/task` takes the criteria to a reviewed, open PR; `god` then makes that PR mergeable, gets it green, merges it into its merge target — `main` by default, any branch under `--into` — and pulls that branch into the local checkout. Designed to run unattended — invoking it is standing permission to merge this run's own PR.",
+    "summary": "`/task`'s pipeline plus the last mile. `/task` takes the criteria to an open PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its merge target — `main` by default, any branch under `--into` — and pulls that branch into the local checkout. Designed to run unattended — invoking it is standing permission to merge this run's own PR.",
     "steps": [
       {
         "n": "1",
@@ -463,11 +463,15 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "2",
-        "title": "Run `/task`, with `/review` woven in"
+        "title": "Run `/task`"
       },
       {
         "n": "3",
         "title": "Resolve the PR"
+      },
+      {
+        "n": "3.5",
+        "title": "Review the PR independently"
       },
       {
         "n": "4",
@@ -509,7 +513,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--no-review`",
-        "don't weave `/review` into the `/task` run."
+        "skip Step 3.5."
       ],
       [
         "`--draft` / `-d`",
@@ -956,9 +960,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/read-tweet.html"
   },
   "review": {
-    "description": "Independently review an open PR, produce /fb-ready structured feedback, and apply it",
-    "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>]",
-    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back a single ready-to-run `/fb` line folding every finding into one feedback request. `/review` shows that output (copy-pasteable into any CLI agent) and then applies it itself by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
+    "description": "Independently review an open PR, check each finding against the code, and apply the valid ones via /fb",
+    "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>]",
+    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and applies it by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
     "steps": [
       {
         "n": "1",
@@ -974,7 +978,7 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "4",
-        "title": "Report and apply"
+        "title": "Check, apply, and report"
       }
     ],
     "flags": [
@@ -985,6 +989,10 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--here` / `-h`",
         "review the current branch's own PR **yourself**, in the current checkout."
+      ],
+      [
+        "`--worktree <path>`",
+        "the PR's branch is already checked out at `<path>`, and whoever invoked this run owns that checkout."
       ]
     ],
     "walkthrough": "walkthroughs/review.html"
@@ -1116,7 +1124,7 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "3",
-        "title": "Clean, then PR (inline by default; one fresh subagent with `--sub`)"
+        "title": "Sweep, clean, then PR"
       },
       {
         "n": "4",

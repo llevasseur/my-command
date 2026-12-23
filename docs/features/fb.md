@@ -4,7 +4,8 @@ title: fb
 description: Implement a feedback request — a thin wrapper around task, current branch by default or a worktree of an existing branch.
 tags: [command, workflow, git]
 timestamp: 2026-07-15
-updated: 2026-10-05
+updated: 2026-12-23
+dirty: true
 ---
 
 # fb
@@ -20,7 +21,8 @@ existing branch in a fresh worktree.
 - `--target` / `-t <branch>` — apply the feedback onto **existing** `<branch>` in a
   fresh worktree, instead of the current branch.
 - `--worktree <path>` — the workspace was already made by the dispatcher; make none,
-  work through absolute paths beneath it, forward it to `/task`, and leave it standing.
+  work through absolute paths beneath it, pass it to `/task` as `--worktree <path>` in place
+  of `--here`, and leave it standing.
 - `--no-implement` — implement nothing; passed straight through to `/task --here`, which
   skips its Step 2 and runs lint, the verify loop, `/clean` and `/pr` over the work the
   branch already carries. Composes with both modes. The feedback text becomes what the
@@ -36,7 +38,8 @@ branch is the default branch, `/task` creates a feature branch in place. With
 branch out in a worktree — the `--existing` flag is what keeps it from creating a new
 branch over work that already exists, and a `branch does not exist locally or on
 origin` error is a stop, never a reason to create one — and the feedback is applied
-there, then cleaned and PR'd like a normal task run.
+there, then cleaned and PR'd like a normal task run. On a branch whose PR already has CI that
+runs the tests, `task` runs only the tests covering the feedback and leaves the full run to CI.
 If Git reports that the branch is already owned by a worktree, `fb` does not retry the same
 creation or force-remove the owner: it resolves the existing worktree list, validates that
 checkout when it is the target, and stops when another live session owns it.
