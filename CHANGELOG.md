@@ -13,6 +13,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **`/review` checks a finding before it changes your code.** The reviewer returns findings only. The session that asked for the review opens the code behind each one, sends just the valid ones to `/fb`, and lists the rejected ones with a reason. With no valid finding, nothing is changed. See [review](docs/features/review.md).
 - **A task runs the full test suite once.** `/task` runs only the tests covering its change while it works, then one full sweep before the PR. `/review` and the `/fb` after it reuse that result or leave the full run to CI. See [task](docs/features/task.md).
 - **Nothing merges on an old test run.** `/god`, `/merge-deps`, `/wayfinder` and `/dev` need a passing full run on the exact commit being merged. In a repo with no CI, `/god` runs that sweep locally, and `--auto` waits when no required check runs the tests.
+- **Every command is shorter.** The closing-turn, batched-discovery and dispatch-worktree rules that commands share now state the goal and the hard rules without the repeated reasoning, so each run loads less instruction text. What a run does is unchanged.
 
 ### Fixed
 

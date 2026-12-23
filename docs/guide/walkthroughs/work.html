@@ -164,7 +164,7 @@ One subagent per idea, `subagent_type: "mycommand-delegate"`, running the resolv
 …
 /task --worktree &lt;path&gt; &lt;pass-through flags&gt; &lt;the composed brief for this idea&gt;
 …
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist …
+- Run `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` here, before composing the prompt.
 …
 - **Waves:** ideas that conflict with nothing else in the wave or still unfinished go out in one turn, one `Agent` call each. Read every result before the next wave; a failure informs the next wave an …
 …
@@ -269,10 +269,10 @@ The `ideas` verbs take no `LOG_DIR` (that belongs to `suggestions`). The same op
 &lt;!-- include-block: shared/batched-discovery.md --&gt;
 ### Discovery runs as one batched pass
 
-This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+Whenever a phase of this command looks at more than one file:
 
-1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
-2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+1. **List every path, pattern, and probe first, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 &lt;!-- /include-block --&gt;
 
 Read the ideas that are signed off and free to build, once, unnarrowed by area:
@@ -368,18 +368,14 @@ Under `--delegate god` it is `/god` with the run's `--into` added. `/god` runs `
 &lt;!-- include-block: shared/dispatch-worktree.md --&gt;
 ### Make the workspace here, before the subagent exists
 
-**A dispatched unit must never be the thing that creates or enters its own worktree.** Make it at the dispatch site, one `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` per unit, and hand the `path` it prints to that unit as `--worktree &lt;path&gt;`.
+A dispatched unit never creates or enters its own worktree. It starts at a repo root, where that call is refused, and every sibling in the wave would hit the same refusal (ADR 0023). For each unit:
 
-The reason is the shape of a wave rather than any one agent's judgement. Siblings go out in the same turn and run concurrently, so a lesson one of them learns is unreachable to the other four — they are already past the point where it would have helped. A note in the repo's own conventions has the same problem from the other side: the unit reads it only once it has been dispatched, with the repo root as its working directory, which is precisely the state in which the worktree call it is about to make cannot succeed. Every sibling in a wave hits the same refusal at the same step, so the fix belongs to the fan-out, not to any one agent (ADR 0023).
+- Run `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` here, before composing the prompt.
+- Put `--worktree &lt;path&gt;` in the invocation, copied byte for byte from the `path` it prints.
+- Add this line to the prompt: **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`**
+- Keep teardown here: collect the wave, then end each branch's worktree from this session.
 
-So the dispatch site does the work rather than handing out advice. Concretely, for every unit:
-
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist yet.
-- Put `--worktree &lt;path&gt;` in the invocation, with the path copied byte for byte from that `path` field.
-- Add the line **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`** to the unit's prompt. A subagent's working directory is the repo root, so an absolute path is the only form that resolves for it either way.
-- Keep teardown here too. The unit that did not make the worktree does not remove it; collect the wave first, then end each branch's worktree from this session.
-
-A unit dispatched **without** `--worktree` sets its own workspace up — this is a handover, not a new precondition on the delegate.
+A unit dispatched without `--worktree` sets up its own workspace.
 &lt;!-- /include-block --&gt;
 
 ### Deciding whether two ideas conflict
@@ -457,19 +453,18 @@ Release every claim this run still holds for an idea it did not ship, in the sam
 - Release only what did not ship. A shipped idea keeps its claim; one whose PR opened but was not yet marked keeps its PR-carrying claim, which does not expire.
 
 &lt;!-- include-block: shared/closing-turn.md --&gt;
-**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+Only a message with text and zero tool calls ends the turn and records an outcome.
 
-- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
-- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+- **Typed by the user, or dispatched with the `Agent` tool:** after the last tool call returns, close in a text-only turn.
+- **Invoked by another command with the `Skill` tool:** this run hands back without spending a text-only turn, which would strand the parent's remaining steps. Put the report and marker as text in the same message as the parent's next tool call.
 
-In every case:
+Either way:
 
-- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
-- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
-- The first line states the outcome on its own. Detail follows.
-- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
-- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
-- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+- Anchor it before the first tool call: make "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") the last todo item. Mark it done alongside the last real work, never in a call of its own.
+- Every exit closes this way: shipped, nothing to do, a failed gate, blocked, refused, or waiting for my answer. An early stop says where, what is on the branch, and `/revive &lt;thread id&gt;` when known.
+- The first line states the outcome on its own. The last line, alone and written once, is `RETURN /&lt;command&gt;`, the name this run was invoked under, with any namespace prefix.
+- Answer my messages, and recap prompts or notices after a compaction, in text before more tool calls: say where the run stands, and restore a lost anchor. A compaction is not an ending.
+- A `SendMessage` or `Agent` result is not this close. Write your own.
 &lt;!-- /include-block --&gt;
 </script>
 
@@ -506,12 +501,12 @@ const STEPS = [
   {"t":"It reads every idea free to build","b":"\u003ccode>git remote get-url origin\u003c/code> gives the repo slug, and one \u003ccode>ideas-read.mjs --available --repo &lt;slug&gt;\u003c/code> reads every accepted idea and every expired claim. A \u003ccode>not read:\u003c/code> answer stops the run, since there is nothing to select from.","nodes":["work","gitremote"],"edges":["e_remote"],"packets":[{"p":["e_remote"],"c":"req"}],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-read.mjs --available --repo \u003cslug>","- **A `not read:` result is a stop here**"]},"claim":{"kind":"code","ref":"src/commands/work.md:97"}},
   {"t":"A named slug that does not resolve stops the run","b":"Selection happens against that one read. A slug in <code>--idea</code> that is not available stops the run before anything is claimed, and the stop names the status the slug really has. A <code>proposed</code> slug, for example, needs a sign-off on the dashboard’s Advice page first. A silent skip would make a run of three ideas look like a run of two. An <code>--area</code> that matches nothing on the ledger stops the run the same way.","nodes":["work"],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["### A named slug that does not resolve"]},"claim":{"kind":"code","ref":"src/commands/work.md:132"}},
   {"t":"Each idea’s brief comes from the ledger","b":"\u003ccode>pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug &lt;slug&gt;\u003c/code> builds the brief: the title, the rationale, the citations and the human’s comment, which overrides the rationale. It is passed through unchanged. \u003ccode>/work\u003c/code> adds the file scope and any dependency the idea states, for scheduling.","nodes":["work"],"ui":{"status":"STEP 3/5"},"code":{"f":"md","m":["pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug \u003cslug>","- **File scope:** paths the idea creates or changes"]},"claim":{"kind":"code","ref":"src/commands/work.md:153"}},
-  {"t":"Ideas that do not conflict share a wave","b":"Two ideas wait for each other only when their file scopes overlap or one states it depends on the other. Everything else goes out in one wave. A dependent idea is cut from the branch it depends on.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- **Waves:** ideas that conflict with nothing else in the wave"]},"claim":{"kind":"code","ref":"src/commands/work.md:212"}},
-  {"t":"Every idea is claimed before any code","b":"\u003ccode>ideas-claim.mjs &lt;slug&gt; &lt;branch&gt;\u003c/code> claims each idea under the branch it is about to get. A second run can check a branch name with \u003ccode>git branch -r\u003c/code>. Only a \u003ccode>claimed:\u003c/code> answer is permission to build; any refusal skips the idea and names who holds it.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["### Claim before the subagent starts","- **Only a first line starting `claimed:` is permission.**"]},"claim":{"kind":"code","ref":"src/commands/work.md:217"}},
-  {"t":"Worktrees are made here, then the wave goes out","b":"\u003ccode>/work\u003c/code> runs \u003ccode>my-command-tools worktree begin\u003c/code> once per idea. Then it sends one \u003ccode>Agent\u003c/code> call per idea in a single turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>, the brief, the lane and \u003ccode>--worktree &lt;path&gt;\u003c/code>.","nodes":["work","wt","gitwt","d1","d2"],"edges":["e_wt","e_gitwt","e_d1","e_d2"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"},{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- Run `worktree begin` **here**","One subagent per idea, `subagent_type: \"mycommand-delegate\"`"]},"claim":{"kind":"code","ref":"src/commands/work.md:193"}},
+  {"t":"Ideas that do not conflict share a wave","b":"Two ideas wait for each other only when their file scopes overlap or one states it depends on the other. Everything else goes out in one wave. A dependent idea is cut from the branch it depends on.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- **Waves:** ideas that conflict with nothing else in the wave"]},"claim":{"kind":"code","ref":"src/commands/work.md:208"}},
+  {"t":"Every idea is claimed before any code","b":"\u003ccode>ideas-claim.mjs &lt;slug&gt; &lt;branch&gt;\u003c/code> claims each idea under the branch it is about to get. A second run can check a branch name with \u003ccode>git branch -r\u003c/code>. Only a \u003ccode>claimed:\u003c/code> answer is permission to build; any refusal skips the idea and names who holds it.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["### Claim before the subagent starts","- **Only a first line starting `claimed:` is permission.**"]},"claim":{"kind":"code","ref":"src/commands/work.md:213"}},
+  {"t":"Worktrees are made here, then the wave goes out","b":"\u003ccode>/work\u003c/code> runs \u003ccode>my-command-tools worktree begin\u003c/code> once per idea. Then it sends one \u003ccode>Agent\u003c/code> call per idea in a single turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>, the brief, the lane and \u003ccode>--worktree &lt;path&gt;\u003c/code>.","nodes":["work","wt","gitwt","d1","d2"],"edges":["e_wt","e_gitwt","e_d1","e_d2"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"},{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- Run `my-command-tools worktree begin --branch <name> --bootstrap` here","One subagent per idea, `subagent_type: \"mycommand-delegate\"`"]},"claim":{"kind":"code","ref":"src/commands/work.md:189"}},
   {"t":"Each delegate runs /task for one idea","b":"Each delegate runs <code>/task --worktree &lt;path&gt;</code> with that idea’s brief. <code>/task</code> owns the implementation, the verification, the commits and the PR. With <code>--delegate god</code> it is <code>/god</code>, which merges as well. One idea gets one branch and one PR. Only idea 1’s call is drawn.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["/task --worktree <path> <pass-through flags>"]},"claim":{"kind":"code","ref":"src/commands/work.md:178"}},
-  {"t":"The PR is attached to the claim","b":"When a delegate returns its PR, <code>/work</code> claims the idea again under the same branch with the PR URL. A claim that carries a PR never goes stale while the PR waits for review.","nodes":["work","d1","d2"],"edges":["e_d1","e_d2"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["ideas-claim.mjs <slug> <branch> \"<PR url>\""]},"claim":{"kind":"code","ref":"src/commands/work.md:235"}},
-  {"t":"Each shipped idea is marked against its own PR","b":"\u003ccode>ideas-mark.mjs &lt;slug&gt; shipped \"&lt;PR url&gt;\"\u003c/code> runs once per idea, with that idea’s own PR. The closing turn says what happened to every claim, then ends with \u003ccode>RETURN /work\u003c/code>. The reply is an example.","nodes":["work"],"ui":{"status":"STEP 5/5","reply":"2 ideas built: csv-export-reports (#240), csv-export-usage (#241), both marked shipped. RETURN /work"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-mark.mjs \u003cslug> shipped","Say what happened to each claim:"]},"claim":{"kind":"code","ref":"src/commands/work.md:246"}},
+  {"t":"The PR is attached to the claim","b":"When a delegate returns its PR, <code>/work</code> claims the idea again under the same branch with the PR URL. A claim that carries a PR never goes stale while the PR waits for review.","nodes":["work","d1","d2"],"edges":["e_d1","e_d2"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["ideas-claim.mjs <slug> <branch> \"<PR url>\""]},"claim":{"kind":"code","ref":"src/commands/work.md:231"}},
+  {"t":"Each shipped idea is marked against its own PR","b":"\u003ccode>ideas-mark.mjs &lt;slug&gt; shipped \"&lt;PR url&gt;\"\u003c/code> runs once per idea, with that idea’s own PR. The closing turn says what happened to every claim, then ends with \u003ccode>RETURN /work\u003c/code>. The reply is an example.","nodes":["work"],"ui":{"status":"STEP 5/5","reply":"2 ideas built: csv-export-reports (#240), csv-export-usage (#241), both marked shipped. RETURN /work"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-mark.mjs \u003cslug> shipped","Say what happened to each claim:"]},"claim":{"kind":"code","ref":"src/commands/work.md:242"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────
