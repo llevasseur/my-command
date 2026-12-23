@@ -5,6 +5,13 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-23
+
+### Fixed
+
+- **`/improve`, `/judge`, `/work` and `/ideate` reach claude-proxy again.** They now call its CLI by its scoped package name and look for the checkout under `stacks/claude/`. The old filter matched nothing and still exited 0, so a run read no suggestions and reported no error.
+- **A stale `CLAUDE_PROXY_STORE` is reported.** A value naming claude-proxy's old root `logs/sessions` still exists on disk but gets no new transcripts. Those commands and `/revive` read the live store instead and tell you what to change, and `my-command-tools rules` adds `staleStore`.
+
 ## 2026-12-21
 
 ### Fixed

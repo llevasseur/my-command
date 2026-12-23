@@ -65,11 +65,13 @@ The `ideas` CLI lives in claude-proxy, which is an _optional_ dependency here: i
 
 - **`CLAUDE_PROXY_STORE` (required)** — the directory the proxy writes session transcripts into. Read it from the environment (`printenv CLAUDE_PROXY_STORE`); never guess a path and never derive one from a repo checkout or clone location.
 - **Probe an optional variable as `printenv <NAME> || true`, and never in the same call as the required one.** `printenv A; printenv B` exits on B's status, so one unset optional variable reports the whole probe as failed even though A resolved — a half-success read as a failure, and then re-run. One call per variable, with `|| true` on every optional one.
-- Derive the two paths the claude-proxy CLI needs from it: the **log directory** is its parent (the store is `<logDir>/sessions`), and the **claude-proxy checkout** is the directory above that. Confirm the checkout by looking for its `server/package.json`.
-- **If `CLAUDE_PROXY_STORE` is unset, or its path is missing, or the derived checkout has no `server/package.json`, stop.** Say which of the three failed, what this command reads through claude-proxy, and that it must be exported in the shell environment — e.g. in `~/.zshrc`:
+- Derive the two paths the claude-proxy CLI needs from it: the **log directory** is its parent (the store is `<logDir>/sessions`), and the **claude-proxy checkout** is three levels above the log directory (`<checkout>/stacks/claude/logs`). Confirm the checkout by looking for its `stacks/claude/server/package.json`.
+- **A store at the checkout's root `logs/sessions` is stale.** claude-proxy writes to `stacks/claude/logs/sessions`, and the root directory still holds old transcripts, so it looks valid. When the directory two levels above the store holds `stacks/claude/server/package.json`, use that directory's `stacks/claude/logs/sessions` for this run. Say so in your next message and in the report: `CLAUDE_PROXY_STORE` is stale, its value, the live path, and that it needs changing wherever it is set (the shell profile, or `env` in `~/.claude/settings.json`). Never edit either yourself.
+- **Run the CLI as `pnpm --silent --filter @agent-proxy/claude-server <script>` from the checkout.** pnpm exits 0 when a filter matches no package, so `No projects matched` or empty output is a failed read, never an empty result.
+- **If `CLAUDE_PROXY_STORE` is unset, or its path is missing, or the derived checkout has no `stacks/claude/server/package.json`, stop.** Say which of the three failed, what this command reads through claude-proxy, and that it must be exported in the shell environment — e.g. in `~/.zshrc`:
 
   ```sh
-  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
   ```
 
   Do not search the filesystem for a claude-proxy checkout yourself, and do not fall back to a hardcoded path.
@@ -148,7 +150,7 @@ One idea is one criterion group; never group ideas because they share a repo, a 
 ### Take the brief from the ledger
 
 ```sh
-pnpm --filter server ideas prompt --slug <slug>
+pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug <slug>
 ```
 
 It assembles the title, rationale, citations, claim lines, and the human's `comment` verbatim as build criteria that override the rationale.

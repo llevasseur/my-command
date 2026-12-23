@@ -4,7 +4,7 @@ title: ideate
 description: Surveys a repo and proposes features or commands worth building, citing only evidence a person already wrote down, recording every proposal in a ledger, and exiting with a pointer to the dashboard Advice page where a human accepts the ideas work may act on.
 tags: [commands, advice, ideas, claude-proxy]
 timestamp: 2026-08-05
-updated: 2026-08-10
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -70,7 +70,7 @@ The repo is a remote slug rather than a checkout path because the store spans ev
 
 ### The store is hosted
 
-The ledger is an **append-only event log** on the existing `operator` Cloudflare Worker over D1, reached with **`IDEAS_URL`** and **`IDEAS_TOKEN`** (with `CONCEPTS_URL` / `CONCEPTS_TOKEN` accepted as documented fallbacks, since ideas and concepts sit behind one Worker). It used to be `<logDir>/ideas.json`, a device-local file beside the proxy's logs, behind a three-tier waterfall that fell through to the repo's own `docs/ideas.md` and then to `~/.claude/ideas/<repo-slug>.md`. **All three tiers are gone**, and `pnpm --filter server ideas` is now a client of the hosted store rather than the owner of a file — so its verbs take no `LOG_DIR`, though the `suggestions` verbs still do.
+The ledger is an **append-only event log** on the existing `operator` Cloudflare Worker over D1, reached with **`IDEAS_URL`** and **`IDEAS_TOKEN`** (with `CONCEPTS_URL` / `CONCEPTS_TOKEN` accepted as documented fallbacks, since ideas and concepts sit behind one Worker). It used to be `<logDir>/ideas.json`, a device-local file beside the proxy's logs, behind a three-tier waterfall that fell through to the repo's own `docs/ideas.md` and then to `~/.claude/ideas/<repo-slug>.md`. **All three tiers are gone**, and the `ideas` CLI is now a client of the hosted store rather than the owner of a file — so its verbs take no `LOG_DIR`, though the `suggestions` verbs still do.
 
 Both calls this command makes go through a **store hook** in `~/.claude/my-command/hooks/`, installed beside the workflow gates and allowlisted by name so neither costs an approval round-trip: `ideas-read.mjs` for the dedupe read, and `ideas-add.mjs <path-to-json>` for the write. The write takes a **path** rather than an inline array because a rationale carries newline bullets, and composing that on a command line is the heredoc shape this repo's gates refuse — the proposals are written to a scratch JSON file with `Write` and the path is passed. Each hook prints one status line and always exits 0, so the run reads the line rather than the exit code, and the token is read from `process.env` inside the hook's own process rather than being passed as an argument.
 
@@ -83,7 +83,7 @@ Two rules keep a shared ledger usable as a dedupe key:
 - **Dedupe reads the whole ledger, every run** — one store across every device and every repo, never narrowed by `--area`, because a read narrowed to one area is exactly how a rejected idea comes back under a different one.
 - **Never propose a slug already present in any status, `rejected` included**, and refuse a near-duplicate under a different slug too, naming what it collides with. `add` reports the near matches for a candidate under **`similar`**, computed **server-side against every device's ideas including rejected rows**, so a non-empty list is a collision even when the exact slug is free — and it can name an idea proposed on a machine this one has never talked to. A free slug is not a clear field. A rejected idea returning every run is the failure this key prevents, and the rejection reason is the most valuable row on the ledger.
 
-`shared/claude-proxy-checkout.md` carries an **optional-dependency** clause for this command: the same derivation, but a command that declares the dependency optional reads those three failures as absence and continues, while an error still stops. Since the move, that absence costs `/ideate` the `ideas` CLI and the judge-note evidence source — **not the ledger**, which is hosted and reachable over MCP. `/improve` and `/judge` do not declare it optional and keep the hard stop unchanged.
+`shared/claude-proxy-checkout.md` carries an **optional-dependency** clause for this command: the same derivation, but a command that declares the dependency optional reads those three failures as absence and continues, while an error still stops. A `CLAUDE_PROXY_STORE` still naming the retired root `logs/sessions` is reported and corrected for the run, not read as absence. Since the move, that absence costs `/ideate` the `ideas` CLI and the judge-note evidence source — **not the ledger**, which is hosted and reachable over MCP. `/improve` and `/judge` do not declare it optional and keep the hard stop unchanged.
 
 ### The rationale is bullets, in plain English
 
@@ -128,7 +128,7 @@ If nothing survives dedupe and the evidence rule, the run **stops and says so** 
 
 ### Where the sign-off moved, and why it is not a relaxation
 
-The in-session question existed for exactly one reason: `pnpm --filter server ideas mark` was the only way to reach a status, so a proposing run could not end without a person at a terminal. claude-proxy's dashboard Advice page now carries the ledger as approve/deny cards — `GET /api/ideas` lists them, `/api/ideas/stream` streams them over SSE so a row a run just wrote appears without a reload, and `POST /api/ideas/status` sets `accepted`, `rejected`, or `proposed` (the undo). A person adjudicates on their own schedule, so blocking a run to wait for them buys nothing.
+The in-session question existed for exactly one reason: the CLI's `ideas mark` was the only way to reach a status, so a proposing run could not end without a person at a terminal. claude-proxy's dashboard Advice page now carries the ledger as approve/deny cards — `GET /api/ideas` lists them, `/api/ideas/stream` streams them over SSE so a row a run just wrote appears without a reload, and `POST /api/ideas/status` sets `accepted`, `rejected`, or `proposed` (the undo). A person adjudicates on their own schedule, so blocking a run to wait for them buys nothing.
 
 What did **not** change is everything the trace rests on:
 

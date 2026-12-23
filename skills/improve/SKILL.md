@@ -28,8 +28,10 @@ the step in prose.
 
 ## Step 1 — Resolve the claude-proxy dependency
 
-- Read `CLAUDE_PROXY_STORE` from the environment. Its parent is the **log directory**; the directory above that is the **claude-proxy checkout**, confirmed by its `server/package.json`.
-- Unset, a missing path, or no `server/package.json`: stop, say which failed, and say it must be exported in the shell environment. Never search for a checkout or guess a path.
+- Read `CLAUDE_PROXY_STORE` from the environment. Its parent is the **log directory**; the **claude-proxy checkout** is three levels above the log directory (`<checkout>/stacks/claude/logs`), confirmed by its `stacks/claude/server/package.json`.
+- A store at the root `logs/sessions` is stale: when the directory two levels above it holds `stacks/claude/server/package.json`, use that directory's `stacks/claude/logs/sessions` for this run, and say in the next message and the report that `CLAUDE_PROXY_STORE` is stale, with both paths and that the user must change it where it is set. Never edit shell or device config.
+- pnpm exits 0 when a filter matches no package, so `No projects matched` or empty output is a failed read, never an empty result.
+- Unset, a missing path, or no `stacks/claude/server/package.json`: stop, say which failed, and say it must be exported in the shell environment. Never search for a checkout or guess a path.
 - Probe any optional variable in its own call with `|| true`.
 
 ## Step 2 — Read the pending suggestions
@@ -37,8 +39,8 @@ the step in prose.
 Statuses are `pending`, `done`, `skipped`, and `dismissed` (a judge found the rule misread the session). Read only `pending`. Run the CLI from the checkout with `LOG_DIR` pinned to the log directory (no server needed), in one batched pass:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions list -s pending -d --json          # every bucket
-LOG_DIR="<logDir>" pnpm --filter server suggestions list -r 2-9 -s pending -d --json   # with --range
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions list -s pending -d --json          # every bucket
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions list -r 2-9 -s pending -d --json   # with --range
 ```
 
 - `-d` adds `detail`, `evidence`, and `sources`; each row also has `bucket`, `label`, `id`, `severity`, `title`. `meta.missing` lists buckets that do not exist yet: name them and continue.
@@ -96,7 +98,7 @@ Every criterion, both tracks:
 
 **A defective rule gets a criterion.** `suggestions defects --json` lists them. Each becomes an ordinary criterion against claude-proxy:
 
-- **Target:** `packages/core/src/suggestions.ts` in the step 1 checkout, by absolute path.
+- **Target:** `stacks/claude/core/src/suggestions.ts` in the step 1 checkout, by absolute path.
 - **Evidence:** the buckets it was dismissed in and the dismissal reasons; that gap is the specification.
 - **Ask:** narrow what it matches so the dismissed cases stop firing without silencing the confirmed ones in the same buckets.
 
@@ -123,7 +125,7 @@ $task <pass-through flags> <the composed criteria for this repository>
 Mark only what was implemented, one call per bucket, with the pull request as the note:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions mark -r <bucket> -i <id>[,<id>...] -s done -n "<PR url>"
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions mark -r <bucket> -i <id>[,<id>...] -s done -n "<PR url>"
 ```
 
 - Dropped, deferred, or unactioned suggestions stay `pending`. No pull request means mark nothing.

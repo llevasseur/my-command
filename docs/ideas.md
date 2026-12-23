@@ -33,7 +33,7 @@ that, and both are required:
 
 The ledger resolves to the highest available store, and this file is the middle one:
 
-1. **`<logDir>/ideas.json`** in claude-proxy, through `pnpm --filter server ideas`. Device-wide,
+1. **`<logDir>/ideas.json`** in claude-proxy, through `pnpm --silent --filter @agent-proxy/claude-server ideas`. Device-wide,
    shared across every repo on the machine.
 2. **This file.** Committed markdown, so the ledger survives a machine without claude-proxy and is
    reviewable in a PR.
@@ -46,7 +46,7 @@ Three rules keep a waterfall safe for something used as a dedupe key:
 - **Dedupe reads every tier that exists, not just the winning one.** A machine that gains
   claude-proxy later must not forget what this file already recorded.
 - **Fall through on absence only, never on error.** An unset `CLAUDE_PROXY_STORE`, a missing store,
-  a checkout with no `server/package.json`, or an `ideas` CLI that is not installed all mean tier 1
+  a checkout with no `stacks/claude/server/package.json`, or an `ideas` CLI that is not installed all mean tier 1
   is *absent*. A tier-1 store that exists and fails to read is a **stop** — writing here behind a
   broken tier 1 forks one ledger into two that each look complete.
 

@@ -4,7 +4,7 @@ title: improve
 description: Turn claude-proxy's session suggestions into an implemented improvement — read the pending findings for a range of session buckets, escalate the ones whose last fix didn't hold, hand them to task as criteria, and flag what shipped as done.
 tags: [command, workflow, agents]
 timestamp: 2026-07-26
-updated: 2026-08-10
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -71,16 +71,16 @@ variable [revive](revive.md) uses:
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `CLAUDE_PROXY_STORE` | yes | Directory holding the proxy's session transcripts. Its parent is the log directory the suggestion flags live in; the directory above that is the claude-proxy checkout. |
+| `CLAUDE_PROXY_STORE` | yes | Directory holding the proxy's session transcripts. Its parent is the log directory the suggestion flags live in; the claude-proxy checkout is three levels above that. |
 | `CLAUDE_PROXY_API` | no | Base URL for the HTTP equivalent of the CLI. Default `http://127.0.0.1:8788`. |
 
 ```sh
-export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
 ```
 
 If the variable is unset, its path is missing, or the derived checkout has no
-`server/package.json`, the command **stops** and says which check failed rather
-than searching the filesystem or guessing a path.
+`stacks/claude/server/package.json`, the command **stops** and says which check failed rather
+than searching the filesystem or guessing a path. A value still naming the root `logs/sessions` is **stale**: that directory exists but the proxy no longer writes there. The command uses `stacks/claude/logs/sessions` for the run and says so, and never edits shell or device config.
 
 ## Behavior
 
@@ -92,7 +92,7 @@ recomputation claude-proxy does on every read. The command lists only pending ro
 with detail:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions list -r 2-9 -s pending -d --json
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions list -r 2-9 -s pending -d --json
 ```
 
 The CLI reads the log directory directly, so **no proxy server needs to be
@@ -109,7 +109,7 @@ buckets in the range — complete and unjudged — are found and handed to
 [judge](judge.md):
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions buckets --dirty -r 2-9 --json
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions buckets --dirty -r 2-9 --json
 ```
 
 Nothing dirty means every bucket already has verdicts and this phase is done.
@@ -199,11 +199,11 @@ things the transcripts don't support is a defect in claude-proxy's own rule code
 and the dismissal record is the evidence for it:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions defects --json
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions defects --json
 ```
 
 Each rule reported defective composes as an ordinary criterion against the
-claude-proxy checkout at `packages/core/src/suggestions.ts`, with the buckets it
+claude-proxy checkout at `stacks/claude/core/src/suggestions.ts`, with the buckets it
 was dismissed in and **the dismissal reasons themselves** as evidence — those
 reasons say what the rule counted versus what was happening, and that gap is the
 specification for the fix. The ask is to narrow what the rule matches so the
@@ -234,7 +234,7 @@ worktree and makes no edits of its own.
 are marked:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions mark -r <bucket> -i <id>[,<id>...] -s done -n "<PR url>"
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions mark -r <bucket> -i <id>[,<id>...] -s done -n "<PR url>"
 ```
 
 Marking is one call per bucket, with the PR as the note. Anything dropped or
@@ -257,7 +257,7 @@ that is what re-dates the claim and lets a *third* failure surface as a fresh
 regression; the note is what carries the history:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions mark -r <bucket> -i <id> -s done \
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions mark -r <bucket> -i <id> -s done \
   -n "attempt 2 (rung 1 → rung 3); <new PR url> supersedes <prior PR url>"
 ```
 

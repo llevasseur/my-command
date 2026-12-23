@@ -31,11 +31,12 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 **The store's location is not hardcoded — it comes from the environment.**
 
 - **`CLAUDE_PROXY_STORE` (required)** — the directory the proxy writes session transcripts into, holding `<id>.md` files directly. Read it from the environment (`printenv CLAUDE_PROXY_STORE`); never guess a path, never derive one from a repo checkout or a clone location.
+- **A store at the checkout's root `logs/sessions` is stale.** claude-proxy writes to `stacks/claude/logs/sessions`, and the root directory still holds old transcripts, so it looks valid. When the directory two levels above the store holds `stacks/claude/server/package.json`, use that directory's `stacks/claude/logs/sessions` for this run. Say so in your next message and in the report: `CLAUDE_PROXY_STORE` is stale, its value, the live path, and that it needs changing wherever it is set (the shell profile, or `env` in `~/.claude/settings.json`). Never edit either yourself.
 - **`CLAUDE_PROXY_ARCHIVE` (optional)** — the root that relocated older transcripts live under, typically one subdirectory per day. Read it in a call of its own as `printenv CLAUDE_PROXY_ARCHIVE || true`, never chained after the required variable: `printenv CLAUDE_PROXY_STORE; printenv CLAUDE_PROXY_ARCHIVE` exits on the second, so an unset optional variable reports the whole probe as failed. Search it recursively for `<id>.md`. When it is unset, skip the archive and say so; an id older than the live store's retention simply will not resolve.
 - **If `CLAUDE_PROXY_STORE` is unset or does not point at an existing directory, stop.** Say the variable is unset (or its path is missing), that `--source proxy` cannot run without it, and that it must be exported in the shell environment — e.g. in `~/.zshrc`:
 
   ```sh
-  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
   export CLAUDE_PROXY_ARCHIVE="$HOME/path/to/archived/claude/logs"   # optional
   ```
 
@@ -45,7 +46,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
    - **16 hex characters** (e.g. `59da5fc97e6b9465`) — a proxy **thread id**. The proxy derives it as `sha256(sessionId + "\n" + first-user-text).slice(0, 16)`, so it identifies one *conversation root*, not one CLI session.
    - **A 36-character UUID** — a Claude Code **session id**. Look for the CLI transcript, and also map it into the proxy store (step 3 below).
 2. **Search the proxy store, live first, then the archive:**
-   - Live: `$CLAUDE_PROXY_STORE/<id>.md`
+   - Live: `$CLAUDE_PROXY_STORE/<id>.md`, or the live path above when the variable is stale
    - Archive: `$CLAUDE_PROXY_ARCHIVE/**/<id>.md` — the proxy's retention moves older days out of the live store, so a session more than a day old will only be there. Glob across the archive rather than guessing a day.
    - A `<id>.state.json` sits beside each transcript; it is the writer's append bookkeeping (`count`, `started`), not content. Ignore it.
 3. **Cross-walk the two stores when needed.** A proxy transcript's header carries `- session: <uuid>` — the CLI session id. So:

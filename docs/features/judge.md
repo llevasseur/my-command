@@ -4,7 +4,7 @@ title: judge
 description: Judge claude-proxy's fired suggestions against the raw transcripts they came from — confirm what the sessions support with context written from the transcript, dismiss what the rule misread, and record both verdicts per bucket in one call.
 tags: [command, workflow, agents]
 timestamp: 2026-08-05
-updated: 2026-10-05
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -50,14 +50,14 @@ use, via the shared `claude-proxy-checkout` snippet — never hardcoded:
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `CLAUDE_PROXY_STORE` | yes | Directory holding the proxy's session transcripts. Its parent is the log directory the verdicts are written to; the directory above that is the claude-proxy checkout, confirmed by its `server/package.json`. |
+| `CLAUDE_PROXY_STORE` | yes | Directory holding the proxy's session transcripts. Its parent is the log directory the verdicts are written to; the claude-proxy checkout is three levels above that, confirmed by its `stacks/claude/server/package.json`. |
 
 ```sh
-export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
 ```
 
-Unset, missing, or no `server/package.json` in the derived checkout: the command
-**stops** and says which check failed, rather than searching the filesystem.
+Unset, missing, or no `stacks/claude/server/package.json` in the derived checkout: the command
+**stops** and says which check failed, rather than searching the filesystem. A value still naming the root `logs/sessions` is **stale**: that directory exists but the proxy no longer writes there. The command uses `stacks/claude/logs/sessions` for the run and says so, and never edits shell or device config.
 
 ## Behavior
 
@@ -66,7 +66,7 @@ unjudged — its ten sessions are all recorded, so its counts are final, and no
 verdict exists against them yet.
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions buckets --dirty -r 2-9 --json
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions buckets --dirty -r 2-9 --json
 ```
 
 Two refusals are absolute. **Never judge a partial bucket**: it is still
@@ -127,7 +127,7 @@ dismissing a rule wholesale.
 **Both verdict sets are recorded in one call per bucket:**
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server suggestions judge -r <bucket> --confirm ... --dismiss ...
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server suggestions judge -r <bucket> --confirm ... --dismiss ...
 ```
 
 Not one call per suggestion, and not a confirm call followed by a dismiss call —
@@ -168,7 +168,8 @@ sessions directory and SQLite database are the proxy's own, with no rule-fire
 table, and this repo writes into neither. So fires go **beside** it, one JSONL
 row each, in `rule-fires.jsonl` in the proxy's log directory (the parent of
 `CLAUDE_PROXY_STORE`). Without `CLAUDE_PROXY_STORE`, the file sits beside the
-gates' `hooks.log`. `MY_COMMAND_RULE_FIRES` overrides both. A row carries
+gates' `hooks.log`. `MY_COMMAND_RULE_FIRES` overrides both. When the store is
+stale, `rules` reports it as `staleStore` with the live path. A row carries
 `rule`, `at`, `model` (from the tail of the session transcript for a gate, from
 the proxy transcript header for a prose fire), `session` (the Claude Code
 session id, which the proxy's `session.session_id` column also holds), and

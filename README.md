@@ -190,12 +190,14 @@ skill syntax—for example, `$task -h ...`, `$review -t 42`, or `$mc -t feat/sea
 (where older days are relocated) in your shell. Without `CLAUDE_PROXY_STORE`,
 `/revive` fails fast instead of guessing a path — `--source cli` and
 `--source <path>` still work. `improve` reads the same variable: its parent is the
-log directory the suggestion flags live in, and the directory above that is the
-claude-proxy checkout whose `suggestions` CLI it calls. Without it, `/improve`
+log directory the suggestion flags live in, and the claude-proxy checkout whose
+`suggestions` CLI it calls is three levels above that. A value still naming the
+root `logs/sessions` is stale: the commands use `stacks/claude/logs/sessions` and
+say so. Without it, `/improve`
 stops rather than searching for a checkout.
 
 ```sh
-export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
 export CLAUDE_PROXY_ARCHIVE="$HOME/path/to/archived/claude/logs"   # optional
 ```
 

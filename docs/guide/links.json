@@ -72,21 +72,21 @@
     "walkthrough": "9725f57eb343"
   },
   "ideate": {
-    "command": "89476d166cb6",
-    "skill": "05f3ece2f036",
-    "doc": "55c76013c34c",
+    "command": "8c48bb5450e5",
+    "skill": "ddf1b7eb1123",
+    "doc": "0fb5345ae9b3",
     "walkthrough": "a0ca76b6d6c9"
   },
   "improve": {
-    "command": "485c4b9d68b6",
-    "skill": "add778157db2",
-    "doc": "afc6d269c0a8",
+    "command": "f73c3e45b8a8",
+    "skill": "8599e94f6d8f",
+    "doc": "57f750096598",
     "walkthrough": "bb4db96b2586"
   },
   "judge": {
-    "command": "c89832f1e570",
-    "skill": "5b340bfbc99d",
-    "doc": "35bde39210fc",
+    "command": "9c7f06a85e5b",
+    "skill": "bb33d8f47cc5",
+    "doc": "b24f5892a1c5",
     "walkthrough": "3da3ffb09209"
   },
   "learn": {
@@ -138,9 +138,9 @@
     "walkthrough": "22a7f0f16a0d"
   },
   "revive": {
-    "command": "74222691663c",
-    "skill": "46ea003e019f",
-    "doc": "bca60c7daaca",
+    "command": "7454cd808e45",
+    "skill": "dc89c4bade45",
+    "doc": "4a08de508104",
     "walkthrough": "5436b0ac17e5"
   },
   "standup": {
@@ -170,7 +170,7 @@
   "teach": {
     "command": "68b93d7d1982",
     "skill": "915425fa3b3a",
-    "doc": "66bda8fd6182",
+    "doc": "ffd659222b10",
     "walkthrough": "2a7d885b476f"
   },
   "ticket": {
@@ -248,9 +248,9 @@
     "walkthrough": "a852c90bab88"
   },
   "work": {
-    "command": "852667aac25d",
-    "skill": "e0d47c345b9e",
-    "doc": "df14a276a145",
-    "walkthrough": "f91063b1a4e2"
+    "command": "b82e4c8638ef",
+    "skill": "90a2e42e2264",
+    "doc": "7e78b3978aa1",
+    "walkthrough": "9fdfdc5c1087"
   }
 }
