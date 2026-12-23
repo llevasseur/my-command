@@ -10,6 +10,8 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 ### Changed
 
 - **`/god` has its PR reviewed by an agent that did not work on it.** The review used to run inside the finisher subagent that had just cleaned the branch and opened the PR, on a cheaper model. `/god` now runs `/review` itself, which dispatches a separate reviewer, and `/god`'s own session applies the fixes. The run still merges without stopping, and says so when a review could not run. See [god](docs/features/god.md).
+- **A task runs the full test suite once.** `/task` runs only the tests covering its change while it works, then one full sweep before the PR. `/review` and the `/fb` after it reuse that result or leave the full run to CI. See [task](docs/features/task.md).
+- **Nothing merges on an old test run.** `/god`, `/merge-deps`, `/wayfinder` and `/dev` need a passing full run on the exact commit being merged. In a repo with no CI, `/god` runs that sweep locally, and `--auto` waits when no required check runs the tests.
 
 ### Fixed
 

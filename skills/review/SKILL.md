@@ -24,7 +24,10 @@ Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, and optio
 5. Report the final PR state in a text-only outcome.
 
 Use `my-command-tools state`, `verify`, and worktree operations when available.
-Wait for `verify` with one call rather than by polling: start it with
+Do not repeat a full run that already covers the pull request's head commit: read
+its checks, and any passing sweep the caller names with its commit, and run only
+the tests that settle a doubt about a finding. Run one full `verify` only when
+nothing covers that commit and no CI runs the repository's tests. Wait for `verify` with one call rather than by polling: start it with
 `--background`, then send the `my-command-tools verify --wait <verdict>` command
 it reports under `wait.blocking` as a foreground shell call with a 600-second
 timeout. The report is written atomically at exit, so reading it while the run is

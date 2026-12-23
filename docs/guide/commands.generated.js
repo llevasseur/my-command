@@ -1124,7 +1124,7 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "3",
-        "title": "Clean, then PR (inline by default; one fresh subagent with `--sub`)"
+        "title": "Sweep, clean, then PR"
       },
       {
         "n": "4",

@@ -77,6 +77,7 @@ Skip with `--no-review`. Otherwise run `/review` **inline in this session** with
 - **`/task` removed its worktree:** `/review --target <number>`, which makes its own worktree and removes it.
 - **A checkout of the branch still stands** (`--here`, `--worktree <path>`, a T3 Code worktree): `/review --target <number> --worktree <that path>`, since git refuses a second checkout of one branch.
 - Never pass `--here`: that makes this session its own reviewer.
+- End either call with the commit `/task`'s full sweep passed on, so the reviewer does not repeat it.
 
 `/review` settles both outcomes itself, so carry straight on to Step 4 when it hands back. If it could not run (no `Agent` tool here, or a refused checkout), do not review the PR yourself: carry on, and report the merge as **unreviewed** with the reason.
 
@@ -92,10 +93,19 @@ The merge target may have moved while `/task` worked. Test **locally** — `git 
 
 ## Step 5 — Get it green
 
-- **`--auto`** → skip the wait; Step 6 hands the merge to GitHub.
-- **Otherwise** → `gh pr checks <number> --watch --fail-fast`. A PR with no required checks returns immediately; that's a pass.
+- **`--auto`** → when `gh pr checks <number> --required` lists a check that runs the repo's tests, skip the wait; Step 6 hands the merge to GitHub, which holds it until that check passes. With no such required check GitHub would merge at once, so take the wait below.
+- **Otherwise** → `gh pr checks <number> --watch --fail-fast`. `no checks reported` just after a push can mean CI has not started: read the repo's CI configuration before taking it for no CI.
+- **No CI that runs the repo's tests** → the pass is a full local sweep on the PR's exact head commit. Reuse `/task`'s or `/review`'s when it ran on that commit. Otherwise run one: `my-command-tools worktree begin --branch <branch> --existing --bootstrap` (or the checkout still standing), `my-command-tools verify --cwd <path> --background`, block on the wait it returns, then `my-command-tools worktree end --branch <branch>` for a worktree made here. A failing sweep takes the red path below.
 - **Inside T3 Code, as the thread's run** → `watch_pull_request` with `until: "merged"` replaces the `--watch`, and the turn ends there. The wake that reports passed required checks is the pass; one that reports a failed check starts the red path below. A `/god` dispatched as a subagent keeps `--watch`.
 - **Never wait by sleeping.** `--watch` is the wait — a foreground `sleep` is blocked by the harness, and so is polling with `sleep N && gh pr checks …`. If a condition needs waiting on outside `--watch`, use the `Monitor` tool with an until-loop.
+
+<!-- include-block: shared/full-sweep.md -->
+**One full sweep per change.** A full sweep is `my-command-tools verify` with no `--only`.
+
+- **While changing code, run only the tests that cover the change:** the test runner on those files, plus the type check where the repo has one. Check a risky change, or a bug that is hard to reproduce, as much as it needs.
+- **Reuse a passing sweep while the code it ran on is unchanged.** Note the commit it passed on and name it in the report. Comment-only edits from `/clean` do not call for another before the PR.
+- **Once the branch has an open PR, CI does the full run.** After review fixes or a CI repair, run the targeted tests and push. That needs PR checks that run the repo's tests, so read its CI configuration rather than assuming. Where there are none, run one full sweep after the last fix.
+<!-- /include-block -->
 
 Red, with repair budget (`--fix <n>`, default `1`) left:
 
@@ -114,6 +124,7 @@ Merge through GitHub so branch protection is honored — never push to the merge
 
 The merge steps are where this pipeline's failed shell calls concentrate, and almost every one is a rejected merge re-issued verbatim. Read the error text and branch on it; never send the same call twice.
 
+- **Merge only on a passing full run that covers the exact commit being merged:** green PR checks that run the repo's tests, or, where the repo has none, a passing `my-command-tools verify` on that commit. A merge from the base or a late fix makes a new commit, so an earlier run no longer covers it.
 - **Merging a PR into the default branch** is `gh pr merge <number> --<method>`, issued **once**, and **never with `--delete-branch`**. That flag runs a local branch cleanup after the merge, which fails with `fatal: '<default>' is already used by worktree at …` on any device that keeps the default branch checked out — so the merge lands and the call still exits 1, reporting a failure for work that succeeded. Delete the branch as its own step instead — see the cleanup bullet below. Its rejections are states, not usage errors:
   - `Merge already in progress`, or a failing `mergePullRequest` GraphQL call — GitHub accepted a merge and is still processing it. **Do not re-issue it.** Read the outcome instead: `my-command-tools prs view <number>`, whose result already carries `state`, `mergedAt`, and `mergeStateStatus`. `MERGED` is success, and the run continues at its next step. Only a PR that settles back to `OPEN` is merged again, and then once.
   - Pending required checks — a wait, not a refusal. Re-issue the identical command **with `--auto`** and record the PR as queued.
@@ -145,7 +156,7 @@ Under `--here` this leaves you on the merge target rather than the branch you st
 
 ## Step 8 — Report
 
-One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found and what was applied (or clean, skipped, or **unreviewed** and why); whether `/mc` ran and on which files; CI green first try or the repair rounds spent; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
+One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found and what was applied (or clean, skipped, or **unreviewed** and why); whether `/mc` ran and on which files; CI green first try or the repair rounds spent, or, with no CI, the commit the full local sweep passed on; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
 
 ## Notes
 

@@ -38,7 +38,8 @@ branch is the default branch, `/task` creates a feature branch in place. With
 branch out in a worktree — the `--existing` flag is what keeps it from creating a new
 branch over work that already exists, and a `branch does not exist locally or on
 origin` error is a stop, never a reason to create one — and the feedback is applied
-there, then cleaned and PR'd like a normal task run.
+there, then cleaned and PR'd like a normal task run. On a branch whose PR already has CI that
+runs the tests, `task` runs only the tests covering the feedback and leaves the full run to CI.
 If Git reports that the branch is already owned by a worktree, `fb` does not retry the same
 creation or force-remove the owner: it resolves the existing worktree list, validates that
 checkout when it is the target, and stops when another live session owns it.

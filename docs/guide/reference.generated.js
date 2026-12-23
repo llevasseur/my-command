@@ -392,6 +392,7 @@ window.MC_GUIDE_TOOLS = {
       "mc",
       "merge-deps",
       "review",
+      "task",
       "ticket",
       "verify",
       "wayfinder"

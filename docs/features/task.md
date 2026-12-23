@@ -58,8 +58,16 @@ The end goal is always an open PR.
 
 Default: `worktree begin --bootstrap` (which fetches first, so the branch lands on the
 freshest `origin/main` rather than a stale local ref) then `EnterWorktree` at the path it
-reports, implement against the criteria, `verify` the repo's own gates, `commit` in
-logical commits, then clean + PR + teardown.
+reports, implement against the criteria with targeted tests, `commit` in logical
+commits, `verify` the repo's own gates once, then clean + PR + teardown.
+
+**One full sweep per change.** While code is changing, only the tests that cover the change run;
+a risky change or a bug that is hard to reproduce is checked as much as it needs. One full
+`verify` runs at the start of Step 3, after the last code change and before the PR, and names
+the commit it passed on. A later step reuses it while the code is unchanged. Once the branch has
+an open PR whose checks run the repo's tests, which is the case for an [fb](fb.md) after a
+review, targeted tests are enough and CI does the full run. A repo with no such CI gets one more
+full sweep after the last fix. The rule lives in `src/shared/full-sweep.md`.
 
 The entry call is **prescribed rather than left to the run**: `EnterWorktree({path:
 "<absolute path>"})`, with the path copied byte for byte from what `worktree begin` printed
@@ -102,10 +110,8 @@ Step 2.5 runs the repo's anti-slop lint between implementing and cleanup, and un
 previous home it can act on what the lint says. `/clean` carried the check but is barred from
 changing code, logic, or behavior and from adding comments, so a finding about a name or a
 dead branch had nowhere to land — the signal arrived and was then dropped. Step 2.5 may
-change code to clear a finding, and because those are code changes it re-runs the repo's
-gates afterwards as a fresh run, blocking on the wait that run reports rather than re-sending
-Step 2's — that verdict is already written, so re-waiting on it returns the pre-fix report at
-once and verifies nothing. A failing verdict means the step is unfinished. The gate on running at all is unchanged and still the script's existence: no
+change code to clear a finding, and it then runs the tests that cover those fixes; Step 3's
+sweep covers the rest. The gate on running at all is unchanged and still the script's existence: no
 `lint:anti-slop` in the repo root `package.json` and the step is skipped and reported as
 skipped, never made runnable by adding the script, installing a plugin, or editing lint
 config. Scope is this run's own changes — a finding on a line the run never touched is named

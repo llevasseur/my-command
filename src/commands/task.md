@@ -89,7 +89,7 @@ Send batched calls as separate tool calls in one turn, never joined with `&&`, `
 - For "create/initialize X", inspect the target first; X may exist and need extending.
 - The work lives under the worktree path. Scratch (backups, notes, throwaway scripts) may go under `$CLAUDE_JOB_DIR/tmp`.
 - **If the criteria are already satisfied, change nothing.** Report what you inspected and fall through to Step 3's no-change check.
-- **Verify before claiming done** with `my-command-tools verify` (the repo's own gates, fastest-failing first; `--only <script,...>` to narrow). Report which gates ran; `pass: false` means not done. Wait on it as the section below says.
+- **Test what you changed, as you change it:** only the tests that cover it (`my-command-tools verify --only <script,...>` runs named gates). The one full sweep is Step 3's. A failing test means this step is not done.
 - **Commits are allowed** on this branch, never the default branch, in logical commits without asking again.
   - `my-command-tools commit --message <text> <path> [<path>...]`, one call per commit. For a multi-line message, `Write` a file and pass `--message-file <absolute path>`.
   - Paths are explicit and only yours: the verb refuses whole-tree staging and lists carried-over untracked files under `remaining`.
@@ -113,18 +113,12 @@ Send batched calls as separate tool calls in one turn, never joined with `&&`, `
 - **Internal wiring stays out** unless it changes behavior someone sees.
 <!-- /include-block -->
 
-<!-- include-block: shared/verify-wait.md -->
-**A verification run is waited on with one call, never polled.** `my-command-tools verify` runs the repo's own gates; a full sweep outlives the Bash tool's two-minute window, so start it detached and then **block on it**:
+<!-- include-block: shared/full-sweep.md -->
+**One full sweep per change.** A full sweep is `my-command-tools verify` with no `--only`.
 
-```bash
-my-command-tools verify --background
-```
-
-That returns `wait.blocking` — a `my-command-tools verify --wait <verdict>` command — and `wait.blockingCall`, the same thing as a ready-to-send foreground `Bash` call carrying `timeout: 600000`. Send it. It blocks until the gates finish, prints that run's whole report, and exits on its verdict, so the wait is one call with the answer in its result. There is no watch to arm, no log to tail, and nothing to read afterwards.
-
-**Do not read the report while the run is going** — it is written at exit, so every early read returns nothing. A `PreToolUse` gate refuses a poll of a watched report and explains why when it does.
-
-`wait.input` serves a run that must stay free while the gates go — a backgrounded call that notifies once and ends by itself. Take it only when you have other work to do in the meantime; otherwise `wait.blockingCall` is strictly fewer turns. Either way, **one wait per run**: a second watch over the same file is a duplicate that collides with the first.
+- **While changing code, run only the tests that cover the change:** the test runner on those files, plus the type check where the repo has one. Check a risky change, or a bug that is hard to reproduce, as much as it needs.
+- **Reuse a passing sweep while the code it ran on is unchanged.** Note the commit it passed on and name it in the report. Comment-only edits from `/clean` do not call for another before the PR.
+- **Once the branch has an open PR, CI does the full run.** After review fixes or a CI repair, run the targeted tests and push. That needs PR checks that run the repo's tests, so read its CI configuration rather than assuming. Where there are none, run one full sweep after the last fix.
 <!-- /include-block -->
 
 ## Step 2.5 — Anti-slop lint, while the code is still yours to change
@@ -135,7 +129,7 @@ That returns `wait.blocking` — a `my-command-tools verify --wait <verdict>` co
 2. **Absent:** skip, and record the skip in the report and PR description. Never add the script, a plugin, or lint config.
 3. **Present:** run `pnpm lint:anti-slop` from the repo root and read every error and warning.
 4. Fix findings on this run's changes, code and naming included. Leave findings on untouched lines and name them in the report.
-5. Re-run the gates as a fresh run: a new `my-command-tools verify --background`, blocked on with the `wait.blockingCall` that new run returns. Step 2's wait would return Step 2's stale report instantly. `pass: false` means this step is not done. Commit the fixes like Step 2 work.
+5. Run the tests that cover the fixes, then commit them like Step 2 work. A failing test means this step is not done.
 
 The lint output is input, not a gate. A finding you leave standing (false positive, or overridden by repo convention) is reported with that reason, never silenced through config or the script.
 
@@ -177,7 +171,7 @@ Step 2.5 asked whether the code reads well; this asks whether it works in the re
    Later rounds are `SendMessage` to the same agent against the same server. Under `--no-implement`, the criteria are intent to demonstrate; with none, say so and let it infer from the diff and PR body.
 3. **Read the verdict, not the logs:** `green`, `red`, `unverified`, or `skipped`, plus a driver tier, an `exercised` line, an evidence path, saved screenshots, one `saw:` line per shot (`<file> | <label> | <sentence>`), and `gap:` lines. A shot that contradicts the criteria makes it `red`. Shots on a `playwright` or `http` tier with no `saw:` lines means it has not looked at its evidence: message it back.
    <!-- include: shared/http-tier-evidence.md -->**The `http` tier photographs its exchanges, not the app.** It writes every HTTP exchange it ran (method, URL, status, key headers, body, and each assertion with pass or fail) into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back as a `saw:` line plus `gap:` lines, exactly as `playwright` does. When the run contract declares an `api` object, it runs the repo's own `api.suite` instead of ad hoc `curl` and screenshots the `api.report` HTML and each `api.journal` URL. With no `playwright-cli` it records a `gap:` and saves no image, and it never installs one. `/pr` publishes an `http` run's screenshots only when they carry `saw:` lines, captioned as rendered from recorded HTTP exchanges and not loaded in a browser (ADR 0035).<!-- /include -->
-4. **Repair here;** the verifier never edits code. Fix, commit, then `SendMessage` it to re-check with that round's name from `my-command-tools browser session --round <n>`. One session per round, closed by that round.
+4. **Repair here;** the verifier never edits code. Fix, run the tests that cover the fix, commit, then `SendMessage` it to re-check with that round's name from `my-command-tools browser session --round <n>`. One session per round, closed by that round.
 5. **At most 12 rounds.** Only `red` earns another.
 6. **`my-command-tools app stop` on every exit path**, including refusals and early stops; `worktree reap` misses servers whose argv lacks the worktree path, which is all of them under `--here`. A run stops only what `app start` recorded, never by name with `pkill`/`killall`. Never run `playwright-cli close-all`; it would take a browser a human is driving.
 
@@ -191,12 +185,34 @@ Repo-wide smoke scenarios are off by default; persisted browser specs are out of
 
 <!-- include: shared/label-every-shot.md -->**Every screenshot has a label and a sentence before anything is published.** Save the verifier's reply, with its `saw:` and `gap:` lines unchanged, to a file with `Write`, and pass that file as `shots record --saw-file <path>` instead of retyping each line as a `--shot`. Lines go missing when a long round is retyped. While any image in the run has no line, `shots record` refuses and writes nothing. It lists each such image under `undescribed`, by its absolute path in the shots folder. For each one, open the image at that path with `Read` (in the shots folder, never on the PR) and write `--shot "<file> | <label> | <sentence>"` from what it shows: a label of a few words that names the view, and one sentence on what it proves, or a sentence that says it proves nothing. Then record again. To add a missing line to a run that is already recorded, use `shots describe --shot "<absolute path> | <label> | <sentence>"`.<!-- /include -->
 
-## Step 3 — Clean, then PR (inline by default; one fresh subagent with `--sub`)
+## Step 3 — Sweep, clean, then PR
 
 First confirm there is something to ship: `my-command-tools state`, with `--base <ref>` when this run did not branch off the default (the `--base` used, or under `--here` the commit the branch started at).
 
 - **`hasWork: false`** (no `commits` since the base and no `changes.tracked`; untracked strays do not count): run neither `/clean` nor `/pr` and do not push. Go to teardown (2), then say the criteria were already satisfied, what established that, and that no PR was opened. Under `--here`, leave any older unpushed commits alone and mention them.
 - **`hasWork: true`:** carry on.
+
+### The one full sweep
+
+Run `my-command-tools verify`, the repo's own gates, over the committed work, and report which gates ran and the commit they passed on. `pass: false` means the task is not done: fix it, run the tests that cover the fix, commit, and sweep again with a new `--background` run, since the old wait returns the old report. A fix to something the app serves also goes back through Step 2.6.
+
+Skip the sweep when a passing one already covers this commit, or when `my-command-tools prs view` shows the branch already has an open PR whose checks run the repo's tests. That is the `/fb` case after a review or a red check: the targeted tests are enough and CI does the full run.
+
+<!-- include-block: shared/verify-wait.md -->
+**A verification run is waited on with one call, never polled.** `my-command-tools verify` runs the repo's own gates; a full sweep outlives the Bash tool's two-minute window, so start it detached and then **block on it**:
+
+```bash
+my-command-tools verify --background
+```
+
+That returns `wait.blocking` — a `my-command-tools verify --wait <verdict>` command — and `wait.blockingCall`, the same thing as a ready-to-send foreground `Bash` call carrying `timeout: 600000`. Send it. It blocks until the gates finish, prints that run's whole report, and exits on its verdict, so the wait is one call with the answer in its result. There is no watch to arm, no log to tail, and nothing to read afterwards.
+
+**Do not read the report while the run is going** — it is written at exit, so every early read returns nothing. A `PreToolUse` gate refuses a poll of a watched report and explains why when it does.
+
+`wait.input` serves a run that must stay free while the gates go — a backgrounded call that notifies once and ends by itself. Take it only when you have other work to do in the meantime; otherwise `wait.blockingCall` is strictly fewer turns. Either way, **one wait per run**: a second watch over the same file is a duplicate that collides with the first.
+<!-- /include-block -->
+
+### Clean, then PR (inline by default; one fresh subagent with `--sub`)
 
 Run `/clean` then `/pr` on this branch. `--sub` changes only where:
 

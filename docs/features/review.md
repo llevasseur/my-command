@@ -48,7 +48,7 @@ and dispatches a **fresh**
 (non-fork) agent to review it. With `--here`, it stays in the current checkout and
 the current agent runs the same review rubric directly, without spawning another
 agent. The review reads the diff, checks it against the PR's own description, runs
-the repo's verification with the toolkit's `verify` verb, and compares against
+only the tests that settle a doubt about a finding, and compares against
 existing conventions. Its report ends with findings plus a fenced `/fb` line (or a
 statement that none is needed). `/review` shows that block, then — if there were
 findings — runs it via the `fb` skill with `--worktree <path>` naming that
@@ -57,6 +57,10 @@ elsewhere. That `fb` run is always **inline**, never handed to another agent: th
 independence a spawned agent buys belongs to the review itself and was already
 spent, while applying known findings is ordinary work on the branch. It never merges or approves the PR, and never posts a GitHub PR
 review/comment — its only output is the `/fb`-ready feedback, shown and applied.
+
+The review does not repeat a full test run. It reads the PR's checks, and any passing sweep
+the caller names, and runs a full `verify` only when nothing covers the PR's head commit and
+the repo has no CI that runs its tests.
 
 When the repo's workflow contract sets `review.format` to `buckets` and the PR touches
 or links a spec folder, the review also checks every acceptance scenario in that

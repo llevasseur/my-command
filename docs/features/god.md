@@ -54,7 +54,8 @@ Owned by `god`:
   flag behaves exactly as before.
 - `--squash` (default) / `--merge` / `--rebase` — method handed to `gh pr merge`.
   Mutually exclusive.
-- `--auto` — don't wait on CI; enable GitHub auto-merge and finish. The `main`
+- `--auto` — don't wait on CI; enable GitHub auto-merge and finish. Waits anyway when no
+  required check runs the repo's tests. The `main`
   pull is skipped and the PR is reported as queued.
 - `--fix <n>` — auto-repair rounds spent on red CI before giving up. Default `1`;
   `0` disables repair.
@@ -108,6 +109,11 @@ produces: a squash merge leaves the branch with no commits on the target, so git
 calls it unmerged and refuses, and GitHub's auto-delete has usually already taken
 the remote ref, so deleting it again errors. The verb decides each half against the
 merged PR and reports which was already done.
+
+**Nothing merges without a passing full run on the exact commit being merged.** That is green
+CI whose checks run the repo's tests. Where the repo has none, it is one full local `verify` on
+the PR's head, reusing `/task`'s when it ran on the same commit. `--auto` skips the wait only
+when a required check runs the tests, because GitHub merges at once without one.
 
 `/task`'s verify verdict does not stop the run. It is advisory, so a red verdict
 merges once CI is green, and the closing report names it as **merged red** with
