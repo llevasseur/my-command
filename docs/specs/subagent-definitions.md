@@ -4,7 +4,7 @@ title: Subagent definitions
 description: The eight agent definitions in agents/, one per shape of delegation, that every dispatch site names by subagent_type — so a delegate's role is stated once in a file rather than restated in each dispatch prompt.
 tags: [process, commands, agents, install]
 timestamp: 2026-08-22
-updated: 2026-10-07
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -38,7 +38,7 @@ drift. Eight shapes cover the twelve sites:
 |---|---|---|
 | `mycommand-delegate` | Run one whole MyCommand workflow command end to end, on its own branch, in its own worktree | `/work`, `/manage`, `/improve` |
 | `mycommand-finisher` | Finish a branch that already carries the work — `/clean` then `/pr`, one shared context, a worktree it does not own | `/task --sub` (and `/god` through it) |
-| `mycommand-reviewer` | Review one PR independently and return findings only | `/review` |
+| `mycommand-reviewer` | Review one PR independently and return findings only | `/review` (and `/god` through it) |
 | `mycommand-doc-auditor` | Audit one document against the code it describes, or evaluate one for density | `/docs`, `/truncate` |
 | `mycommand-griller` | A long-lived read-only adversarial interlocutor, one question per round | `/dev` |
 | `mycommand-verifier` | A long-lived observer that runs the repo's app and reports whether a change is demonstrably true in it | `/verify`, `/task` Step 2.6 |
@@ -46,8 +46,9 @@ drift. Eight shapes cover the twelve sites:
 | `mycommand-ab-judge` | Compare two outputs of one command blind and return a verdict with reasons | `/ab` |
 
 `/god` needs no dispatch site of its own: it always adds `--sub` to the `/task`
-invocation it makes, so its finisher dispatch happens inside `/task`, which names
-the type.
+invocation it makes, so its finisher dispatch happens inside `/task`, and it runs
+`/review` in its own session, which dispatches the reviewer. The two are never the
+same agent: the finisher has just worked on the branch, so it cannot review it.
 
 ## What a definition declares
 

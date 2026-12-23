@@ -4,7 +4,7 @@ title: review
 description: Independently review an open PR against the codebase, then apply its findings via fb.
 tags: [command, workflow, git]
 timestamp: 2026-07-22
-updated: 2026-10-27
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -33,6 +33,9 @@ and `/pr` — updating the same PR.
   if `--target` is also given. Requires the current checkout to already be on the
   PR's `headRefName` with no unrelated uncommitted changes — either mismatch is a
   stop, not a checkout.
+- `--worktree <path>` — the PR's branch is already checked out at `<path>` and the invoking
+  run owns it. A fresh reviewer still does the review; nothing is created or torn down.
+  Set by [god](god.md), not typed.
 - Anything left after flags is extra review context/focus passed to the reviewer.
 
 ## Behavior
@@ -48,9 +51,9 @@ agent. The review reads the diff, checks it against the PR's own description, ru
 the repo's verification with the toolkit's `verify` verb, and compares against
 existing conventions. Its report ends with findings plus a fenced `/fb` line (or a
 statement that none is needed). `/review` shows that block, then — if there were
-findings — runs it via the `fb` skill in the same worktree/checkout, so `fb`'s
-default (current branch, no `--target`) applies the fix directly onto the PR's
-branch. That `fb` run is always **inline**, never handed to another agent: the
+findings — runs it via the `fb` skill with `--worktree <path>` naming that
+checkout, so the fix lands on the PR's branch even when the session is standing
+elsewhere. That `fb` run is always **inline**, never handed to another agent: the
 independence a spawned agent buys belongs to the review itself and was already
 spent, while applying known findings is ordinary work on the branch. It never merges or approves the PR, and never posts a GitHub PR
 review/comment — its only output is the `/fb`-ready feedback, shown and applied.
@@ -75,6 +78,6 @@ the PR.
 - Command source: `src/commands/review.md`
 - Applies findings via: [fb](fb.md), which wraps [task](task.md) and chains into
   [pr](pr.md) for the actual PR update
-- Woven into: [god](god.md), which adds this as a `task --add` entry so the review
-  runs after `pr` inside the subagent `task --sub` creates for that stage
+- Run by: [god](god.md), in its own session after `task` returns, so the reviewer is
+  separate from the finisher that cleaned the branch and opened the PR
 - Spec: [Adding a command](../specs/adding-a-command.md)

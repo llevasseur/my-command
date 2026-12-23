@@ -4,7 +4,7 @@ title: task
 description: Carry a plain-language task from criteria to an open PR — isolated worktree, bootstrap, implement, verify, then clean + PR.
 tags: [command, workflow, git]
 timestamp: 2026-07-15
-updated: 2026-10-27
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -131,7 +131,7 @@ moves, and a Step 0 added command scheduled at that point runs wherever the pair
 its own prompt, not this command, decides the order. `--sub` buys a fresh
 context (both commands re-derive their inputs from git, so nothing is lost by shedding the
 implementation's file reads) at the cost of a handoff, which is why [god](god.md) always
-sets it — it is where that command's woven-in review lands. Teardown never belongs to the
+sets it. The finisher runs those two commands only; `god`'s review is a separate step. Teardown never belongs to the
 subagent: [pr](pr.md) skips it whenever an invoking command owns it — dispatched as a
 subagent and inline alike — and Step 3 removes the worktree itself once the pair returns.
 

@@ -1,10 +1,10 @@
 ---
 type: feature
 title: god
-description: Carry a plain-language task all the way to merged — /task with /review woven in, /mc on conflict, wait for CI, merge the PR into main, pull main. No human in the loop.
+description: Carry a plain-language task all the way to merged — /task, an independent /review, /mc on conflict, wait for CI, merge the PR into main, pull main. No human in the loop.
 tags: [command, workflow, git, merge]
 timestamp: 2026-07-24
-updated: 2026-10-31
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -12,8 +12,8 @@ dirty: true
 
 ## Summary
 
-`/task`'s pipeline plus the last mile. `/task` takes the criteria to a reviewed,
-open PR; `god` then makes that PR mergeable, gets it green, merges it into its
+`/task`'s pipeline plus the last mile. `/task` takes the criteria to an open
+PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its
 merge target — `main` by default, any branch under `--into` — and pulls that
 branch into the local checkout. Designed to run unattended —
 invoking it is standing permission to merge this run's own PR.
@@ -23,11 +23,12 @@ invoking it is standing permission to merge this run's own PR.
 Forwarded to `/task` untouched:
 
 - `--here` / `-h` — no worktree; work on the current branch.
+- `--worktree <path>` — the dispatcher's checkout; `/task` works there and leaves it
+  standing, and the review runs in it too.
 - `--mc-worktree` — forwarded to `/task`: inside T3 Code, use MyCommand's own worktree.
 - `--base <branch>` — the **cut point**: branch off `<branch>` instead of `main`.
   It says nothing about where the PR lands; use `--into` for that.
-- `--add` / `-a <list>` — extra commands to weave into the `/task` run. `god`
-  appends its own `review` entry after any entries passed in. Entries are
+- `--add` / `-a <list>` — extra commands to weave into the `/task` run. Entries are
   forwarded untouched with one exception: a `ticket` entry is rewritten to invoke
   `/ticket --yes`. That is a guarantee, not a fix for a live prompt — an `--add`
   entry reaches [ticket](ticket.md) through `/task`, where it runs adopt-only and
@@ -40,8 +41,8 @@ Forwarded to `/task` untouched:
 Set unconditionally on the `/task` invocation:
 
 - `--sub` — `/task` runs `/clean` + `/pr` inline by default; `god` always asks for
-  the subagent form, because that subagent is where the woven-in `review` entry
-  lands. Passing `--sub` / `-s` yourself is accepted and redundant.
+  the subagent form, which keeps that stage's context off an unattended run. The
+  finisher subagent runs those two commands and nothing else. Passing `--sub` / `-s` yourself is accepted and redundant.
 
 Owned by `god`:
 
@@ -57,7 +58,7 @@ Owned by `god`:
   pull is skipped and the PR is reported as queued.
 - `--fix <n>` — auto-repair rounds spent on red CI before giving up. Default `1`;
   `0` disables repair.
-- `--no-review` — don't weave `/review` into the `/task` run.
+- `--no-review` — skip the independent review.
 - `--draft` / `-d` — **rejected**; a draft PR cannot be merged.
 - Everything after the flags is the **task criteria**, passed to `/task` verbatim.
 
@@ -70,15 +71,19 @@ target** is resolved once here too — `<branch>` from `--into`, or the default
 branch — and the conflict test, the merge, and the final pull all act on that one
 branch.
 
-`/task` is then invoked with `--sub`, the forwarded flags and, unless `--no-review`, an
-appended `--add review …` entry. `--sub` is what makes `/task`'s `/clean` + `/pr` stage a
-single fresh subagent, and that entry lands the review inside it: it runs
-`/review --here` after `/pr` and before teardown, where the subagent is already on the
-PR's branch with the PR pushed, so `/review`'s own `/fb` chain runs inline there and
-updates the same PR rather than nesting a worktree or another agent.
-Both review outcomes resolve inside that subagent: findings mean it runs the `/fb`
-line itself, and a clean sign-off means it returns without one — neither comes back
-to `god` as pending work. A `/task` run that produced no changes ends the whole
+`/task` is then invoked with `--sub` and the forwarded flags. `--sub` gives `/clean` and
+`/pr` to one finisher subagent.
+
+**The review is independent.** Once the PR is resolved, and unless `--no-review`, `god` runs
+[review](review.md) inline in its own session. That dispatches a separate
+`mycommand-reviewer`, and `god`'s session applies the fixes through [fb](fb.md). The finisher
+never reviews: it has just run `/clean` and `/pr` on the branch, it is on the cheap tier, and it
+has no `Agent` tool to dispatch a reviewer or a verifier with. `/review` normally makes its own
+worktree. When the branch is still checked out (`--here`, a dispatcher's `--worktree`, a T3 Code
+worktree) it works in that checkout instead. A review that cannot run does not stop the run: the
+closing report says the merge was **unreviewed** and why.
+
+A `/task` run that produced no changes ends the whole
 command — no PR, no merge.
 
 The merge stage re-resolves the PR from `gh` and refuses any PR whose head is not
@@ -118,7 +123,6 @@ remote half is the second place that can fire.
 ## Related
 
 - Command source: `src/commands/god.md`
-- Wraps: [task](task.md) — which itself chains [clean](clean.md), [pr](pr.md), and
-  the woven-in [review](review.md)
-- Chains: [mc](mc.md) for conflicts, [fb](fb.md) for CI repair
+- Wraps: [task](task.md) — which itself chains [clean](clean.md) and [pr](pr.md)
+- Chains: [review](review.md) for the independent review, [mc](mc.md) for conflicts, [fb](fb.md) for CI repair
 - Spec: [Adding a command](../specs/adding-a-command.md)

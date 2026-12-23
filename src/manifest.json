@@ -216,7 +216,7 @@
       "claudeProxy": "none"
     },
     "review": {
-      "flags": ["--here", "--target"],
+      "flags": ["--here", "--target", "--worktree"],
       "verbs": ["pr", "prs", "scope", "section", "state", "verify", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"

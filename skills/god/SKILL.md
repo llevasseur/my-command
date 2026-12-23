@@ -18,12 +18,18 @@ non-default cut point and a non-default landing branch states each one.
 1. Record the main checkout and task branch, and resolve the merge target once —
    `--into <branch>` when given, the default branch otherwise. Invoke `$task`
    with `--sub` so its cleanup and PR stage runs as one delegated subagent,
-   weaving in `$review --here` there unless disabled, and require the resulting
-   PR to belong to this run's branch. Added workflows are forwarded untouched
+   which does nothing else, and require the resulting PR to belong to this run's
+   branch. Added workflows are forwarded untouched
    with one exception: a `ticket` entry is rewritten to invoke `$ticket --yes`,
    so an unattended run never hangs on a prompt. It does **not** reach the
    forbidden-transition list, which refuses whatever flags it is handed.
-2. Re-resolve the PR from GitHub. When its base is not the merge target, retarget
+2. Re-resolve the PR from GitHub. Unless review is disabled, run `$review` on it
+   from this session, never inside the cleanup subagent: `$review --target
+   <number>`, plus `--worktree <path>` when a checkout of the branch still stands.
+   `$review` hands the review to a separate reviewer agent and this session
+   applies the fixes. Never pass its here mode, which makes this session its own
+   reviewer. When it cannot run, for example because no subagent can be
+   dispatched, carry on and report the merge as unreviewed. When the PR's base is not the merge target, retarget
    it — `gh pr edit <number> --base <merge target>` — before anything else, since
    the PR wrapper opens every PR against the default branch by design and stays
    untouched, and since `$mc` reads a branch's base from that same PR. Then detect

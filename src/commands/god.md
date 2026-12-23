@@ -1,13 +1,13 @@
 ---
-description: Take a task all the way to merged — run /task (with /review woven in), resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
+description: Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
 argument-hint: "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] <task criteria>"
 ---
 
-`/task` plus the last mile: `/task` takes the criteria to a reviewed, open PR; this command gets that PR mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
+`/task` plus the last mile: `/task` takes the criteria to an open PR; this command has that PR reviewed independently, gets it mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
 
 Input is the text in the `<command-args>` block above. Parse leading flags off the front; everything else is the **task criteria**, handed to `/task` verbatim.
 
-**Announce at start**: the criteria, the merge method, whether review is woven in, and that this run will merge to `main` without asking again. Invoking `/god` is standing permission to merge this run's own PR.
+**Announce at start**: the criteria, the merge method, whether the PR will be reviewed, and that this run will merge to `main` without asking again. Invoking `/god` is standing permission to merge this run's own PR.
 
 <!-- include-block: shared/step-marker.md -->
 **Open the first message of each step with `STEP <n>/<N>`.** Copy `<n>` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `<N>` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
@@ -18,11 +18,11 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 ## Flags
 
-Forwarded to `/task` untouched: `--here` / `-h`, `--mc-worktree`, `--base <branch>` (the **cut point** — where the branch is cut from, and nothing else), `--add` / `-a <list>` (this command appends its own `review` entry after any entries you pass).
+Forwarded to `/task` untouched: `--here` / `-h`, `--worktree <path>`, `--mc-worktree`, `--base <branch>` (the **cut point** — where the branch is cut from, and nothing else), `--add` / `-a <list>`.
 
 **One exception to untouched: a `ticket` entry is rewritten to invoke `/ticket --yes`**, so an unattended run never hangs on a prompt. It does **not** reach `/ticket`'s `never` list, which refuses a forbidden transition whatever flags it is handed.
 
-Always added to the `/task` invocation, whether or not you pass it: **`--sub`** — `/task` runs `/clean` + `/pr` inline by default, and this command needs that stage to be one subagent, because that is where the woven-in `review` entry lands and where an unattended run should keep the reviewer's context off this conversation. Passing `--sub` / `-s` yourself is accepted and redundant.
+Always added to the `/task` invocation, whether or not you pass it: **`--sub`** — `/task` runs `/clean` + `/pr` inline by default, and an unattended run keeps that work off this conversation by giving the pair to one finisher subagent. The review is not part of that stage: Step 3.5 runs it from this session. Passing `--sub` / `-s` yourself is accepted and redundant.
 
 Owned here:
 
@@ -30,7 +30,7 @@ Owned here:
 - `--squash` (default) / `--merge` / `--rebase` — method handed to `gh pr merge`. Mutually exclusive.
 - `--auto` — don't wait on CI. Enable auto-merge and finish; the `main` pull is skipped and the PR is reported as queued.
 - `--fix <n>` — auto-repair rounds spent on red CI. Default `1`; `0` disables repair.
-- `--no-review` — don't weave `/review` into the `/task` run.
+- `--no-review` — skip Step 3.5.
 - `--draft` / `-d` — **rejected**: a draft can't merge. Stop and say to use `/task -d` instead.
 - Anything not a recognized flag is task criteria.
 
@@ -44,7 +44,7 @@ Owned here:
    - When `worktree` is true, `root` is the worktree's root, not the main checkout. Resolve the main checkout separately in that case: `git rev-parse --path-format=absolute --git-common-dir`, minus `/.git`.
 3. The criteria are specific enough to act on and no mutually exclusive flags conflict.
 
-## Step 2 — Run `/task`, with `/review` woven in
+## Step 2 — Run `/task`
 
 <!-- include-block: shared/batched-discovery.md -->
 ### Discovery runs as one batched pass
@@ -55,20 +55,12 @@ This is a step of the workflow, not a habit to recall. Run it whenever a phase o
 2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
 <!-- /include-block -->
 
-Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. `--sub` is what makes `/task`'s `/clean` + `/pr` stage a single fresh subagent, so the `review` entry below has a subagent to land in.
-
-Unless `--no-review` was given, append this entry to `/task`'s `--add` list (after any entries I passed, so mine keep their order):
-
-```
-review after /pr has opened or updated the PR, run /review --here in that same subagent before any teardown, and carry /review through to its own end there — including running the /fb it emits, if it emits one. Show the reviewer's output verbatim. Never hand remaining review work back to the parent.
-```
-
-`/review` resolves both of its outcomes in place, so nothing comes back here as pending review work.
+Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. The finisher subagent `--sub` dispatches runs `/clean` and `/pr` and nothing else; never add a review to its brief or to the `--add` list.
 
 Then:
 
 - **`/task` reports no changes and no PR** (criteria already satisfied) → skip to Step 8. No PR, no merge, don't touch `main`.
-- **Otherwise** capture the branch name and PR number/URL from its report.
+- **Otherwise** capture the branch name, the PR number/URL, and any checkout of the branch it left standing from its report.
 
 ## Step 3 — Resolve the PR
 
@@ -77,6 +69,16 @@ Re-resolve from git rather than trusting the hand-off text: `gh pr view <branch>
 - Only act on the PR whose `headRefName` is **this run's branch**. Never merge a PR this run did not create or update.
 - Draft (a `--draft` slipped through an inner command) → `gh pr ready <number>` first.
 - Already `MERGED` → skip to Step 7.
+
+## Step 3.5 — Review the PR independently
+
+Skip with `--no-review`. Otherwise run `/review` **inline in this session** with the `Skill` tool, never through the finisher or any other `Agent` call: `/review` dispatches a fresh `mycommand-reviewer` with the `Agent` tool, and this session applies the fixes through `/fb`. The finisher must not review or fix, because it just ran `/clean` and `/pr` on this branch, has no `Agent` tool, and runs on a cheaper model.
+
+- **`/task` removed its worktree:** `/review --target <number>`, which makes its own worktree and removes it.
+- **A checkout of the branch still stands** (`--here`, `--worktree <path>`, a T3 Code worktree): `/review --target <number> --worktree <that path>`, since git refuses a second checkout of one branch.
+- Never pass `--here`: that makes this session its own reviewer.
+
+`/review` settles both outcomes itself, so carry straight on to Step 4 when it hands back. If it could not run (no `Agent` tool here, or a refused checkout), do not review the PR yourself: carry on, and report the merge as **unreviewed** with the reason.
 
 ## Step 4 — Make it mergeable (`/mc` on conflict)
 
@@ -143,7 +145,7 @@ Under `--here` this leaves you on the merge target rather than the branch you st
 
 ## Step 8 — Report
 
-One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found and what was applied (or clean / skipped); whether `/mc` ran and on which files; CI green first try or the repair rounds spent; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
+One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found and what was applied (or clean, skipped, or **unreviewed** and why); whether `/mc` ran and on which files; CI green first try or the repair rounds spent; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
 
 ## Notes
 

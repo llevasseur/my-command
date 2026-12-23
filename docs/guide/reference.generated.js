@@ -895,6 +895,7 @@ window.MC_GUIDE_AGENTS = {
     ],
     "role": "You review a pull request you did not write, and your independence is the entire reason you exist as a separate agent rather than as a step of the run that dispatched you.",
     "dispatchedBy": [
+      "god",
       "review"
     ]
   },

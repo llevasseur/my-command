@@ -144,15 +144,19 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
 …
 1. `my-command-tools doctor` — confirms `git` and `gh` are both available. Then `gh auth status` for authentication, which `doctor` doesn't check.
 …
-## Step 2 — Run `/task`, with `/review` woven in
+## Step 2 — Run `/task`
 …
-Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. `--sub` …
-…
-Unless `--no-review` was given, append this entry to `/task`'s `--add` list (after any entries I passed, so mine keep their order):
+Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. The fini …
 …
 ## Step 3 — Resolve the PR
 …
 Re-resolve from git rather than trusting the hand-off text: `gh pr view &lt;branch&gt; --json number,url,headRefName,baseRefName,state,isDraft,mergeable`.
+…
+## Step 3.5 — Review the PR independently
+…
+Skip with `--no-review`. Otherwise run `/review` **inline in this session** with the `Skill` tool, …
+…
+- **A checkout of the branch still stands** (`--here`, `--worktree &lt;path&gt;`, a T3 Code worktree): …
 …
 ## Step 4 — Make it mergeable (`/mc` on conflict)
 …
@@ -184,15 +188,15 @@ One concise summary. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver tha
 </script>
 <script type="text/plain" id="full-md">
 ---
-description: Take a task all the way to merged — run /task (with /review woven in), resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
+description: Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
 argument-hint: "[--here|-h] [--base &lt;branch&gt;] [--into &lt;branch&gt;] [--add|-a &lt;list&gt;] [--squash|--merge|--rebase] [--auto] [--fix &lt;n&gt;] [--no-review] &lt;task criteria&gt;"
 ---
 
-`/task` plus the last mile: `/task` takes the criteria to a reviewed, open PR; this command gets that PR mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
+`/task` plus the last mile: `/task` takes the criteria to an open PR; this command has that PR reviewed independently, gets it mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
 
 Input is the text in the `&lt;command-args&gt;` block above. Parse leading flags off the front; everything else is the **task criteria**, handed to `/task` verbatim.
 
-**Announce at start**: the criteria, the merge method, whether review is woven in, and that this run will merge to `main` without asking again. Invoking `/god` is standing permission to merge this run's own PR.
+**Announce at start**: the criteria, the merge method, whether the PR will be reviewed, and that this run will merge to `main` without asking again. Invoking `/god` is standing permission to merge this run's own PR.
 
 &lt;!-- include-block: shared/step-marker.md --&gt;
 **Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
@@ -203,11 +207,11 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 ## Flags
 
-Forwarded to `/task` untouched: `--here` / `-h`, `--mc-worktree`, `--base &lt;branch&gt;` (the **cut point** — where the branch is cut from, and nothing else), `--add` / `-a &lt;list&gt;` (this command appends its own `review` entry after any entries you pass).
+Forwarded to `/task` untouched: `--here` / `-h`, `--worktree &lt;path&gt;`, `--mc-worktree`, `--base &lt;branch&gt;` (the **cut point** — where the branch is cut from, and nothing else), `--add` / `-a &lt;list&gt;`.
 
 **One exception to untouched: a `ticket` entry is rewritten to invoke `/ticket --yes`**, so an unattended run never hangs on a prompt. It does **not** reach `/ticket`'s `never` list, which refuses a forbidden transition whatever flags it is handed.
 
-Always added to the `/task` invocation, whether or not you pass it: **`--sub`** — `/task` runs `/clean` + `/pr` inline by default, and this command needs that stage to be one subagent, because that is where the woven-in `review` entry lands and where an unattended run should keep the reviewer's context off this conversation. Passing `--sub` / `-s` yourself is accepted and redundant.
+Always added to the `/task` invocation, whether or not you pass it: **`--sub`** — `/task` runs `/clean` + `/pr` inline by default, and an unattended run keeps that work off this conversation by giving the pair to one finisher subagent. The review is not part of that stage: Step 3.5 runs it from this session. Passing `--sub` / `-s` yourself is accepted and redundant.
 
 Owned here:
 
@@ -215,7 +219,7 @@ Owned here:
 - `--squash` (default) / `--merge` / `--rebase` — method handed to `gh pr merge`. Mutually exclusive.
 - `--auto` — don't wait on CI. Enable auto-merge and finish; the `main` pull is skipped and the PR is reported as queued.
 - `--fix &lt;n&gt;` — auto-repair rounds spent on red CI. Default `1`; `0` disables repair.
-- `--no-review` — don't weave `/review` into the `/task` run.
+- `--no-review` — skip Step 3.5.
 - `--draft` / `-d` — **rejected**: a draft can't merge. Stop and say to use `/task -d` instead.
 - Anything not a recognized flag is task criteria.
 
@@ -229,7 +233,7 @@ Owned here:
    - When `worktree` is true, `root` is the worktree's root, not the main checkout. Resolve the main checkout separately in that case: `git rev-parse --path-format=absolute --git-common-dir`, minus `/.git`.
 3. The criteria are specific enough to act on and no mutually exclusive flags conflict.
 
-## Step 2 — Run `/task`, with `/review` woven in
+## Step 2 — Run `/task`
 
 &lt;!-- include-block: shared/batched-discovery.md --&gt;
 ### Discovery runs as one batched pass
@@ -240,20 +244,12 @@ This is a step of the workflow, not a habit to recall. Run it whenever a phase o
 2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
 &lt;!-- /include-block --&gt;
 
-Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. `--sub` is what makes `/task`'s `/clean` + `/pr` stage a single fresh subagent, so the `review` entry below has a subagent to land in.
-
-Unless `--no-review` was given, append this entry to `/task`'s `--add` list (after any entries I passed, so mine keep their order):
-
-```
-review after /pr has opened or updated the PR, run /review --here in that same subagent before any teardown, and carry /review through to its own end there — including running the /fb it emits, if it emits one. Show the reviewer's output verbatim. Never hand remaining review work back to the parent.
-```
-
-`/review` resolves both of its outcomes in place, so nothing comes back here as pending review work.
+Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. The finisher subagent `--sub` dispatches runs `/clean` and `/pr` and nothing else; never add a review to its brief or to the `--add` list.
 
 Then:
 
 - **`/task` reports no changes and no PR** (criteria already satisfied) → skip to Step 8. No PR, no merge, don't touch `main`.
-- **Otherwise** capture the branch name and PR number/URL from its report.
+- **Otherwise** capture the branch name, the PR number/URL, and any checkout of the branch it left standing from its report.
 
 ## Step 3 — Resolve the PR
 
@@ -262,6 +258,16 @@ Re-resolve from git rather than trusting the hand-off text: `gh pr view &lt;bran
 - Only act on the PR whose `headRefName` is **this run's branch**. Never merge a PR this run did not create or update.
 - Draft (a `--draft` slipped through an inner command) → `gh pr ready &lt;number&gt;` first.
 - Already `MERGED` → skip to Step 7.
+
+## Step 3.5 — Review the PR independently
+
+Skip with `--no-review`. Otherwise run `/review` **inline in this session** with the `Skill` tool, never through the finisher or any other `Agent` call: `/review` dispatches a fresh `mycommand-reviewer` with the `Agent` tool, and this session applies the fixes through `/fb`. The finisher must not review or fix, because it just ran `/clean` and `/pr` on this branch, has no `Agent` tool, and runs on a cheaper model.
+
+- **`/task` removed its worktree:** `/review --target &lt;number&gt;`, which makes its own worktree and removes it.
+- **A checkout of the branch still stands** (`--here`, `--worktree &lt;path&gt;`, a T3 Code worktree): `/review --target &lt;number&gt; --worktree &lt;that path&gt;`, since git refuses a second checkout of one branch.
+- Never pass `--here`: that makes this session its own reviewer.
+
+`/review` settles both outcomes itself, so carry straight on to Step 4 when it hands back. If it could not run (no `Agent` tool here, or a refused checkout), do not review the PR yourself: carry on, and report the merge as **unreviewed** with the reason.
 
 ## Step 4 — Make it mergeable (`/mc` on conflict)
 
@@ -328,7 +334,7 @@ Under `--here` this leaves you on the merge target rather than the branch you st
 
 ## Step 8 — Report
 
-One concise summary. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt; It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found and what was applied (or clean / skipped); whether `/mc` ran and on which files; CI green first try or the repair rounds spent; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
+One concise summary. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt; It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found and what was applied (or clean, skipped, or **unreviewed** and why); whether `/mc` ran and on which files; CI green first try or the repair rounds spent; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
 
 ## Notes
 
@@ -566,7 +572,7 @@ export function line(result) {
 }
 </script>
 
-<script type="application/json" id="node-links">{"doctor":"../index.html#/tools/doctor","state":"../index.html#/tools/state","task":"../index.html#/task","mc":"../index.html#/mc","fb":"../index.html#/fb","cleanup":"../index.html#/tools/cleanup"}</script>
+<script type="application/json" id="node-links">{"doctor":"../index.html#/tools/doctor","state":"../index.html#/tools/state","task":"../index.html#/task","review":"../index.html#/review","mc":"../index.html#/mc","fb":"../index.html#/fb","cleanup":"../index.html#/tools/cleanup"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
@@ -580,21 +586,23 @@ const FILES = {"md":{"tab":"god.md"},"cleanup":{"tab":"cleanup.mjs"}};
 const NODES = [
   {"id":"god","label":"/god","kind":"command","x":500,"y":220},
   {"id":"doctor","label":"my-command-tools doctor","kind":"verb","x":500,"y":45},
-  {"id":"state","label":"my-command-tools state","kind":"verb","x":705,"y":73},
-  {"id":"task","label":"/task","kind":"command","x":846,"y":147},
-  {"id":"prview","label":"gh pr view","kind":"git","x":876,"y":245},
-  {"id":"mergetree","label":"git merge-tree","kind":"git","x":787,"y":335},
-  {"id":"mc","label":"/mc","kind":"command","x":607,"y":388},
-  {"id":"checks","label":"gh pr checks --watch","kind":"git","x":393,"y":388},
-  {"id":"fb","label":"/fb","kind":"command","x":213,"y":335},
-  {"id":"merge","label":"gh pr merge","kind":"git","x":124,"y":245},
-  {"id":"cleanup","label":"my-command-tools cleanup","kind":"verb","x":154,"y":147},
-  {"id":"pull","label":"git pull --ff-only","kind":"git","x":295,"y":73},
+  {"id":"state","label":"my-command-tools state","kind":"verb","x":715,"y":75},
+  {"id":"task","label":"/task","kind":"command","x":829,"y":132},
+  {"id":"prview","label":"gh pr view","kind":"git","x":880,"y":220},
+  {"id":"review","label":"/review","kind":"command","x":829,"y":308},
+  {"id":"mergetree","label":"git merge-tree","kind":"git","x":690,"y":372},
+  {"id":"mc","label":"/mc","kind":"command","x":500,"y":395},
+  {"id":"checks","label":"gh pr checks --watch","kind":"git","x":310,"y":372},
+  {"id":"fb","label":"/fb","kind":"command","x":171,"y":308},
+  {"id":"merge","label":"gh pr merge","kind":"git","x":120,"y":220},
+  {"id":"cleanup","label":"my-command-tools cleanup","kind":"verb","x":171,"y":132},
+  {"id":"pull","label":"git pull --ff-only","kind":"git","x":310,"y":68},
 ];
 const EDGES = [
   {"id":"e_doctor","from":"god","to":"doctor","label":"doctor"},
   {"id":"e_state","from":"god","to":"state","label":"state"},
-  {"id":"e_task","from":"god","to":"task","label":"--sub --add review"},
+  {"id":"e_task","from":"god","to":"task","label":"--sub"},
+  {"id":"e_review","from":"god","to":"review","label":"--target <number>"},
   {"id":"e_prview","from":"god","to":"prview","label":"view <branch>"},
   {"id":"e_mt","from":"god","to":"mergetree","label":"--write-tree"},
   {"id":"e_mc","from":"god","to":"mc","label":"-t <branch>"},
@@ -605,17 +613,18 @@ const EDGES = [
   {"id":"e_pull","from":"god","to":"pull","label":"checkout, pull"},
 ];
 const STEPS = [
-  {"t":"Preconditions, with nobody to ask","b":"<code>/god</code> announces the criteria, the merge method and that it will merge without asking again. <code>my-command-tools doctor</code> confirms <code>git</code> and <code>gh</code>, <code>gh auth status</code> confirms the login, and <code>my-command-tools state</code> names the main checkout and the default branch. The merge target is settled once, here: <code>--into</code>, or the default branch.","nodes":["god","doctor","state"],"edges":["e_doctor","e_state"],"packets":[{"p":["e_doctor"],"c":"req"},{"p":["e_state"],"c":"req"}],"ui":{"user":"/god --fix 2 raise the request timeout to 30 seconds","status":"STEP 1/8"},"code":{"f":"md","m":["1. `my-command-tools doctor`"]},"claim":{"kind":"code","ref":"src/commands/god.md:41"}},
-  {"t":"/task runs, with /review woven in","b":"<code>/task</code> takes the criteria to an open PR. <code>/god</code> adds <code>--sub</code> and a <code>review</code> entry to its <code>--add</code> list, so the finisher subagent runs <code>/review</code> on the new PR and applies the findings before it hands back.","nodes":["god","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["Invoke `/task` with **`--sub`**","Unless `--no-review` was given"]},"claim":{"kind":"code","ref":"src/commands/god.md:58"}},
-  {"t":"The PR is read back from GitHub","b":"<code>/god</code> reads the PR with <code>gh pr view</code> instead of trusting <code>/task</code>’s report. It acts only on the PR whose head is this run’s branch. A draft is marked ready, and a PR that is already merged skips to the pull.","nodes":["god","prview"],"edges":["e_prview"],"packets":[{"p":["e_prview"],"c":"req"},{"p":["-e_prview"],"c":"res"}],"ui":{"status":"STEP 3/8"},"code":{"f":"md","m":["Re-resolve from git rather than trusting the hand-off text"]},"claim":{"kind":"code","ref":"src/commands/god.md:75"}},
-  {"t":"The merge is tested locally","b":"A PR based on another branch is first retargeted with <code>gh pr edit --base</code>. Then <code>git merge-tree --write-tree</code> tests the merge locally, because GitHub reports <code>mergeable</code> as <code>UNKNOWN</code> for a fresh branch.","nodes":["god","mergetree"],"edges":["e_mt"],"packets":[{"p":["e_mt"],"c":"req"}],"ui":{"status":"STEP 4/8"},"code":{"f":"md","m":["**Point the PR at the merge target first.**","The merge target may have moved while `/task` worked."]},"claim":{"kind":"code","ref":"src/commands/god.md:83"}},
-  {"t":"A conflict goes to /mc","b":"On a conflict <code>/god</code> runs <code>/mc -t &lt;branch&gt;</code>, which merges the base in and resolves each conflict. If <code>/mc</code> lists the branch as needing a human, the run stops and leaves the PR open. That is the one failure <code>/god</code> cannot drive through.","nodes":["god","mergetree","mc"],"edges":["e_mt","e_mc"],"packets":[{"p":["-e_mt"],"c":"err"},{"p":["e_mc"],"c":"req"}],"ui":{"status":"STEP 4/8"},"code":{"f":"md","m":["- **Conflict** → run **`/mc -t <branch>`**"]},"claim":{"kind":"code","ref":"src/commands/god.md:88"}},
-  {"t":"CI is waited on in one call","b":"<code>gh pr checks --watch --fail-fast</code> is the whole wait: one blocking call, with no sleep and no polling loop. A PR with no required checks returns at once, and that counts as a pass.","nodes":["god","checks"],"edges":["e_checks"],"packets":[{"p":["e_checks"],"c":"req"}],"ui":{"status":"STEP 5/8"},"code":{"f":"md","m":["- **Otherwise** → `gh pr checks <number> --watch --fail-fast`"]},"claim":{"kind":"code","ref":"src/commands/god.md:94"}},
-  {"t":"Red CI costs one repair round","b":"A red check sends the failure to <code>/fb -t &lt;branch&gt;</code>: the failing check, the error, and what has to change. Then <code>/god</code> waits again. When the <code>--fix</code> rounds are spent and CI is still red, it stops and leaves the PR open. It never merges red CI and never uses <code>--admin</code>. The check name is an example.","nodes":["god","checks","fb"],"edges":["e_checks","e_fb"],"packets":[{"p":["-e_checks"],"c":"err"},{"p":["e_fb"],"c":"req"}],"ui":{"error":"CI red: test (ubuntu-latest) failed","status":"STEP 5/8"},"code":{"f":"md","m":["2. Spend a round: **`/fb -t <branch>"]},"claim":{"kind":"code","ref":"src/commands/god.md:101"}},
-  {"t":"GitHub merges the PR","b":"<code>gh pr merge --squash</code> merges through GitHub, so branch protection still applies. It runs once and never with <code>--delete-branch</code>. If required checks are still pending, the same call is sent again with <code>--auto</code> and the PR is reported as queued.","nodes":["god","merge"],"edges":["e_merge"],"packets":[{"p":["e_merge"],"c":"req"}],"ui":{"status":"STEP 6/8"},"code":{"f":"md","m":["- Otherwise → `gh pr merge <number> --<method>`; record as **merged**."]},"claim":{"kind":"code","ref":"src/commands/god.md:127"}},
-  {"t":"The merged branch is deleted from the PR’s evidence","b":"<code>my-command-tools cleanup --branch</code> deletes the local and the remote branch. It uses the merged PR as evidence, because after a squash merge git cannot see that the branch was merged. A remote branch GitHub already deleted is reported as <code>already-absent</code>, not as an error.","nodes":["god","cleanup"],"edges":["e_cleanup"],"packets":[{"p":["e_cleanup"],"c":"req"}],"ui":{"status":"STEP 6/8"},"code":{"f":"cleanup","m":["const pr = containedLocally(root, branch) ? null : mergedPr(root, branch);","remote: removeRemote(root, remote, branch, keepRemote),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/cleanup.mjs:169"}},
-  {"t":"The merge target is pulled","b":"In the main checkout, not a worktree, <code>/god</code> checks out the merge target and fast-forwards it. If the fast-forward fails, the local branch has diverged, and the run stops for a human.","nodes":["god","pull"],"edges":["e_pull"],"packets":[{"p":["e_pull"],"c":"req"}],"ui":{"status":"STEP 7/8"},"code":{"f":"md","m":["2. `git pull --ff-only origin <merge target>`"]},"claim":{"kind":"code","ref":"src/commands/god.md:139"}},
-  {"t":"One report closes the run","b":"The closing turn names the branch, the PR, the merge target, what <code>/review</code> found, whether <code>/mc</code> ran, the CI repair rounds, and <code>/task</code>’s verify verdict. A red verdict that merged is labelled “merged red”. The report text is an example.","nodes":["god"],"ui":{"status":"STEP 8/8","reply":"Merged PR #214 into main and pulled. Review applied 2 findings; CI green after 1 repair round; verify green. RETURN /god"},"code":{"f":"md","m":["One concise summary."]},"claim":{"kind":"code","ref":"src/commands/god.md:146"}},
+  {"t":"Preconditions, with nobody to ask","b":"<code>/god</code> announces the criteria, the merge method and that it will merge without asking again. <code>my-command-tools doctor</code> confirms <code>git</code> and <code>gh</code>, <code>gh auth status</code> confirms the login, and <code>my-command-tools state</code> names the main checkout and the default branch. The merge target is settled once, here: <code>--into</code>, or the default branch.","nodes":["god","doctor","state"],"edges":["e_doctor","e_state"],"packets":[{"p":["e_doctor"],"c":"req"},{"p":["e_state"],"c":"req"}],"ui":{"user":"/god --fix 2 raise the request timeout to 30 seconds","status":"STEP 1/9"},"code":{"f":"md","m":["1. `my-command-tools doctor`"]},"claim":{"kind":"code","ref":"src/commands/god.md:41"}},
+  {"t":"/task takes the criteria to an open PR","b":"<code>/god</code> always adds <code>--sub</code>, so one finisher subagent runs <code>/clean</code> and <code>/pr</code>, and nothing else. The review is a separate step.","nodes":["god","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 2/9"},"code":{"f":"md","m":["Invoke `/task` with **`--sub`**"]},"claim":{"kind":"code","ref":"src/commands/god.md:58"}},
+  {"t":"The PR is read back from GitHub","b":"<code>/god</code> reads the PR with <code>gh pr view</code> instead of trusting <code>/task</code>’s report. It acts only on the PR whose head is this run’s branch. A draft is marked ready, and a PR that is already merged skips to the pull.","nodes":["god","prview"],"edges":["e_prview"],"packets":[{"p":["e_prview"],"c":"req"},{"p":["-e_prview"],"c":"res"}],"ui":{"status":"STEP 3/9"},"code":{"f":"md","m":["Re-resolve from git rather than trusting the hand-off text"]},"claim":{"kind":"code","ref":"src/commands/god.md:67"}},
+  {"t":"A separate agent reviews the PR","b":"<code>/god</code> runs <code>/review</code> in its own session. <code>/review</code> dispatches a fresh <code>mycommand-reviewer</code> that did not write, clean or open this PR, and <code>/god</code>’s session applies the fixes. The run then carries on to the merge without stopping.","nodes":["god","review"],"edges":["e_review"],"packets":[{"p":["e_review"],"c":"req"},{"p":["-e_review"],"c":"res"}],"ui":{"status":"STEP 3.5/9"},"code":{"f":"md","m":["Skip with `--no-review`. Otherwise run `/review` **inline in this session**","- **A checkout of the branch still stands**"]},"claim":{"kind":"code","ref":"src/commands/god.md:75"}},
+  {"t":"The merge is tested locally","b":"A PR based on another branch is first retargeted with <code>gh pr edit --base</code>. Then <code>git merge-tree --write-tree</code> tests the merge locally, because GitHub reports <code>mergeable</code> as <code>UNKNOWN</code> for a fresh branch.","nodes":["god","mergetree"],"edges":["e_mt"],"packets":[{"p":["e_mt"],"c":"req"}],"ui":{"status":"STEP 4/9"},"code":{"f":"md","m":["**Point the PR at the merge target first.**","The merge target may have moved while `/task` worked."]},"claim":{"kind":"code","ref":"src/commands/god.md:85"}},
+  {"t":"A conflict goes to /mc","b":"On a conflict <code>/god</code> runs <code>/mc -t &lt;branch&gt;</code>, which merges the base in and resolves each conflict. If <code>/mc</code> lists the branch as needing a human, the run stops and leaves the PR open. That is the one failure <code>/god</code> cannot drive through.","nodes":["god","mergetree","mc"],"edges":["e_mt","e_mc"],"packets":[{"p":["-e_mt"],"c":"err"},{"p":["e_mc"],"c":"req"}],"ui":{"status":"STEP 4/9"},"code":{"f":"md","m":["- **Conflict** → run **`/mc -t <branch>`**"]},"claim":{"kind":"code","ref":"src/commands/god.md:90"}},
+  {"t":"CI is waited on in one call","b":"<code>gh pr checks --watch --fail-fast</code> is the whole wait: one blocking call, with no sleep and no polling loop. A PR with no required checks returns at once, and that counts as a pass.","nodes":["god","checks"],"edges":["e_checks"],"packets":[{"p":["e_checks"],"c":"req"}],"ui":{"status":"STEP 5/9"},"code":{"f":"md","m":["- **Otherwise** → `gh pr checks <number> --watch --fail-fast`"]},"claim":{"kind":"code","ref":"src/commands/god.md:96"}},
+  {"t":"Red CI costs one repair round","b":"A red check sends the failure to <code>/fb -t &lt;branch&gt;</code>: the failing check, the error, and what has to change. Then <code>/god</code> waits again. When the <code>--fix</code> rounds are spent and CI is still red, it stops and leaves the PR open. It never merges red CI and never uses <code>--admin</code>. The check name is an example.","nodes":["god","checks","fb"],"edges":["e_checks","e_fb"],"packets":[{"p":["-e_checks"],"c":"err"},{"p":["e_fb"],"c":"req"}],"ui":{"error":"CI red: test (ubuntu-latest) failed","status":"STEP 5/9"},"code":{"f":"md","m":["2. Spend a round: **`/fb -t <branch>"]},"claim":{"kind":"code","ref":"src/commands/god.md:103"}},
+  {"t":"GitHub merges the PR","b":"<code>gh pr merge --squash</code> merges through GitHub, so branch protection still applies. It runs once and never with <code>--delete-branch</code>. If required checks are still pending, the same call is sent again with <code>--auto</code> and the PR is reported as queued.","nodes":["god","merge"],"edges":["e_merge"],"packets":[{"p":["e_merge"],"c":"req"}],"ui":{"status":"STEP 6/9"},"code":{"f":"md","m":["- Otherwise → `gh pr merge <number> --<method>`; record as **merged**."]},"claim":{"kind":"code","ref":"src/commands/god.md:129"}},
+  {"t":"The merged branch is deleted from the PR’s evidence","b":"<code>my-command-tools cleanup --branch</code> deletes the local and the remote branch. It uses the merged PR as evidence, because after a squash merge git cannot see that the branch was merged. A remote branch GitHub already deleted is reported as <code>already-absent</code>, not as an error.","nodes":["god","cleanup"],"edges":["e_cleanup"],"packets":[{"p":["e_cleanup"],"c":"req"}],"ui":{"status":"STEP 6/9"},"code":{"f":"cleanup","m":["const pr = containedLocally(root, branch) ? null : mergedPr(root, branch);","remote: removeRemote(root, remote, branch, keepRemote),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/cleanup.mjs:169"}},
+  {"t":"The merge target is pulled","b":"In the main checkout, not a worktree, <code>/god</code> checks out the merge target and fast-forwards it. If the fast-forward fails, the local branch has diverged, and the run stops for a human.","nodes":["god","pull"],"edges":["e_pull"],"packets":[{"p":["e_pull"],"c":"req"}],"ui":{"status":"STEP 7/9"},"code":{"f":"md","m":["2. `git pull --ff-only origin <merge target>`"]},"claim":{"kind":"code","ref":"src/commands/god.md:141"}},
+  {"t":"One report closes the run","b":"The closing turn names the branch, the PR, the merge target, what <code>/review</code> found, whether <code>/mc</code> ran, the CI repair rounds, and <code>/task</code>’s verify verdict. A red verdict that merged is labelled “merged red”. The report text is an example.","nodes":["god"],"ui":{"status":"STEP 8/9","reply":"Merged PR #214 into main and pulled. Review applied 2 findings; CI green after 1 repair round; verify green. RETURN /god"},"code":{"f":"md","m":["One concise summary."]},"claim":{"kind":"code","ref":"src/commands/god.md:148"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

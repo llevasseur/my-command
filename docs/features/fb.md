@@ -4,7 +4,8 @@ title: fb
 description: Implement a feedback request — a thin wrapper around task, current branch by default or a worktree of an existing branch.
 tags: [command, workflow, git]
 timestamp: 2026-07-15
-updated: 2026-10-05
+updated: 2026-12-23
+dirty: true
 ---
 
 # fb
@@ -20,7 +21,8 @@ existing branch in a fresh worktree.
 - `--target` / `-t <branch>` — apply the feedback onto **existing** `<branch>` in a
   fresh worktree, instead of the current branch.
 - `--worktree <path>` — the workspace was already made by the dispatcher; make none,
-  work through absolute paths beneath it, forward it to `/task`, and leave it standing.
+  work through absolute paths beneath it, pass it to `/task` as `--worktree <path>` in place
+  of `--here`, and leave it standing.
 - `--no-implement` — implement nothing; passed straight through to `/task --here`, which
   skips its Step 2 and runs lint, the verify loop, `/clean` and `/pr` over the work the
   branch already carries. Composes with both modes. The feedback text becomes what the

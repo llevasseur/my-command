@@ -7,6 +7,10 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-23
 
+### Changed
+
+- **`/god` has its PR reviewed by an agent that did not work on it.** The review used to run inside the finisher subagent that had just cleaned the branch and opened the PR, on a cheaper model. `/god` now runs `/review` itself, which dispatches a separate reviewer, and `/god`'s own session applies the fixes. The run still merges without stopping, and says so when a review could not run. See [god](docs/features/god.md).
+
 ### Fixed
 
 - **`/improve`, `/judge`, `/work` and `/ideate` reach claude-proxy again.** They now call its CLI by its scoped package name and look for the checkout under `stacks/claude/`. The old filter matched nothing and still exited 0, so a run read no suggestions and reported no error.
