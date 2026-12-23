@@ -77,7 +77,8 @@ branch.
 
 **The review is independent.** Once the PR is resolved, and unless `--no-review`, `god` runs
 [review](review.md) inline in its own session. That dispatches a separate
-`mycommand-reviewer`, and `god`'s session applies the fixes through [fb](fb.md). The finisher
+`mycommand-reviewer`, and `god`'s session checks each finding and applies the valid
+ones through [fb](fb.md). The finisher
 never reviews: it has just run `/clean` and `/pr` on the branch, it is on the cheap tier, and it
 has no `Agent` tool to dispatch a reviewer or a verifier with. `/review` normally makes its own
 worktree. When the branch is still checked out (`--here`, a dispatcher's `--worktree`, a T3 Code

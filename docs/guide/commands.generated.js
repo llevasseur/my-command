@@ -960,9 +960,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/read-tweet.html"
   },
   "review": {
-    "description": "Independently review an open PR, produce /fb-ready structured feedback, and apply it",
+    "description": "Independently review an open PR, check each finding against the code, and apply the valid ones via /fb",
     "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>]",
-    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back a single ready-to-run `/fb` line folding every finding into one feedback request. `/review` shows that output (copy-pasteable into any CLI agent) and then applies it itself by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
+    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and applies it by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
     "steps": [
       {
         "n": "1",
@@ -978,7 +978,7 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "4",
-        "title": "Report and apply"
+        "title": "Check, apply, and report"
       }
     ],
     "flags": [

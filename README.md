@@ -20,7 +20,7 @@
 | `task` | Take a task from plain-language criteria to an open PR: isolated branch/worktree, bootstrap, implement, verify, then clean + PR. |
 | `god` | Take a task all the way to **merged**: `task`, an independent `review`, `mc` on conflict, wait for CI, merge the PR into `main`, pull `main`. No human in the loop. |
 | `fb` | Implement a feedback request. Thin wrapper around `task` — current branch by default, or a worktree of an existing branch with `--target`. |
-| `review` | Independently review an open PR against the codebase, then apply its findings via `fb`. Spawns a fresh reviewer by default; `--here` reviews directly in the current agent. |
+| `review` | Independently review an open PR against the codebase, check each finding against the code, then apply the valid ones via `fb`. Spawns a fresh reviewer by default; `--here` reviews directly in the current agent. |
 | `verify` | Close the loop on a branch against the **running app** — boot it on an ephemeral port, have a long-lived agent exercise the change in it, repair what comes back, and re-check the same booted server until the verdict is green or the rounds run out. Four flat verdicts (`green`, `red`, `unverified`, `skipped`), and `green` requires naming the route, the interaction, and the observed result. Also runs as `task` Step 2.6. The verdict is **advisory** — it never blocks a merge. |
 | `pr` | Create/update the PR for the current branch with a concise bulleted description, written straight to GitHub. |
 | `clean` | Clean up comments across a branch's changes — lean and to the point, comments only, never code. |
@@ -78,7 +78,7 @@ skill syntax—for example, `$task -h ...`, `$review -t 42`, or `$mc -t feat/sea
 | `fb` | `/fb tighten the copy on the empty state` | Default — apply the feedback on the **current branch** (via `/task --here`). |
 | `fb` | `/fb -t feat/checkout-redesign use the brand blue for the CTA` | `--target` / `-t <branch>` — apply the feedback onto **existing** branch `feat/checkout-redesign` in a fresh worktree. |
 | `fb` | `/fb -t feat/checkout-redesign --no-implement the CTA renders in brand blue` | `--no-implement` — implement nothing; `/task` skips its Step 2 and verifies, cleans and PRs what the branch already carries. The text becomes what the verifier should prove, and is optional. Works on the current branch too. |
-| `review` | `/review` | Default — review the current branch's open PR in a fresh worktree with a new agent, then apply its findings via `/fb`, run **inline** rather than in another agent. |
+| `review` | `/review` | Default — review the current branch's open PR in a fresh worktree with a new agent, check each finding against the code, then apply the valid ones via `/fb`, run **inline** rather than in another agent. Rejected findings are listed with a reason. |
 | `review` | `/review -h` | `--here` / `-h` — the current agent reviews the current branch's PR directly: no worktree and no spawned reviewer. Use when already running in a fresh review agent. |
 | `review` | `/review -t 42` | `--target` / `-t <PR-number-or-branch>` — review PR #42 (or a named branch) instead of the current branch's PR. |
 | `verify` | `/verify` | Default — infer the intent from the branch diff and the PR body (and say so), boot the app, exercise the change, repair, re-check. Up to 12 rounds. |

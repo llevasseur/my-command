@@ -1,9 +1,9 @@
 ---
-description: Independently review an open PR, produce /fb-ready structured feedback, and apply it
+description: Independently review an open PR, check each finding against the code, and apply the valid ones via /my-command:fb
 argument-hint: "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>]"
 ---
 
-Review an open PR independently, then apply what the review finds. By default, spawn a **fresh** agent so it has no prior investment in the PR's approach and reviews the diff cold. With `--here`, do the review yourself; the caller is asserting that you are already the fresh, independent agent.
+Review an open PR independently, check what the review finds, then apply the findings that hold. By default, spawn a **fresh** agent so it has no prior investment in the PR's approach and reviews the diff cold. With `--here`, do the review yourself; the caller is asserting that you are already the fresh, independent agent.
 
 Your input is the text in the `<command-args>` block above. Parse leading flags off the front; anything left over is extra context for the reviewer (e.g. "focus on the auth changes").
 
@@ -62,31 +62,32 @@ Review material:
   - Fold in the extra context from `<command-args>` (if any) as additional review focus.
   - **The spec pass, when the repo asks for it.** Run `my-command-tools workflow` in the Step 2 checkout. When its `contract.review.format` is `buckets` and the diff touches, or the PR body links, a folder under `contract.spec.dir`, read that folder's `spec.md` and check every acceptance scenario and functional requirement against the code. Sort each mismatch into exactly one bucket:
     - **Intentional deviation** — the code departs from the spec on purpose, and the diff or PR body says why. Report it; never fix it.
-    - **Minor finding** — the code falls short of the spec and should change. It goes into the `/my-command:fb` line like any other finding.
-    - **Spec gap** — the code is right and the spec is silent or stale. It goes into the `/my-command:fb` line as an edit to that `spec.md`, on this branch.
+    - **Minor finding** — the code falls short of the spec and should change. It is checked in Step 4 like any other finding.
+    - **Spec gap** — the code is right and the spec is silent or stale. It is checked in Step 4 as an edit to that `spec.md`, on this branch.
   - The diff's file list is the enumeration the batched-discovery step above asks for: read those files and their neighbours in one turn. Walking the diff one probe per turn is the shape the one-diff-call rule above, and the gate behind it, exist to stop (ADR 0025).
-- Required output shape — the review report MUST end with:
-  1. A short bullet list of concrete findings (or a single line stating none were found). After a spec pass, group them under `Intentional deviations`, `Minor findings`, `Spec gaps`, and other findings, and name an empty bucket as empty.
-  2. If there are findings: a fenced code block containing **exactly one** ready-to-run `/my-command:fb` line that folds every finding into a single imperative feedback request, e.g.:
-     ```
-     /my-command:fb fix the off-by-one in the pagination cursor at src/list.ts:42, add the missing docs/features/review.md entry, and drop the leftover console.log in src/commands/review.md
-     ```
-     No `--target` in that line — it's meant to run **inside this same worktree/checkout**, which is already the PR's branch.
-  3. If there are no findings: state clearly that no `/my-command:fb` is needed.
+- Required output shape: a short list of concrete findings, each with its file, line, and what would go wrong, or a single line stating none were found. After a spec pass, group them under `Intentional deviations`, `Minor findings`, `Spec gaps`, and other findings, and name an empty bucket as empty. The reviewer returns findings only: no fixes and no `/my-command:fb` line.
 
-## Step 4 — Report and apply
+## Step 4 — Check, apply, and report
 
-1. Show me the review findings and the `/my-command:fb` block verbatim — this is the copy-pasteable output the wish asked for, so it must be visible even though the next step also applies it. In `--here` mode, emit your own report in exactly the same shape.
-2. If the review found nothing to fix: don't invoke `/my-command:fb` for a clean PR — go straight to (4).
-3. If the review produced an `/my-command:fb` line: run it **inline in this session** via the `Skill` tool (`skill: "fb"`, `args:` the feedback text after `/my-command:fb`). Never dispatch `/my-command:fb` to a subagent via the `Agent` tool — the independence a subagent buys is the *reviewer's*, and Step 3 already spent it; running `/my-command:fb` here keeps the findings you just read in context. Add `--worktree <path>` with the Step 2 path in front of the feedback, since this session may not be standing in that checkout; under `--here` add nothing. Never add `--target`: the branch is already checked out.
-   - `/my-command:fb` wraps `/my-command:task`, which implements the fix, commits, then runs `/my-command:clean` and `/my-command:pr` — `/my-command:pr` updates the **same** PR (same branch, already pushed).
-4. **Tear down the Step 2 worktree yourself** (default mode only — `--here` made none, and a `--worktree` path belongs to the invoking run, so touch nothing), whether or not `/my-command:fb` ran. `/my-command:pr` does **not** remove it: it skips teardown for any worktree its session didn't create. <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include -->
-5. Report the verdict, what `/my-command:fb` applied (or that the PR was clean), and the PR. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+1. **Show me the findings verbatim.** In `--here` mode, emit your own in the same shape.
+2. **Check every finding against the code before anything is changed.** This session does it, by opening the cited lines and enough around them to confirm or refute the failure the finding describes; batch the reads. A reviewer's confidence is not evidence. Sort each one:
+   - **Valid** — the code does what the finding says, and changing it is right for this PR.
+   - **Rejected** — the finding misreads the code, describes a case that cannot happen, contradicts the repo's conventions, or asks for work outside this PR. Write one line saying why.
+   - An intentional deviation is reported and is neither.
+   - When the code does not settle it, run the one test that would. If it is still unsettled, reject it as unconfirmed and say what would settle it.
+3. **No valid finding: skip `/my-command:fb`** and go to (5).
+4. **Otherwise fold the valid findings, and only those, into one `/my-command:fb` line**, a single imperative request that names every fix in full, and show it to me:
+   ```
+   /my-command:fb fix the off-by-one in the pagination cursor at src/list.ts:42, and add the missing docs/features/review.md entry
+   ```
+   Run it **inline in this session** via the `Skill` tool (`skill: "fb"`, `args:` the text after `/my-command:fb`), never through the `Agent` tool: the checked findings are in this context. Add `--worktree <path>` with the Step 2 path in front of the feedback, since this session may not be standing in that checkout; under `--here` add nothing. Never add `--target`: the branch is already checked out. `/my-command:fb` wraps `/my-command:task`, which implements, commits, then runs `/my-command:clean` and `/my-command:pr`, updating the **same** PR.
+5. **Tear down the Step 2 worktree yourself** (default mode only — `--here` made none, and a `--worktree` path belongs to the invoking run, so touch nothing), whether or not `/my-command:fb` ran. `/my-command:pr` does **not** remove it: it skips teardown for any worktree its session didn't create. <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include -->
+6. Report the verdict; what `/my-command:fb` applied, or that no finding was valid or none were found; **every rejected finding with its one-line reason**; and the PR. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Notes
 
 - This command never merges or approves the PR — it only reviews, then fixes what it finds. Merging is a separate, human decision.
-- This command doesn't post the review as a GitHub PR comment/review (`gh pr review`) — its output is the `/my-command:fb`-ready text, both shown to me and applied locally.
+- This command doesn't post the review as a GitHub PR comment/review (`gh pr review`) — its output is the findings, the verdict on each, and the `/my-command:fb` line, shown to me and applied locally.
 - If `--here` is used and the current branch has uncommitted changes unrelated to the PR, stop and tell me rather than mixing them into the review.
 
 ## Close the run in a text-only turn
