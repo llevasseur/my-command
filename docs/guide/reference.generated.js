@@ -392,6 +392,7 @@ window.MC_GUIDE_TOOLS = {
       "mc",
       "merge-deps",
       "review",
+      "task",
       "ticket",
       "verify",
       "wayfinder"
@@ -403,7 +404,7 @@ window.MC_GUIDE_TOOLS = {
     "synopsis": "rules <list|fire|report> [options]",
     "flags": [],
     "fields": [],
-    "help": "rules <list|fire|report> [options]\n\nCount how often each command rule fires, so a rule that no longer fires on\ncurrent models can be found and retired.\n\n  rules list\n      Every counted rule: its stable id, kind (gate or prose), source, summary.\n\n  rules fire --rule <prose id> [--model <m>] [--at <iso>] [--session <id>]\n             [--suggestion <id>] [--bucket <n>] [--thread <id>]\n      Record one fire of a prose rule. /judge calls this for a CONFIRMED\n      suggestion that shows the shape a prose rule forbids. Gate rules record\n      their own fires on first refusal and are refused here.\n\n  rules report [--days <n>] [--model <m>]... [--max <n>] [--all]\n      Rules with at most --max fires (default 1) in the last --days (default\n      30) on current models, as retirement candidates. Current models are the\n      --model values given, or else every model that fired anything in the\n      window. --all lists every rule with its count, not only candidates.\n\nFires are appended to one JSONL file beside the claude-proxy store: the parent\nof CLAUDE_PROXY_STORE when it is set, beside the gates' hooks.log otherwise,\nand MY_COMMAND_RULE_FIRES overrides both. The report retires nothing.\n\nExit codes: 0 success · 1 the hooks library is not installed · 2 bad usage.",
+    "help": "rules <list|fire|report> [options]\n\nCount how often each command rule fires, so a rule that no longer fires on\ncurrent models can be found and retired.\n\n  rules list\n      Every counted rule: its stable id, kind (gate or prose), source, summary.\n\n  rules fire --rule <prose id> [--model <m>] [--at <iso>] [--session <id>]\n             [--suggestion <id>] [--bucket <n>] [--thread <id>]\n      Record one fire of a prose rule. /judge calls this for a CONFIRMED\n      suggestion that shows the shape a prose rule forbids. Gate rules record\n      their own fires on first refusal and are refused here.\n\n  rules report [--days <n>] [--model <m>]... [--max <n>] [--all]\n      Rules with at most --max fires (default 1) in the last --days (default\n      30) on current models, as retirement candidates. Current models are the\n      --model values given, or else every model that fired anything in the\n      window. --all lists every rule with its count, not only candidates.\n\nFires are appended to one JSONL file beside the claude-proxy store: the parent\nof CLAUDE_PROXY_STORE when it is set, beside the gates' hooks.log otherwise,\nand MY_COMMAND_RULE_FIRES overrides both. The report retires nothing.\n\nWhen CLAUDE_PROXY_STORE names claude-proxy's old root logs/sessions, every\nsubcommand adds staleStore: the value and the live path to set instead.\n\nExit codes: 0 success · 1 the hooks library is not installed · 2 bad usage.",
     "usedBy": [
       "judge"
     ],
@@ -895,6 +896,7 @@ window.MC_GUIDE_AGENTS = {
     ],
     "role": "You review a pull request you did not write, and your independence is the entire reason you exist as a separate agent rather than as a step of the run that dispatched you.",
     "dispatchedBy": [
+      "god",
       "review"
     ]
   },

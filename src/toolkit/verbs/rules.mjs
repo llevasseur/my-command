@@ -35,6 +35,9 @@ Fires are appended to one JSONL file beside the claude-proxy store: the parent
 of CLAUDE_PROXY_STORE when it is set, beside the gates' hooks.log otherwise,
 and MY_COMMAND_RULE_FIRES overrides both. The report retires nothing.
 
+When CLAUDE_PROXY_STORE names claude-proxy's old root logs/sessions, every
+subcommand adds staleStore: the value and the live path to set instead.
+
 Exit codes: 0 success · 1 the hooks library is not installed · 2 bad usage.`;
 
 /** Below this many distinct sessions in the window, zero fires says little. */
@@ -159,9 +162,11 @@ export async function run(ctx) {
     throw new UsageError(`rules has no subcommand \`${sub}\``, { subcommands: ['list', 'fire', 'report'] });
   }
   const lib = await rulesLib();
+  // Undefined drops out of the printed JSON.
+  const staleStore = lib.staleStore() ?? undefined;
 
   if (sub === 'list') {
-    return { path: lib.firesPath(), rules: lib.RULES };
+    return { path: lib.firesPath(), rules: lib.RULES, staleStore };
   }
 
   if (sub === 'fire') {
@@ -190,11 +195,11 @@ export async function run(ctx) {
       thread: str(ctx.flags.thread),
     });
     if (row === null) throw new ToolkitError('the fire could not be written', { path: lib.firesPath() });
-    return { recorded: true, path: lib.firesPath(), fire: row };
+    return { recorded: true, path: lib.firesPath(), fire: row, staleStore };
   }
 
   const path = lib.firesPath();
-  return report({
+  const answer = report({
     rules: lib.RULES,
     fires: lib.readFires(path),
     now: Date.now(),
@@ -204,4 +209,5 @@ export async function run(ctx) {
     all: bool(ctx.flags.all),
     path,
   });
+  return { ...answer, staleStore };
 }

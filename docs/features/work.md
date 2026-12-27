@@ -4,7 +4,7 @@ title: work
 description: Build the ideas a human accepted — select them by slug or by area from the hosted ideas ledger, claim each one before any code is written, dispatch one downstream run per idea in waves that cannot collide, and mark each shipped idea against its own PR.
 tags: [command, workflow, agents]
 timestamp: 2026-08-10
-updated: 2026-08-16
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -96,13 +96,15 @@ checkout. They are separate facts and they fail separately.
 | --- | --- | --- |
 | `IDEAS_URL` | yes | Address of claude-proxy's `operator` Worker. `CONCEPTS_URL` is accepted as a fallback — ideas and concepts are one dataset behind one Worker. |
 | `IDEAS_TOKEN` | yes | Bearer token for that Worker. `CONCEPTS_TOKEN` is accepted as a fallback, for the same reason. |
-| `CLAUDE_PROXY_STORE` | yes | Directory holding the proxy's session transcripts. Its parent is the log directory; the directory above that is the claude-proxy checkout the `ideas` CLI runs from. |
+| `CLAUDE_PROXY_STORE` | yes | Directory holding the proxy's session transcripts. Its parent is the log directory; the claude-proxy checkout the `ideas` CLI runs from is three levels above that. |
 
 ```sh
 export IDEAS_URL="https://<your-operator-worker>"
 export IDEAS_TOKEN="<the operator token>"
-export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
 ```
+
+A value still naming the root `logs/sessions` is **stale**: that directory exists but the proxy no longer writes there. The command uses `stacks/claude/logs/sessions` for the run and says so, and never edits shell or device config.
 
 **There is no local fallback, by design.** A device that cannot reach the ledger
 does no ideas work — it does not read a repo's `docs/ideas.md`, a
@@ -188,10 +190,10 @@ membership test for `--area`, and the union of the two when both are given.
 re-derived:
 
 ```sh
-LOG_DIR="<logDir>" pnpm --filter server ideas prompt --slug <slug>
+LOG_DIR="<logDir>" pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug <slug>
 ```
 
-`ideaTaskPrompt` in claude-proxy's `packages/core/src/ideas.ts` already assembles
+`ideaTaskPrompt` in claude-proxy's `stacks/claude/core/src/ideas.ts` already assembles
 the title, the rationale in `/ideate`'s fixed bullet order, every citation, the
 claim lines, and — the part hand-assembly always loses — the human's **`comment`**,
 quoted verbatim as build criteria that **override the rationale where the two

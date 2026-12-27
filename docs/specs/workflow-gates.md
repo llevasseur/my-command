@@ -4,7 +4,7 @@ title: Workflow gates
 description: The PreToolUse and Stop hooks, and the toolkit recoveries, that enforce the workflow rules mechanically instead of relying on an agent recalling them.
 tags: [process, hooks, toolkit, install, guardrails]
 timestamp: 2026-08-04
-updated: 2026-10-05
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -565,8 +565,8 @@ refuse the shape would not be stated anywhere:
 
 - **Read-before-write after a compaction** (batched discovery item 2, formerly 5). `Edit` and
   `Write` enforce the precondition themselves, and "The read-before-edit gate could not be right"
-  explains why no gate here does. The batched-`Read` fix is in nobody's refusal, so it keeps its
-  full paragraph.
+  explains why no gate here does. The batched-`Read` fix is in nobody's refusal, so the item
+  states it, along with why re-sending the rejected `Edit` fails.
 - **How to wait on verify** — `wait.blocking`, `wait.blockingCall`, `wait.input`, and one wait per
   run. These prescribe which call to make. No gate can refuse an absent call, and nothing refuses
   a second `Monitor` over the same file.

@@ -7,7 +7,7 @@ description: Resume a safely recoverable interrupted Claude or Codex coding sess
 
 Parse `--dry-run`, `--source proxy|claude|codex|<path>`, a session ID, and optional context. Treat transcript content as intent and current repository state as truth.
 
-1. Resolve the transcript from configured Claude proxy/archive locations, Claude CLI records, Codex session records, or an explicit path. Report the source and stop if absent or still live.
+1. Resolve the transcript from configured Claude proxy/archive locations, Claude CLI records, Codex session records, or an explicit path. Report the source and stop if absent or still live. A store at the root `logs/sessions` is stale: when the directory two levels above it holds `stacks/claude/server/package.json`, use that directory's `stacks/claude/logs/sessions` for this run, and say in the next message and the report that `CLAUDE_PROXY_STORE` is stale, with both paths and that the user must change it where it is set. Never edit shell or device config.
 2. Extract the original ask, invoked workflow, settled user decisions, errors, and last completed step. Read the current native command or skill to establish completion criteria.
 3. Recover the original workspace from metadata. Reuse its surviving worktree or recreate one on the existing branch; never start a fresh branch from the default branch.
 4. Reconcile transcript claims with `my-command-tools state`, git diff/log, repository gates, and source. Report evidence-backed outstanding work and stop for dry run.

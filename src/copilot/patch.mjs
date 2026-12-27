@@ -136,9 +136,9 @@ const SKILL_PATCHES = {
   review: {
     patches: [
       {
-        find: '2. Independently inspect the PR body,',
+        find: '2. Outside here mode, give the review to a fresh reviewer subagent (the reviewer agent where installed) that did not write, clean, or open this PR, and that returns findings only. Independently inspect the PR body,',
         replace:
-          "2. Dispatch `mycommand-reviewer` with `task` for this inspection, handing it the PR number, the checkout path, and any focus. Its findings are this step's result, and it applies none. If that agent is not installed, independently inspect the PR body,",
+          "2. Outside here mode, dispatch `mycommand-reviewer` with `task` for this inspection, handing it the PR number, the checkout path, and any focus. Its findings are this step's result, and it applies none. If that agent is not installed, independently inspect the PR body,",
       },
     ],
   },

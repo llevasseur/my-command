@@ -18,9 +18,9 @@
 | Command | What it does |
 | :------ | :----------- |
 | `task` | Take a task from plain-language criteria to an open PR: isolated branch/worktree, bootstrap, implement, verify, then clean + PR. |
-| `god` | Take a task all the way to **merged**: `task` with `review` woven in, `mc` on conflict, wait for CI, merge the PR into `main`, pull `main`. No human in the loop. |
+| `god` | Take a task all the way to **merged**: `task`, an independent `review`, `mc` on conflict, wait for CI, merge the PR into `main`, pull `main`. No human in the loop. |
 | `fb` | Implement a feedback request. Thin wrapper around `task` — current branch by default, or a worktree of an existing branch with `--target`. |
-| `review` | Independently review an open PR against the codebase, then apply its findings via `fb`. Spawns a fresh reviewer by default; `--here` reviews directly in the current agent. |
+| `review` | Independently review an open PR against the codebase, check each finding against the code, then apply the valid ones via `fb`. Spawns a fresh reviewer by default; `--here` reviews directly in the current agent. |
 | `verify` | Close the loop on a branch against the **running app** — boot it on an ephemeral port, have a long-lived agent exercise the change in it, repair what comes back, and re-check the same booted server until the verdict is green or the rounds run out. Four flat verdicts (`green`, `red`, `unverified`, `skipped`), and `green` requires naming the route, the interaction, and the observed result. Also runs as `task` Step 2.6. The verdict is **advisory** — it never blocks a merge. |
 | `pr` | Create/update the PR for the current branch with a concise bulleted description, written straight to GitHub. |
 | `clean` | Clean up comments across a branch's changes — lean and to the point, comments only, never code. |
@@ -71,14 +71,14 @@ skill syntax—for example, `$task -h ...`, `$review -t 42`, or `$mc -t feat/sea
 | `task` | `/task -d wire up the metrics endpoint` | `--draft` / `-d` — open the resulting PR as a **draft**. |
 | `task` | `/task -s add a dark-mode toggle to settings` | `--sub` / `-s` — run the `/clean` + `/pr` stage in **one fresh subagent** instead of inline. Same commands and order; a fresh context for the pair. |
 | `task` | `/task -a changelog note this once it works add retry logic to the fetch client` | `--add` / `-a <command> <prompt>` — weave `/changelog` into the run per its prompt, then implement the task. Separate multiple added commands with a comma before each next command. |
-| `god` | `/god add a dark-mode toggle to settings` | Default — the whole `/task` pipeline with `/review` woven in, then `/mc` if `main` moved, wait for CI, `gh pr merge --squash`, and pull the new `main`. Merges without asking. |
-| `god` | `/god --auto ship the retry backoff` | `--auto` — don't wait on CI; enable GitHub auto-merge and finish. `--merge`/`--rebase` change the method, `--fix <n>` sets the red-CI repair budget (default 1), `--no-review` skips the woven-in `/review`. |
-| `god` | `/god -h fix the typo in the footer` | `--here` / `-h`, `--base <branch>`, and `--add` / `-a` pass straight through to `/task`. `--sub` is always added to that invocation — the woven-in `/review` needs the subagent to land in. `--draft` / `-d` is rejected — a draft can't merge. |
+| `god` | `/god add a dark-mode toggle to settings` | Default — the whole `/task` pipeline, then an independent `/review` whose fixes are applied, then `/mc` if `main` moved, wait for CI, `gh pr merge --squash`, and pull the new `main`. Merges without asking. |
+| `god` | `/god --auto ship the retry backoff` | `--auto` — don't wait on CI; enable GitHub auto-merge and finish. `--merge`/`--rebase` change the method, `--fix <n>` sets the red-CI repair budget (default 1), `--no-review` skips the `/review`. |
+| `god` | `/god -h fix the typo in the footer` | `--here` / `-h`, `--base <branch>`, and `--add` / `-a` pass straight through to `/task`. `--sub` is always added to that invocation, so one subagent runs `/clean` and `/pr`; the review is a separate agent. `--draft` / `-d` is rejected — a draft can't merge. |
 | `god` | `/god --base release/2.0 --into release/2.0 backport the auth fix` | `--into <branch>` — merge into `release/2.0` instead of `main`, and pull `release/2.0` at the end. It is the **merge target** and is **never inherited from `--base`**, which only says where the branch was cut, so a run that wants both states both. Without `--into` the merge target stays `main`. Under it the conflict test runs against `<branch>` and the PR is retargeted with `gh pr edit --base <branch>` before merging. |
 | `fb` | `/fb tighten the copy on the empty state` | Default — apply the feedback on the **current branch** (via `/task --here`). |
 | `fb` | `/fb -t feat/checkout-redesign use the brand blue for the CTA` | `--target` / `-t <branch>` — apply the feedback onto **existing** branch `feat/checkout-redesign` in a fresh worktree. |
 | `fb` | `/fb -t feat/checkout-redesign --no-implement the CTA renders in brand blue` | `--no-implement` — implement nothing; `/task` skips its Step 2 and verifies, cleans and PRs what the branch already carries. The text becomes what the verifier should prove, and is optional. Works on the current branch too. |
-| `review` | `/review` | Default — review the current branch's open PR in a fresh worktree with a new agent, then apply its findings via `/fb`, run **inline** rather than in another agent. |
+| `review` | `/review` | Default — review the current branch's open PR in a fresh worktree with a new agent, check each finding against the code, then apply the valid ones via `/fb`, run **inline** rather than in another agent. Rejected findings are listed with a reason. |
 | `review` | `/review -h` | `--here` / `-h` — the current agent reviews the current branch's PR directly: no worktree and no spawned reviewer. Use when already running in a fresh review agent. |
 | `review` | `/review -t 42` | `--target` / `-t <PR-number-or-branch>` — review PR #42 (or a named branch) instead of the current branch's PR. |
 | `verify` | `/verify` | Default — infer the intent from the branch diff and the PR body (and say so), boot the app, exercise the change, repair, re-check. Up to 12 rounds. |
@@ -190,12 +190,14 @@ skill syntax—for example, `$task -h ...`, `$review -t 42`, or `$mc -t feat/sea
 (where older days are relocated) in your shell. Without `CLAUDE_PROXY_STORE`,
 `/revive` fails fast instead of guessing a path — `--source cli` and
 `--source <path>` still work. `improve` reads the same variable: its parent is the
-log directory the suggestion flags live in, and the directory above that is the
-claude-proxy checkout whose `suggestions` CLI it calls. Without it, `/improve`
+log directory the suggestion flags live in, and the claude-proxy checkout whose
+`suggestions` CLI it calls is three levels above that. A value still naming the
+root `logs/sessions` is stale: the commands use `stacks/claude/logs/sessions` and
+say so. Without it, `/improve`
 stops rather than searching for a checkout.
 
 ```sh
-export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
 export CLAUDE_PROXY_ARCHIVE="$HOME/path/to/archived/claude/logs"   # optional
 ```
 

@@ -162,7 +162,7 @@ Everything else goes out together. **Dispatching independent units one after ano
 …
 Send a wave as multiple `Agent` calls in one turn, each `subagent_type: "mycommand-delegate"`, one per unit, star topology. A unit's model goes in that call's `model` parameter, never in the prompt.
 …
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist …
+- Run `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` here, before composing the prompt.
 …
 Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
 …
@@ -254,10 +254,10 @@ Ask with `AskUserQuestion` only at a true branch point: an irreversible action t
 &lt;!-- include-block: shared/batched-discovery.md --&gt;
 ### Discovery runs as one batched pass
 
-This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+Whenever a phase of this command looks at more than one file:
 
-1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
-2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+1. **List every path, pattern, and probe first, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff &lt;base&gt;...HEAD -- &lt;path&gt; &lt;path&gt; …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 &lt;!-- /include-block --&gt;
 
 Read the repo enough to know what each unit touches, then decide five facts per unit before spawning anything:
@@ -296,18 +296,14 @@ Keep each prompt to the invocation, criteria, branch, and lane; the command file
 &lt;!-- include-block: shared/dispatch-worktree.md --&gt;
 ### Make the workspace here, before the subagent exists
 
-**A dispatched unit must never be the thing that creates or enters its own worktree.** Make it at the dispatch site, one `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` per unit, and hand the `path` it prints to that unit as `--worktree &lt;path&gt;`.
+A dispatched unit never creates or enters its own worktree. It starts at a repo root, where that call is refused, and every sibling in the wave would hit the same refusal (ADR 0023). For each unit:
 
-The reason is the shape of a wave rather than any one agent's judgement. Siblings go out in the same turn and run concurrently, so a lesson one of them learns is unreachable to the other four — they are already past the point where it would have helped. A note in the repo's own conventions has the same problem from the other side: the unit reads it only once it has been dispatched, with the repo root as its working directory, which is precisely the state in which the worktree call it is about to make cannot succeed. Every sibling in a wave hits the same refusal at the same step, so the fix belongs to the fan-out, not to any one agent (ADR 0023).
+- Run `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` here, before composing the prompt.
+- Put `--worktree &lt;path&gt;` in the invocation, copied byte for byte from the `path` it prints.
+- Add this line to the prompt: **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`**
+- Keep teardown here: collect the wave, then end each branch's worktree from this session.
 
-So the dispatch site does the work rather than handing out advice. Concretely, for every unit:
-
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist yet.
-- Put `--worktree &lt;path&gt;` in the invocation, with the path copied byte for byte from that `path` field.
-- Add the line **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`** to the unit's prompt. A subagent's working directory is the repo root, so an absolute path is the only form that resolves for it either way.
-- Keep teardown here too. The unit that did not make the worktree does not remove it; collect the wave first, then end each branch's worktree from this session.
-
-A unit dispatched **without** `--worktree` sets its own workspace up — this is a handover, not a new precondition on the delegate.
+A unit dispatched without `--worktree` sets up its own workspace.
 &lt;!-- /include-block --&gt;
 
 A unit's prompt, naming the resolved delegate:
@@ -375,19 +371,18 @@ Then one line for the run: units, how many landed, what is left for a human. Nam
 ## Step 7 — Close the run in a text-only turn
 
 &lt;!-- include-block: shared/closing-turn.md --&gt;
-**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+Only a message with text and zero tool calls ends the turn and records an outcome.
 
-- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
-- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+- **Typed by the user, or dispatched with the `Agent` tool:** after the last tool call returns, close in a text-only turn.
+- **Invoked by another command with the `Skill` tool:** this run hands back without spending a text-only turn, which would strand the parent's remaining steps. Put the report and marker as text in the same message as the parent's next tool call.
 
-In every case:
+Either way:
 
-- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
-- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/revive &lt;thread id&gt;` when the thread id is known.
-- The first line states the outcome on its own. Detail follows.
-- The last line, alone and written exactly once, is `RETURN /&lt;command&gt;`: the name this run was invoked under, with any namespace prefix.
-- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
-- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+- Anchor it before the first tool call: make "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") the last todo item. Mark it done alongside the last real work, never in a call of its own.
+- Every exit closes this way: shipped, nothing to do, a failed gate, blocked, refused, or waiting for my answer. An early stop says where, what is on the branch, and `/revive &lt;thread id&gt;` when known.
+- The first line states the outcome on its own. The last line, alone and written once, is `RETURN /&lt;command&gt;`, the name this run was invoked under, with any namespace prefix.
+- Answer my messages, and recap prompts or notices after a compaction, in text before more tool calls: say where the run stands, and restore a lost anchor. A compaction is not an ending.
+- A `SendMessage` or `Agent` result is not this close. Write your own.
 &lt;!-- /include-block --&gt;
 </script>
 
@@ -427,12 +422,12 @@ const STEPS = [
   {"t":"The goal and the delegate are settled first","b":"\u003ccode>my-command-tools state\u003c/code> gives the default branch, which is the root base unless \u003ccode>--base\u003c/code> names another. The delegate named by \u003ccode>--delegate\u003c/code> (\u003ccode>/task\u003c/code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Fewer than three units is not worth orchestrating"]},"claim":{"kind":"code","ref":"src/commands/manage.md:63"}},
   {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","Three to eight units."]},"claim":{"kind":"code","ref":"src/commands/manage.md:79"}},
   {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. \u003ccode>--dry-run\u003c/code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give each unit a lane"]},"claim":{"kind":"code","ref":"src/commands/manage.md:93"}},
-  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `worktree begin` **here**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:121"}},
+  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `my-command-tools worktree begin --branch <name> --bootstrap` here"]},"claim":{"kind":"code","ref":"src/commands/manage.md:117"}},
   {"t":"A whole wave goes out in one turn","b":"The wave is several \u003ccode>Agent\u003c/code> calls in one assistant turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as multiple `Agent` calls in one turn","Run /\u003cdelegate> --worktree \u003cpath>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:106"}},
-  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:132"}},
-  {"t":"A failed unit does not sink its siblings","b":"\u003ccode>/manage\u003c/code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave and read every result.","- Retry at most once"]},"claim":{"kind":"code","ref":"src/commands/manage.md:160"}},
-  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a \u003ccode>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;\u003c/code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["`/ticket link \u003cblocker key> blocks \u003cblocked key>`"]},"claim":{"kind":"code","ref":"src/commands/manage.md:166"}},
-  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. \u003ccode>/manage\u003c/code> never batch-merges the branches onto \u003ccode>main\u003c/code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["A subagent's report is never the outcome","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:172"}},
+  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:128"}},
+  {"t":"A failed unit does not sink its siblings","b":"\u003ccode>/manage\u003c/code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave and read every result.","- Retry at most once"]},"claim":{"kind":"code","ref":"src/commands/manage.md:156"}},
+  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a \u003ccode>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;\u003c/code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["`/ticket link \u003cblocker key> blocks \u003cblocked key>`"]},"claim":{"kind":"code","ref":"src/commands/manage.md:162"}},
+  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. \u003ccode>/manage\u003c/code> never batch-merges the branches onto \u003ccode>main\u003c/code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["A subagent's report is never the outcome","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:168"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

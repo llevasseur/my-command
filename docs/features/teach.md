@@ -4,7 +4,7 @@ title: teach
 description: Learn the real name for something you can only describe, and leave with one Simplified Technical English sentence you can say back to any agent.
 tags: [command, vocabulary, learning]
 timestamp: 2026-08-02
-updated: 2026-10-05
+updated: 2026-12-23
 dirty: true
 ---
 
@@ -170,7 +170,7 @@ the nightly git backup that pays for making a database the source of truth.
 
 **The reading side lives in the claude-proxy repo**, which serves the corpus over
 REST and MCP so an agent on any machine can query it. Its record contract is
-`packages/core/src/concepts.ts`. The record shape is the contract between the two
+`stacks/claude/core/src/concepts.ts`. The record shape is the contract between the two
 repos, so a field added on one side does not block the other — an older record
 missing the optional fields still reads, and a newer record carrying them still
 writes.

@@ -65,11 +65,13 @@ The `ideas` CLI lives in claude-proxy, which is an _optional_ dependency here: i
 
 - **`CLAUDE_PROXY_STORE` (required)** — the directory the proxy writes session transcripts into. Read it from the environment (`printenv CLAUDE_PROXY_STORE`); never guess a path and never derive one from a repo checkout or clone location.
 - **Probe an optional variable as `printenv <NAME> || true`, and never in the same call as the required one.** `printenv A; printenv B` exits on B's status, so one unset optional variable reports the whole probe as failed even though A resolved — a half-success read as a failure, and then re-run. One call per variable, with `|| true` on every optional one.
-- Derive the two paths the claude-proxy CLI needs from it: the **log directory** is its parent (the store is `<logDir>/sessions`), and the **claude-proxy checkout** is the directory above that. Confirm the checkout by looking for its `server/package.json`.
-- **If `CLAUDE_PROXY_STORE` is unset, or its path is missing, or the derived checkout has no `server/package.json`, stop.** Say which of the three failed, what this command reads through claude-proxy, and that it must be exported in the shell environment — e.g. in `~/.zshrc`:
+- Derive the two paths the claude-proxy CLI needs from it: the **log directory** is its parent (the store is `<logDir>/sessions`), and the **claude-proxy checkout** is three levels above the log directory (`<checkout>/stacks/claude/logs`). Confirm the checkout by looking for its `stacks/claude/server/package.json`.
+- **A store at the checkout's root `logs/sessions` is stale.** claude-proxy writes to `stacks/claude/logs/sessions`, and the root directory still holds old transcripts, so it looks valid. When the directory two levels above the store holds `stacks/claude/server/package.json`, use that directory's `stacks/claude/logs/sessions` for this run. Say so in your next message and in the report: `CLAUDE_PROXY_STORE` is stale, its value, the live path, and that it needs changing wherever it is set (the shell profile, or `env` in `~/.claude/settings.json`). Never edit either yourself.
+- **Run the CLI as `pnpm --silent --filter @agent-proxy/claude-server <script>` from the checkout.** pnpm exits 0 when a filter matches no package, so `No projects matched` or empty output is a failed read, never an empty result.
+- **If `CLAUDE_PROXY_STORE` is unset, or its path is missing, or the derived checkout has no `stacks/claude/server/package.json`, stop.** Say which of the three failed, what this command reads through claude-proxy, and that it must be exported in the shell environment — e.g. in `~/.zshrc`:
 
   ```sh
-  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/logs/sessions"
+  export CLAUDE_PROXY_STORE="$HOME/path/to/claude-proxy/stacks/claude/logs/sessions"
   ```
 
   Do not search the filesystem for a claude-proxy checkout yourself, and do not fall back to a hardcoded path.
@@ -83,10 +85,10 @@ The `ideas` verbs take no `LOG_DIR` (that belongs to `suggestions`). The same op
 <!-- include-block: shared/batched-discovery.md -->
 ### Discovery runs as one batched pass
 
-This is a step of the workflow, not a habit to recall. Run it whenever a phase of this command has to look at more than one file.
+Whenever a phase of this command looks at more than one file:
 
-1. **Enumerate every path, pattern, and probe, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
-2. **Re-establish the read-before-write precondition after a compaction.** `Edit` and `Write` reject a file this *session* has not read. Inherited context, a continuation summary, and shell output do not satisfy that precondition, even though the summary reads as though they do. So after any compaction boundary, session continuation, or hand-off into this command, treat the precondition as unmet: enumerate the files the next edit pass will write, `Read` them in one batch (a targeted `offset`/`limit` slice counts), and edit only once that batch returns. Re-running the rejected `Edit` cannot clear the error — the batched `Read` is the fix, and doing it for the whole pass at once is what stops the same rejection repeating file after file.
+1. **List every path, pattern, and probe first, then send them as parallel calls in one turn.** Read each file once, and pass every path to a single `git diff <base>...HEAD -- <path> <path> …`. `PreToolUse` gates refuse the serial, re-read, and per-item shapes and explain why when they do.
+2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 <!-- /include-block -->
 
 Read the ideas that are signed off and free to build, once, unnarrowed by area:
@@ -148,7 +150,7 @@ One idea is one criterion group; never group ideas because they share a repo, a 
 ### Take the brief from the ledger
 
 ```sh
-pnpm --filter server ideas prompt --slug <slug>
+pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug <slug>
 ```
 
 It assembles the title, rationale, citations, claim lines, and the human's `comment` verbatim as build criteria that override the rationale.
@@ -182,18 +184,14 @@ Under `--delegate god` it is `/my-command:god` with the run's `--into` added. `/
 <!-- include-block: shared/dispatch-worktree.md -->
 ### Make the workspace here, before the subagent exists
 
-**A dispatched unit must never be the thing that creates or enters its own worktree.** Make it at the dispatch site, one `my-command-tools worktree begin --branch <name> --bootstrap` per unit, and hand the `path` it prints to that unit as `--worktree <path>`.
+A dispatched unit never creates or enters its own worktree. It starts at a repo root, where that call is refused, and every sibling in the wave would hit the same refusal (ADR 0023). For each unit:
 
-The reason is the shape of a wave rather than any one agent's judgement. Siblings go out in the same turn and run concurrently, so a lesson one of them learns is unreachable to the other four — they are already past the point where it would have helped. A note in the repo's own conventions has the same problem from the other side: the unit reads it only once it has been dispatched, with the repo root as its working directory, which is precisely the state in which the worktree call it is about to make cannot succeed. Every sibling in a wave hits the same refusal at the same step, so the fix belongs to the fan-out, not to any one agent (ADR 0023).
+- Run `my-command-tools worktree begin --branch <name> --bootstrap` here, before composing the prompt.
+- Put `--worktree <path>` in the invocation, copied byte for byte from the `path` it prints.
+- Add this line to the prompt: **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`**
+- Keep teardown here: collect the wave, then end each branch's worktree from this session.
 
-So the dispatch site does the work rather than handing out advice. Concretely, for every unit:
-
-- Run `worktree begin` **here**, in this turn's setup, before composing the prompt. Its `path` is what makes the handover possible at all — a unit cannot be told about a directory that does not exist yet.
-- Put `--worktree <path>` in the invocation, with the path copied byte for byte from that `path` field.
-- Add the line **`Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`** to the unit's prompt. A subagent's working directory is the repo root, so an absolute path is the only form that resolves for it either way.
-- Keep teardown here too. The unit that did not make the worktree does not remove it; collect the wave first, then end each branch's worktree from this session.
-
-A unit dispatched **without** `--worktree` sets its own workspace up — this is a handover, not a new precondition on the delegate.
+A unit dispatched without `--worktree` sets up its own workspace.
 <!-- /include-block -->
 
 ### Deciding whether two ideas conflict
@@ -271,17 +269,16 @@ Release every claim this run still holds for an idea it did not ship, in the sam
 - Release only what did not ship. A shipped idea keeps its claim; one whose PR opened but was not yet marked keeps its PR-carrying claim, which does not expire.
 
 <!-- include-block: shared/closing-turn.md -->
-**How a run ends depends on how it was invoked.** A message with text and zero tool calls ends the assistant's turn, and only such a message records an outcome.
+Only a message with text and zero tool calls ends the turn and records an outcome.
 
-- **Outermost** (the user typed this command) **and subagent** (dispatched with the `Agent` tool): close in a text-only turn. Make the last tool call, let it return, then reply with text alone.
-- **Nested inline** (another command invoked this one with the `Skill` tool): this run hands back without spending a text-only turn. Write the report and the marker as text in the same message as the parent's next tool call. A text-only turn here would strand the parent's remaining steps.
+- **Typed by the user, or dispatched with the `Agent` tool:** after the last tool call returns, close in a text-only turn.
+- **Invoked by another command with the `Skill` tool:** this run hands back without spending a text-only turn, which would strand the parent's remaining steps. Put the report and marker as text in the same message as the parent's next tool call.
 
-In every case:
+Either way:
 
-- **Anchor the ending before the first tool call.** Add "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") to the todo list as its own last item. Mark it done in the same turn as the last real work, never in a tool call of its own.
-- Every exit goes through this step: shipped, nothing to do, a gate failing, blocked, refused, or waiting for my answer. A run that stopped early says where it stopped and what is on the branch, and names `/my-command:revive <thread id>` when the thread id is known.
-- The first line states the outcome on its own. Detail follows.
-- The last line, alone and written exactly once, is `RETURN /<command>`: the name this run was invoked under, with any namespace prefix.
-- My messages, and recap prompts or system notices after a compaction, get a text-only reply before any more tool calls. A compaction boundary is a checkpoint, not an ending: say where the run stands, and restore the anchor if it was lost.
-- After a `SendMessage` or `Agent` call returns, close in a message of your own. Their output is not this turn.
+- Anchor it before the first tool call: make "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") the last todo item. Mark it done alongside the last real work, never in a call of its own.
+- Every exit closes this way: shipped, nothing to do, a failed gate, blocked, refused, or waiting for my answer. An early stop says where, what is on the branch, and `/my-command:revive <thread id>` when known.
+- The first line states the outcome on its own. The last line, alone and written once, is `RETURN /<command>`, the name this run was invoked under, with any namespace prefix.
+- Answer my messages, and recap prompts or notices after a compaction, in text before more tool calls: say where the run stands, and restore a lost anchor. A compaction is not an ending.
+- A `SendMessage` or `Agent` result is not this close. Write your own.
 <!-- /include-block -->
