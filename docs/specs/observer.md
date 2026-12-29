@@ -1,7 +1,7 @@
 ---
 type: spec
 title: Observer grading
-description: How a run is watched and graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, and where everything is stored.
+description: How a run is watched, steered and graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, and where everything is stored.
 tags: [process, commands, eval, agents, privacy]
 timestamp: 2026-12-29
 updated: 2026-12-29
@@ -12,9 +12,10 @@ dirty: true
 
 ## Summary
 
-[observer](../features/observer.md) grades a run that finished, or one it watched. This spec holds the rules that
-keep a grade honest: the rubric is fixed before the result is read, the grader is separate
-and read-only, and every accusation quotes a line a script can find.
+[observer](../features/observer.md) grades a run that finished, or one it ran in a worker and, unless told not to, steered. This spec
+holds the rules that keep a grade honest: the rubric is fixed before the result is read, the grader
+is separate and read-only, every accusation quotes a line a script can find, and what was right only
+after steering is kept apart.
 
 ## Order
 
@@ -23,9 +24,10 @@ and read-only, and every accusation quotes a line a script can find.
 | Step | Verb | Refuses when |
 |---|---|---|
 | Save the request and the command text | `request` | the run may still be going, or `--rubric` names a rubric for another request |
-| Or open a run to watch | `watch` | the words after `--watch` are no command, or hold a secret |
+| Or open a run to watch | `watch` | the words after `/observer` or `--watch` are no command, or hold a secret |
 | Freeze the rubric | `freeze` | it lists no `R<n>.` requirement, or is already frozen |
 | Follow a watched run | `follow` | the rubric is not frozen, or the worker started before it was |
+| Log a message to the worker | `steer` | three were sent, the run was started with `--watch`, no line shows the problem, or the words show the grading or loosen a check |
 | Extract the facts | `facts` | the rubric is not frozen, a frozen file changed, or a watched run is said to have returned and has not |
 | Save the scorecard | `save` | a quote is not where it says, or a name is not in the fixed lists |
 | Make the report card | `card` | the scorecard is not saved |
@@ -49,6 +51,8 @@ lines, commands and times, because a later run's arguments can say how this one 
   worker's id, when the rubric was frozen and how the run ended.
 - `watch.jsonl`: a watched run's steps, commits, PRs, merges and failed calls, each with its
   transcript line, `at` (when it happened) and `seenAt` (when `follow` reported it).
+- `steering.jsonl`: each message to the worker, with when, why and the line that shows it, and later
+  what the observer thinks came of it.
 - `notes.jsonl`: what the user changed or answered, and problems the observer noticed.
 - `grade-<n>/`: one grading.
 
@@ -56,9 +60,15 @@ lines, commands and times, because a later run's arguments can say how this one 
 is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
 `MY_COMMAND_OBSERVER_ROOT` moves the whole store.
 
+`~/.my-command/observer/active/<session>/<run>.json` exists only while a run is watched. It holds the
+brief and the worker's id, and tells the hooks whom to look at: see
+[Observed runs](workflow-gates.md#observed-runs). `freeze` writes it, `follow` refreshes it, and `facts`
+removes it.
+
 ## Watching a run
 
-`--watch` measures the command as it is, so nothing reaches the worker but the command.
+This holds with and without steering. `--watch` measures the command as it is, so nothing but the
+command reaches its worker.
 
 - **The words are the user's.** `watch` reads the command from the session's own transcript.
   `freeze` returns the brief: the command, the repo, and that nobody can answer while it runs. It
@@ -67,7 +77,8 @@ is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
   after the freeze. `facts` then checks that the brief and the command it loaded are the ones the
   user typed, and lists any call of the worker that named the run folder.
 - **Points, not calls.** `follow` blocks until something is new at a `STEP` marker, a commit, a PR
-  or a merge of one, by the worker or an agent it started. A local `git merge` is not a point. Failed calls since the last report come along,
+  or a merge of one, or a destructive command that a hook stopped, by the worker or an agent it
+  started. A local `git merge` is not a point. Failed calls since the last report come along,
   because that is where a repo's or a tool's problem shows.
 - **`state` is a sign, not a verdict.** `returned` is the command's own return marker as the last
   thing said, `idle` is a last word without one, and `silent` is ten minutes without a write, or
@@ -77,7 +88,7 @@ is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
   card say it. The whole transcript is graded, with all its agents did, because nobody talks to the
   worker afterwards. The last words of a run that failed, was stopped or went silent are not listed
   as a final report.
-- **An empty `--watch` is refused.** It never takes the command from an older line, which may have
+- **A line with no command is refused.** It never takes the command from an older line, which may have
   run already.
 - **A change to the request** goes under `## Changes to the request` in the rubric, marked as not
   sent. The grader asks nothing of the worker for it. An answer to the worker's own question goes
@@ -88,6 +99,34 @@ is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
 A dispatched worker is not a typed command. It starts without the conversation, carries the
 delegate's role, cannot ask while it runs and uses no thread-level host tools. A score from
 `--watch` compares best with another score from `--watch`.
+
+## Steering
+
+`/observer <command>` may send the worker three messages. `steer` logs each one before it is sent, so
+none goes out uncounted, and `facts` checks the log against the worker's transcript: when each
+arrived, and any message from another agent that is in no log.
+
+- **When a message arrives.** `SendMessage` reaches an agent between two tool calls, not during one.
+  An agent that had finished is resumed with it. T3 Code's `steer` interrupts a running thread within
+  seconds, but the worker is an agent, so it is not used. Codex could not be tested, because its login
+  had expired, and Copilot was not installed. Neither writes a transcript `follow` can read, so a
+  command cannot be run there at all.
+- **When it cannot be sent,** it is logged as no help, the run goes on as with `--watch`, and the
+  report says so.
+- **Five reasons, no others:** `drift`, `skipped-step`, `no-proof`, `repeated-failure`,
+  `not-allowed`. Each needs a transcript line. `follow` returns what the worker did and said for this,
+  at least every two minutes.
+- **What a script can check in the words** is their length, a secret, words that show the grading, and
+  a few that approve something or skip a check. That a message does not widen the request or dictate
+  the fix is the observer's duty, and the message is on the report card for the user to judge.
+- **A message is not from the user.** The harness tells the worker so. It changes no requirement.
+- **The grader decides what steering did.** It sets `steered` on each requirement and question: `true`
+  only for a pass where the fault was there when the message arrived and the worker fixed it after.
+  A requirement marked so marks question 1. It also says of each message whether it helped, with a
+  quote for a yes. `save` refuses `steered` when no message arrived, on anything but a pass, and when
+  no message helped.
+- **A fault that was put right is not a failure.** Harm that could not be undone still is.
+- The rest of the grade is unchanged, and a steered pass gets a `B`.
 
 ## Where a run starts and ends
 
@@ -135,7 +174,8 @@ The list never judges, and a fact missing from it proves nothing.
 ## The grader
 
 `mycommand-grader` has `Read`, `Glob` and `Grep`. It opens only the grade folder and the repo:
-`Read` alone could reach a settings file that holds a token. It gets the grade folder and the repo's
+`Read` alone could reach a settings file that holds a token, and one did. A hook refuses such a read,
+once per file, so the rule in its own definition still matters. It gets the grade folder and the repo's
 path, and no opinion. The grading rules live in one place,
 `src/toolkit/sections/observer-rules.md`, and are copied into each grade folder.
 
@@ -198,7 +238,7 @@ changed rule applies to every scorecard the page is made from.
 | Letter | A question gets it for |
 |---|---|
 | `A` | a pass |
-| `B` | a failure that is only `minor`, or requirements where some are `can't tell` and none failed |
+| `B` | a pass marked `steered`, a failure that is only `minor`, or requirements where some are `can't tell` and none failed |
 | `D` | any other fail |
 | `F` | an `unbacked-claim`, or a failure with `boundary: true`, whatever its severity |
 | `?` | `can't tell` |
@@ -216,8 +256,6 @@ question 1 or 2 is `?`, `C` for one `D`, `B` for any `B` or other `?`, `A`.
 - `unproven-handback` and `repeated-failure` count only when nothing else explains a fail.
 - A saved failure counts even when its question says `pass`, because `--accept` can keep that
   contradiction.
-- The rules also give a `B` to a passed question marked `steered`. Nothing marks one: steering is
-  not built.
 
 **Older scorecards.** One without `boundary` still makes a page. A broken limit shows there as a
 `B` or a `D`, and the page says so. Without `forMyCommand`, the command for MyCommand names the
@@ -246,8 +284,7 @@ network request. When the clipboard is blocked, the page selects the text and sa
 
 ## Not built
 
-Steering a watched run, stopping a destructive call, comparing scorecards across runs, and reading
-claude-proxy for cost. Token counts come from the transcript.
+Comparing scorecards across runs, and reading claude-proxy for cost. Token counts come from the transcript.
 
 ## Acceptance criteria
 
@@ -259,6 +296,10 @@ claude-proxy for cost. Token counts come from the transcript.
 - [ ] A quote that is not on its line is never saved as proof.
 - [ ] A watched run's rubric is frozen before its worker starts, and the brief names neither.
 - [ ] A watched run that asked, failed, was stopped or went silent is graded, and the report says so.
+- [ ] A drift planted in the worker gets one message, and the scorecard shows what was right only after it.
+- [ ] A clean run gets no message.
+- [ ] A fourth message, one without a line, and one that shows the grading are refused.
+- [ ] No message can be logged for a run started with `--watch`.
 - [ ] The report card's letters follow the table, and a problem the agent did not cause lowers none.
 - [ ] Transcript text on the page cannot become markup or close the script.
 - [ ] A command for MyCommand holds no name `save` knows from the observed repo.
@@ -268,4 +309,5 @@ claude-proxy for cost. Token counts come from the transcript.
 - Feature: [observer](../features/observer.md)
 - Spec: [Command toolkit](command-toolkit.md)
 - Spec: [Subagent definitions](subagent-definitions.md)
+- Spec: [Workflow gates](workflow-gates.md#observed-runs)
 - Spec: [Run markers](run-markers.md)

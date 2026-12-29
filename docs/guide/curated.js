@@ -138,7 +138,7 @@ window.MC_GUIDE_CURATED = {
     ['Read a post on X', 'read-tweet', ''],
     ['Compare two versions of a command on the same task', 'ab', ''],
     ['Check how a finished run really did', 'observer', 'It needs the session id of the run.'],
-    ['Run a command and have it graded', 'observer', 'Put `--watch` before the command.'],
+    ['Run a command, have it kept on track, and graded', 'observer', 'Put the command after it. `--watch` leaves out the steering.'],
     [
       'Learn the real name for something I can only describe',
       'teach',
@@ -384,11 +384,11 @@ window.MC_GUIDE_CURATED = {
       ends: ['idle', 'a side-by-side report, a blind verdict, and your pick recorded'],
     },
     observer: {
-      example: '/observer --watch /task add a dark-mode toggle',
-      ends: ['idle', 'the watched command’s own result, plus a scorecard and a report card page on this machine'],
+      example: '/observer /task add a dark-mode toggle',
+      ends: ['idle', 'the command’s own result, plus a scorecard and a report card page on this machine'],
       note: [
-        'It never helps the run',
-        'The worker is not steered, and a bad grade reverts nothing and starts no fix. The scorecard suggests at most three next steps, and you decide whether to run them.',
+        'It steers the run, and never fixes it',
+        'The worker gets at most three short messages, and none with `--watch`. A bad grade reverts nothing and starts no fix. The scorecard suggests at most three next steps, and you decide whether to run them.',
       ],
     },
     teach: {

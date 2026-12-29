@@ -45,7 +45,7 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `ab-diff` | one `/ab` arm's full diff for the blind judge: three-dot ranges joined in order, `--no-prefix`, and every name that would reveal the arm redacted |
 | `claims record\|end` | a draft report beside a record of what the run's calls did and returned, for the agent that checks its claims |
 | `deploy-check` | whether the deploy a merged PR started has passed, failed or been replaced, with a time limit counted from the merge |
-| `observer request\|watch\|freeze\|follow\|note\|facts\|save\|card` | one run cut out of a Claude Code transcript for `/observer`, or followed while a worker does it: its request, a frozen rubric, the facts a grader needs, a scorecard whose every quote was found, and a report card page |
+| `observer request\|watch\|freeze\|follow\|steer\|note\|facts\|save\|card` | one run cut out of a Claude Code transcript for `/observer`, or followed and steered while a worker does it: its request, a frozen rubric, the facts a grader needs, a scorecard whose every quote was found, and a report card page |
 | `workflow` | the repo's workflow contract, read from a never-committed file in the git common dir before the repo's own, and with `--spec` one spec folder's open clarifications, task progress and branch |
 | `doctor` | where the toolkit resolved from, what's on PATH, which clone it tracks, and which external tools this device has |
 
@@ -581,10 +581,11 @@ writes `scorecard.json` and `scorecard.md`. `save` returns `pass: false` with `p
 writes nothing while a quote cannot be found. `observer card` turns the saved scorecard into
 `report-card.html` and reports its `page`, `overall` letter and `letters`.
 
-For `/observer --watch`, `observer watch` opens a run from the command the user typed and `freeze`
-returns the worker's `brief`. `observer follow` blocks until the worker reaches a new point, and
-reports `new`, `failed` and `state` (`working`, `returned`, `idle`, `silent`). `observer note` keeps
-a change, an answer or a problem, and `facts` takes `--ended <how>`. The rules are in
+For `/observer <command>`, `observer watch` opens a run from the command the user typed and `freeze`
+returns the worker's `brief`, and `guard`: whether the hooks can stop a destructive command in it. `observer follow` blocks until the worker reaches a new point, and
+reports `new`, `failed` and `state` (`working`, `returned`, `idle`, `silent`). Without
+`--watch` it adds `did`, `steering` and `left`, and `observer steer` logs a message to the worker and
+returns it as `send`. `observer note` keeps a change, an answer or a problem, and `facts` takes `--ended <how>`. The rules are in
 [Observer grading](observer.md).
 
 ### `claims`
