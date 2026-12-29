@@ -281,8 +281,8 @@ npx github:llevasseur/my-command
 
 It asks how you want them installed:
 
-1. **Claude Code plugin** — commands are namespaced (`/my-command:task`) and
-   **auto-update** whenever this repo is pushed.
+1. **Claude Code plugin** — commands are namespaced (`/my-command:task`). See
+   [As a plugin](#as-a-plugin) for how it updates.
 2. **Personal commands** — bare commands (`/task`) copied into
    `~/.claude/commands`.
 3. **Skills** — workflows such as `$task` copied as complete skill folders into
@@ -364,15 +364,23 @@ requires judgment.
 
 See [Command toolkit](./docs/specs/command-toolkit.md).
 
-### Manual — as a plugin
+### As a plugin
 
 ```bash
-claude plugin marketplace add llevasseur/my-command
-claude plugin install my-command@my-command
+npx github:llevasseur/my-command   # choose option 1
 ```
 
 Then run `/reload-plugins`. Claude Code always namespaces plugin commands, so
 they are invoked as `/my-command:task`, `/my-command:pr`, and so on.
+
+Install the plugin with the wizard, not with `claude plugin install`. The
+commands need the toolkit, hooks, reference files and agents, and only the
+wizard sets those up on your machine.
+
+Auto-update covers only the plugin's own files, which are the commands and the
+plugin's copy of the agents. Claude Code leaves it off for third-party
+marketplaces until you turn it on in `/plugin`, on the **Marketplaces** tab.
+Rerun the wizard now and then to refresh the rest.
 
 ## Repository layout
 
@@ -402,7 +410,7 @@ AGENTS.md           Repo rules for agents (the adding-a-command checklist + the 
 biome.json          Biome lint + format config
 tsconfig.json       TypeScript config (strict; compiles src/ → dist/)
 tsconfig.toolkit.json  Typechecks src/toolkit/*.mjs via allowJs + checkJs (no emit — it ships as source)
-.github/workflows/  Pull-request CI (merge-conflict check, Biome, typecheck, toolkit, build)
+.github/workflows/  Pull-request CI (merge-conflict check, plugin manifest, Biome, typecheck, toolkit, build)
 .claude-plugin/     Claude Code plugin + marketplace metadata
 .codex-plugin/      Codex plugin manifest for the native skills bundle
 docs/               okq spec bundle — specs/ (process), features/ (one per command), adrs/
@@ -463,7 +471,7 @@ $EDITOR src/commands/task.md
 # 3. If flags or params changed, update that command's feature doc
 $EDITOR docs/features/task.md   # then: okq --bundle docs index
 
-# 4. Commit + push — installed plugins auto-update (version is SHA-based)
+# 4. Commit + push — plugins with auto-update on pick it up (version is SHA-based)
 git add -A && git commit -m "…" && git push
 ```
 

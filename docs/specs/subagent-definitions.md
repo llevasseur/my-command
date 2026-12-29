@@ -165,8 +165,13 @@ commands:
   copies: npx runs from an ephemeral cache a symlink would dangle into. An
   existing symlink at the destination is left alone, so a wizard run on a dev
   install does not clobber the checkout link.
-- **The plugin install** places nothing itself; `.claude-plugin/plugin.json`
-  declares `"agents": "./agents/"` and Claude Code reads them from the plugin.
+- **The plugin install** places nothing itself. Claude Code finds the plugin's
+  `agents/` folder without being told, so `.claude-plugin/plugin.json` has no
+  `agents` key. That key takes `.md` files only, and a folder path makes Claude
+  Code reject the whole plugin, commands included. The plugin's copies load under
+  its namespace, as `my-command:mycommand-reviewer`. The wizard's copies carry the
+  short names the commands ask for, which is one reason the README gives the wizard
+  as the way to install the plugin.
 
 Codex is deliberately untouched. It has no subagent mechanism, so
 `install-codex-personal.sh` and `skills/*/SKILL.md` carry none of this — the same
@@ -181,8 +186,9 @@ any one of them alone is silent when it breaks. It asserts that every
 `agents/*.md` declares all four frontmatter fields and a `name` matching its
 filename; that every definition is named by at least one command; that each of the
 dispatching commands still contains a `subagent_type`; that every
-`subagent_type` a command names has a file; and that both Claude install surfaces
-plus the plugin manifest still place them.
+`subagent_type` a command names has a file; that both Claude install surfaces
+still place them; and that the plugin manifest sets no `agents` folder path. PR CI
+also runs `claude plugin validate`, which needs no login.
 
 `scripts/check-doc-snippets.mjs` sweeps `agents/` alongside `src/commands` and
 `src/shared`, so any fenced shell a definition grows is held to the same shape the

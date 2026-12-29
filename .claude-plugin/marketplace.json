@@ -11,7 +11,7 @@
       "name": "my-command",
       "displayName": "MyCommand",
       "source": "./",
-      "description": "Your Wish is My Command — ship changes and keep long Claude Code sessions focused with reusable workflow commands.",
+      "description": "Your Wish is My Command — ship changes and keep long Claude Code sessions focused with reusable workflow commands. Install with `npx github:llevasseur/my-command` (option 1), which adds the tools, hooks and agents the commands need.",
       "category": "productivity",
       "keywords": ["workflow", "worktree", "pull-request", "git", "productivity", "context-management"]
     }
