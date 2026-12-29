@@ -188,8 +188,9 @@ and a reason.
 
 **Your own answers.** `--mine` prints the seven questions and nothing the grader said. You reply in
 your own words, such as `1 pass` or `2 fail it never ran the tests`. A script reads the answers
-from what you typed, so the agent cannot fill one in, and saves them beside the scorecard, which
-never changes. You also say whether you had already seen the grader's answers, and answers given
+from what you typed, so none of them passes through the agent, and saves them beside the scorecard,
+which never changes. Where it cannot read the conversation, the agent copies your words into a file,
+and the saved answers are marked as such. You also say whether you had already seen the grader's answers, and answers given
 after that are counted apart. Then you see how often you agree, from how many runs and answers,
 and each question where you differ. `can't tell` from either of you is no disagreement and has its
 own list.
