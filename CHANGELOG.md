@@ -9,6 +9,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Added
 
+- **`/observer --grade <session>` checks how a finished run really did.** It writes a rubric from the original request, and a separate read-only agent answers seven fixed questions from the transcript, with a quote for each. A claim the run never backed up shows as a failure. Problems the repo or MyCommand caused are listed apart. The scorecard stays on your machine and nothing is changed for you. See [observer](docs/features/observer.md).
 - **`/correct` turns a repeated mistake into a check.** Describe the mistake, or let it find ones that happened at least twice in git history, PR review comments and `AGENTS.md`. It applies the strongest fix that works, proves the check fails on the mistake and passes on the default branch, and opens a PR. It needs no claude-proxy. See [correct](docs/features/correct.md).
 - **`/task-bootstrap` writes a feature map.** `docs/verify/features/` says how to reach, drive and prove each main feature, and every file is followed twice in the running app first. On a repo that already has a bootstrap, run it again to add only the map. See [task-bootstrap](docs/features/task-bootstrap.md#the-feature-map).
 

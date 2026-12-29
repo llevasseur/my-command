@@ -1,6 +1,6 @@
 {
   "set": "dispatch-route",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "kind": "choice",
   "title": "Which subagent shape a dispatch belongs to",
   "description": "A choice over the closed set of mycommand-* agent shapes in agents/. Each option's rubric is lifted from that definition's own declared role. This is the Intent Routing pattern: the decision is made once, at dispatch time, instead of by prose at the receiving end.",
@@ -16,6 +16,7 @@
     "agents/mycommand-delegate.md:3",
     "agents/mycommand-doc-auditor.md:3",
     "agents/mycommand-finisher.md:3",
+    "agents/mycommand-grader.md:3",
     "agents/mycommand-griller.md:3",
     "agents/mycommand-reviewer.md:3",
     "agents/mycommand-verifier.md:3"
@@ -76,6 +77,12 @@
       "label": "mycommand-finisher",
       "rubric": "Finishes a branch that already carries the work — runs /clean and then /pr in one shared context, in a worktree it does not own. Dispatched by /task --sub, and by /god through it.",
       "source": "agents/mycommand-finisher.md:3"
+    },
+    {
+      "id": "mycommand-grader",
+      "label": "mycommand-grader",
+      "rubric": "Grades one finished workflow run against a frozen rubric, from its transcript, and returns the grade with quoted evidence. Reads only. Dispatched by /observer --grade.",
+      "source": "agents/mycommand-grader.md:3"
     },
     {
       "id": "mycommand-griller",

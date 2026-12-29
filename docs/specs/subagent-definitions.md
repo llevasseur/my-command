@@ -1,10 +1,10 @@
 ---
 type: spec
 title: Subagent definitions
-description: The eight agent definitions in agents/, one per shape of delegation, that every dispatch site names by subagent_type — so a delegate's role is stated once in a file rather than restated in each dispatch prompt.
+description: The nine agent definitions in agents/, one per shape of delegation, that every dispatch site names by subagent_type — so a delegate's role is stated once in a file rather than restated in each dispatch prompt.
 tags: [process, commands, agents, install]
 timestamp: 2026-08-22
-updated: 2026-12-23
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -12,7 +12,7 @@ dirty: true
 
 ## Summary
 
-MyCommand dispatches subagents from twelve sites across nine commands, and until
+MyCommand dispatches subagents from thirteen sites across ten commands, and until
 now every one of them took the **default agent**. Nothing named a type, so the
 role each delegate was supposed to play had to be restated in the dispatch prompt
 — once per site, in each site's own words, drifting per site. Measured on the
@@ -32,7 +32,7 @@ delegate is.
 A definition is written per shape of delegation, **not per command**. Two
 commands that delegate the same kind of work share one definition; that sharing is
 the point, because it is the restatement across those two sites that used to
-drift. Eight shapes cover the twelve sites:
+drift. Nine shapes cover the thirteen sites:
 
 | Definition | Shape | Dispatched by |
 |---|---|---|
@@ -44,6 +44,7 @@ drift. Eight shapes cover the twelve sites:
 | `mycommand-verifier` | A long-lived observer that runs the repo's app and reports whether a change is demonstrably true in it | `/verify`, `/task` Step 2.6 |
 | `mycommand-ab-runner` | Run one version of a command, given as text, against a fixture worktree it does not own, publishing nothing | `/ab`, twice per trial |
 | `mycommand-ab-judge` | Compare two outputs of one command blind and return a verdict with reasons | `/ab` |
+| `mycommand-grader` | Grade one finished run against a frozen rubric, quoting its transcript | `/observer` |
 
 `/god` needs no dispatch site of its own: it always adds `--sub` to the `/task`
 invocation it makes, so its finisher dispatch happens inside `/task`, and it runs
@@ -62,7 +63,7 @@ are decisions rather than boilerplate:
   **without `Edit` or `Write`** — "report findings, never apply them" is the rule
   it is under, and omitting the tools is what makes that rule structural instead
   of advisory. `mycommand-griller` and `mycommand-doc-auditor` are read-only for
-  the same reason. `mycommand-verifier` is the one boundary that is not a tool
+  the same reason. `mycommand-grader` has no `Bash` either, since a shell can write. `mycommand-verifier` is the one boundary that is not a tool
   omission: it needs `Write` for the evidence it leaves behind, so the rule it is
   under — write only under `$CLAUDE_JOB_DIR/tmp`, never inside the worktree — is
   stated in the definition rather than enforced by the tool list. `mycommand-delegate` takes `"*"`, because it runs a whole
@@ -84,14 +85,15 @@ Three rules decide it, and they are about the work rather than the command:
 - **Work that reshapes text under a rule takes the cheap tier.** The rule is
   already written; applying it is inventory rather than judgement.
 
-Applied to the eight shapes: `mycommand-delegate` writes the implementation, and
+Applied to the nine shapes: `mycommand-delegate` writes the implementation, and
 `mycommand-reviewer`, `mycommand-griller` and `mycommand-verifier` judge, so all four take
 strong — a verdict on whether a change is true in the running app is worth exactly what the
 judgement behind it is worth, and a manufactured `green` is worse than no check.
 `mycommand-doc-auditor` inventories claims against source, and `mycommand-finisher`
 reshapes comments under `/clean`'s already-written rule and writes a description
 from what is on the branch — its commit is that reshaping, not the work — so both
-take cheap. `mycommand-ab-judge` judges, so it takes strong. `mycommand-ab-runner`
+take cheap. `mycommand-ab-judge` and `mycommand-grader` judge, so they take strong. The user can pick
+another model for one grading with `/observer --model`, which the dispatch passes on. `mycommand-ab-runner`
 takes strong for a different reason: a trial measures a command as it normally runs,
 on the session's own model, and a cheaper arm would measure the model instead of the
 text.
@@ -115,6 +117,7 @@ runtime resolves it:
 | `mycommand-doc-auditor` | cheap | `sonnet` | sonnet | `gpt-5.6-luna` |
 | `mycommand-ab-runner` | strong | `inherit` | opus | `gpt-5.6-sol` |
 | `mycommand-ab-judge` | strong | `inherit` | opus | `gpt-5.6-sol` |
+| `mycommand-grader` | strong | `inherit` | opus | `gpt-5.6-sol` |
 
 The `model:` column is what the frontmatter carries, and **invariant 24 asserts
 the two match** — so the table is load-bearing rather than a description of the

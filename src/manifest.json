@@ -165,6 +165,12 @@
       "stores": ["rules", "suggestions"],
       "claudeProxy": "required"
     },
+    "observer": {
+      "flags": ["--at", "--grade", "--model", "--rubric"],
+      "verbs": ["observer"],
+      "stores": [],
+      "claudeProxy": "none"
+    },
     "learn": {
       "flags": ["--concept", "--dry-run", "--field", "--keep", "--skill"],
       "verbs": ["concepts", "state"],

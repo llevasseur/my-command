@@ -29,7 +29,7 @@ patch of their own: their vaults are local folders and the device registry, both
 through `my-command-tools bundle`, which the Copilot toolkit install carries.
 
 **Excluded, because they need the Claude proxy, a hosted store, or a Claude transcript:**
-`ideate`, `improve`, `judge`, `work`, `revive`, `learn`, `lookup`, `teach`, `warm`, `trim`.
+`ideate`, `improve`, `judge`, `observer`, `work`, `revive`, `learn`, `lookup`, `teach`, `warm`, `trim`.
 
 **Not yet ported, though they need none of those:** `sync`, which would have to learn this
 surface's install layout. `dev`, which dispatches `mycommand-griller`. `wayfinder`, whose 655

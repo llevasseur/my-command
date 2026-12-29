@@ -955,6 +955,52 @@ window.MC_GUIDE_COMMANDS = {
     ],
     "walkthrough": "walkthroughs/merge-deps.html"
   },
+  "observer": {
+    "description": "Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, and save a scorecard",
+    "argumentHint": "--grade <session> [--at <line>] [--rubric <run>] [--model <sonnet|opus|haiku|fable>]",
+    "summary": "`/observer --grade <session>` judges how a finished run did, from its transcript instead of its own report. It writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
+    "steps": [
+      {
+        "n": "1",
+        "title": "Find the run"
+      },
+      {
+        "n": "2",
+        "title": "Write the rubric from the request, then freeze it"
+      },
+      {
+        "n": "3",
+        "title": "Extract the facts"
+      },
+      {
+        "n": "4",
+        "title": "Have a separate agent grade it"
+      },
+      {
+        "n": "5",
+        "title": "Report"
+      }
+    ],
+    "flags": [
+      [
+        "`--grade <session>`",
+        "the run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript."
+      ],
+      [
+        "`--at <line>`",
+        "which run, when the session holds several: the transcript line its request is on."
+      ],
+      [
+        "`--rubric <run>`",
+        "use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one."
+      ],
+      [
+        "`--model <sonnet|opus|haiku|fable>`",
+        "the grader's model."
+      ]
+    ],
+    "walkthrough": "walkthroughs/observer.html"
+  },
   "pr": {
     "description": "Create or update a PR for the current branch with a concise bulleted description, written directly to GitHub",
     "argumentHint": "[--draft|-d] [--base <branch>] [--spec <dir>] [optional title or extra context]",

@@ -331,6 +331,53 @@ window.MC_GUIDE_TOOLS = {
     "usedBy": [],
     "walkthrough": null
   },
+  "observer": {
+    "summary": "The script half of `/observer --grade`: cut one finished command run out of a transcript, hold its rubric frozen, extract the facts a grader needs, and save the scorecard.",
+    "synopsis": "observer request --session <id|path> [--at <line>] [--rubric <run>]\nobserver freeze --run <run> [--delegated]\nobserver facts --run <run> [--until <line>]\nobserver save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]",
+    "flags": [
+      [
+        "--session",
+        "A session id, an agent id, the start of either, or a .jsonl path."
+      ],
+      [
+        "--at",
+        "Take the run whose request is on this line."
+      ],
+      [
+        "--rubric",
+        "Use this existing run folder: a name under runs/, or a path. Refused when its request is not the one found. Its frozen files are left as they are."
+      ],
+      [
+        "--delegated",
+        "Write rubric.md from the reply of the agent this session gave request.jsonl to."
+      ],
+      [
+        "--until",
+        "End the run at this line instead of its first RETURN marker. `workAfter` is the last line of work that came later, and `laterMarkers` its later returns."
+      ],
+      [
+        "--agent",
+        "Read it from this agent's transcript instead."
+      ],
+      [
+        "--from",
+        "Read it from a file, where the agent's transcript cannot be read."
+      ],
+      [
+        "--accept",
+        "Save anyway: unproved answers become \"can't tell\", unproved failures are dropped."
+      ]
+    ],
+    "fields": [
+      "laterMarkers",
+      "workAfter"
+    ],
+    "help": "observer request --session <id|path> [--at <line>] [--rubric <run>]\nobserver freeze --run <run> [--delegated]\nobserver facts --run <run> [--until <line>]\nobserver save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]\n\nThe script half of /observer --grade. Everything is written under\n~/.my-command/observer/runs/<run>/, or $MY_COMMAND_OBSERVER_ROOT/runs/<run>/.\n\nrequest  Find one command run in a Claude Code transcript and save its request and command\n         text. Reports the request only, never how the run went. A session with several runs\n         and no --at lists them under `pick`, by line, command and time, and saves nothing.\n  --session   A session id, an agent id, the start of either, or a .jsonl path.\n  --at        Take the run whose request is on this line.\n  --rubric    Use this existing run folder: a name under runs/, or a path. Refused when its\n              request is not the one found. Its frozen files are left as they are.\nfreeze   Add the fixed questions to rubric.md and record its hash, with the request's and the\n         command text's.\n  --delegated   Write rubric.md from the reply of the agent this session gave request.jsonl to.\nfacts    Extract the run, without a model, into grade-<n>/: facts, timelines, full transcripts,\n         rules and rubric. Refused until the rubric is frozen, and when a frozen file changed.\n  --until     End the run at this line instead of its first RETURN marker. `workAfter` is the\n              last line of work that came later, and `laterMarkers` its later returns.\nsave     Check a grader's reply and write scorecard.json and scorecard.md. A quote that is not\n         where it says is a problem; with any problem nothing is written and `pass` is false.\n         The reply is read from the transcript of the agent this session gave the folder to.\n  --agent     Read it from this agent's transcript instead.\n  --from      Read it from a file, where the agent's transcript cannot be read.\n  --accept    Save anyway: unproved answers become \"can't tell\", unproved failures are dropped.",
+    "usedBy": [
+      "observer"
+    ],
+    "walkthrough": null
+  },
   "pr": {
     "summary": "Push the branch and create or update its pull request. The prose stays with the caller; this verb owns the mechanics that are identical every time: push, detect an existing PR, pick create-vs-edit, report number and URL.",
     "synopsis": "pr [--title <text>] --body-file <path> [--draft] [--base <branch>] [--retitle] [--no-shots] [--dry-run]",
@@ -835,6 +882,7 @@ window.MC_GUIDE_AGENTS = {
     "dispatchedBy": [
       "improve",
       "manage",
+      "observer",
       "work"
     ]
   },
@@ -871,6 +919,20 @@ window.MC_GUIDE_AGENTS = {
     "role": "You finish a branch someone else implemented. The work is already committed; your job is the two closing commands and nothing before them.",
     "dispatchedBy": [
       "task"
+    ]
+  },
+  "mycommand-grader": {
+    "description": "Grades one finished workflow run against a frozen rubric, from its transcript, and returns the grade with quoted evidence. Reads only. Dispatched by /observer --grade.",
+    "model": "inherit",
+    "tier": "strong",
+    "tools": [
+      "Read",
+      "Glob",
+      "Grep"
+    ],
+    "role": "You judge a workflow run that has ended. You had no part in it. You can read files and nothing else: you cannot edit, write, or run a command, so what you find changes nothing.",
+    "dispatchedBy": [
+      "observer"
     ]
   },
   "mycommand-griller": {
