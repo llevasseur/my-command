@@ -85,7 +85,7 @@ Ask the user only at a true branch point: an irreversible action the goal does n
    A unit's prompt, naming the resolved delegate:
 
    ```
-   Run $<delegate> --worktree <path> <this unit's forwarded flags> <this unit's criteria>.
+   Run $<delegate> --worktree <path> --defer-checks <this unit's forwarded flags> <this unit's criteria>.
    Branch: <type>/<kebab-summary>, cut from <base>. Own <paths>; do not touch <paths>.
    Work through absolute paths under that worktree. Do not create a worktree.
    ```
@@ -100,13 +100,23 @@ Ask the user only at a true branch point: an irreversible action the goal does n
    - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
    - A unit whose retry fails is reported failed. Never re-decompose it, reroute it, or re-plan the wave.
 
+   **Checks never hold a wave.** Each unit returns with its claims and its deploy marked as not checked yet, and this run checks them beside the next wave:
+
+   - **Claims:** for each unit that changed something, `my-command-tools claims record --unit <agent id>` prints a `brief`. Hand it word for word to a fresh read-only subagent (the grader agent where installed), started together with the next wave and not counted against the concurrency cap. A claim that is only unsupported is corrected in this run's report and holds nothing. The verb reads Claude Code transcripts only: when it refuses, report that unit's claims as not checked.
+   - **Deploy:** for each merged unit, `my-command-tools deploy-check --pr <number> --limit 0` before each wave. It reads once and does not wait.
+   - **A unit is broken** when the check shows its code is wrong, or its deploy failed. Hold every unit not yet started that depends on it, directly or through another. Leave running and independent units alone.
+   - **One fix per broken unit,** dispatched beside the next wave: `$god --defer-checks` cut from the merge target and landing on it, or `$fb --target <branch> --defer-checks` while the unit's pull request is open. Its criteria are that one claim and its evidence, and it reproduces the problem first. When it cannot, it changes nothing, the claim is corrected, and the held units are released. A failed deploy gets a fix only when the code caused it: a missing secret, a permission, or an outage goes to the user with the failed step named.
+   - **Then bring the merged fix up the chain in dependency order:** `$mc --target <branch>` for each open dependent branch, waiting for its checks again, and one full `verify` on the fixed merge target for units that had already merged on top. Never write to a branch while its own unit works on it. Held units start once the fix has merged. When the fix does not merge or `$mc` needs a human, they stay held and are reported.
+   - **At the end,** run the checks still owed together, then `deploy-check --pr <number>` for each deploy without a final result; it stops five minutes after that merge. Check this run's own added lines with `claims record --report <file>`, and pass a checked unit's statements on in their own wording.
+
    Then record each step 3 edge as a Jira `Blocks` link where both units carry an issue key, with `$ticket link <blocker key> blocks <blocked key>`, called here, never through `--add`. Mint no key, invent no edge, skip keyless edges silently, and let no failed link stop the run. Then dispatch the next wave.
 6. **Synthesize the run.** A subagent's report is never the outcome; end with one summary naming, per unit:
    - the workflow, the forwarded flags it carried, and its model if any;
    - the branch, and its base when not the root base;
    - the pull request (for a `work` unit, one line per idea with its slug);
    - the verify verdict and tier the unit reported, or that verify was skipped;
-   - the outcome: shipped, merged, failed with its cause, or not dispatched.
+   - its claims (checked and corrected, or not checked and why), its deploy, and any fix with its pull request;
+   - the outcome: shipped, merged, failed with its cause, held with the reason, or not dispatched.
 
    Then one line for the run: units, how many landed, what is left for a human. Name every unit that merged with a red verify verdict, with its pull request. Name every dropped flag and its units.
 

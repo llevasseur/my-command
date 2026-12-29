@@ -41,6 +41,8 @@ The end goal is always an open PR.
 - `--sub` / `-s` — run the `/clean` + `/pr` stage in one fresh subagent. Off by
   default: `task` spawns no subagent of its own unless asked.
 - `--no-verify` — skip Step 2.6's check against the running app.
+- `--defer-checks` — skip the claim check, because the caller checks this run's report later.
+  Passed by `/god`, `/manage`, `/work` and `/dev`, directly or through `/fb` and `/review`; not typed.
 - `--no-implement` — the mirror of `--no-verify`: skip Step 2 and implement nothing.
   Steps 1, 1.5, 2.5, 2.6, 3 and 4 run unchanged over what the branch already carries.
   The criteria become what the verifier should prove and are optional — Step 2.6 hands
@@ -157,6 +159,16 @@ untracked strays. When it comes back false the command skips `/clean` and `/pr` 
 tears the worktree down, and reports that the criteria were already satisfied — no push,
 no empty PR. Conditional criteria ("do X if it isn't already the case") therefore
 terminate without inventing edits.
+
+**The report's claims are checked in Step 3,** after `/pr` and before the teardown. A fresh
+read-only agent compares the draft with a record of what the run's calls returned, and each claim
+the record does not back is checked, removed or reworded, in one round. The PR is still open, so
+when the check shows the code is wrong, `/task` fixes it once on the same branch and updates the
+PR. This happens whether a person starts `/task` or `/fb`, `/docs`, `/truncate` or `/improve` does. See
+[Checking a run's claims and deploy](../specs/run-checks.md).
+
+A T3 Code worktree is left standing. T3 does not remove it when the thread is deleted, so the
+report gives its path and says to remove it by hand.
 
 Step 4 is the terminal report. The proxy records `- done: <outcome>` only from an assistant
 message that carries text and no tool call, so a run that ends on a tool call — or bundles

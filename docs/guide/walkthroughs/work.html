@@ -162,11 +162,12 @@ pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug &lt;slug&g
 …
 One subagent per idea, `subagent_type: "mycommand-delegate"`, running the resolved downstream command with that idea's brief and the pass-through flags as given:
 …
-/task --worktree &lt;path&gt; &lt;pass-through flags&gt; &lt;the composed brief for this idea&gt;
+/task --worktree &lt;path&gt; --defer-checks &lt;pass-through flags&gt; &lt;the composed brief for this idea&gt;
 …
 - Run `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` here, before composing the prompt.
 …
 - **Waves:** ideas that conflict with nothing else in the wave or still unfinished go out in one turn, one `Agent` call each. Read every result before the next wave; a failure informs the next wave an …
+- **Checks never hold a wave.** Before the first dispatch, run `my-command-tools section unit-checks` and follow it, with each idea as a unit and each stacked idea as a dependent. An idea it holds keeps its claim until the run ends.
 …
 ### Claim before the subagent starts
 …
@@ -178,13 +179,13 @@ One subagent per idea, `subagent_type: "mycommand-delegate"`, running the resolv
 …
 ~/.claude/my-command/hooks/ideas-mark.mjs &lt;slug&gt; shipped "&lt;PR url&gt;"
 …
-… PR; and what stays `accepted` and why. Say what happened to each claim: claimed under which branch, skipped for which holder since when, dropped as stacked on a skip, or released. Deliver that report in this run's **clos …
+… as the `unit-checks` section reports them. Say what happened to each claim: claimed under which branch, skipped for which holder since when, dropped as stacked on a skip, or released. …
 …
 </script>
 <script type="text/plain" id="full-md">
 ---
 description: Build the ideas a human accepted — select them by slug or by area from the hosted ideas ledger, claim each one before any code is written, dispatch one /task (or /god) per idea in waves that cannot collide, and mark each shipped idea against its own PR
-argument-hint: "[--idea|-i &lt;slug&gt;[,&lt;slug&gt;...]] [--area|-A &lt;area&gt;[,&lt;area&gt;...]] [--repo &lt;slug&gt;] [--max &lt;n&gt;] [--delegate|-D task|god] [--into &lt;branch&gt;] [--dry-run|-n] [--here|-h] [--base &lt;branch&gt;] [--draft|-d] [--add|-a &lt;list&gt;] [extra context]"
+argument-hint: "[--idea|-i &lt;slug&gt;[,&lt;slug&gt;...]] [--area|-A &lt;area&gt;[,&lt;area&gt;...]] [--repo &lt;slug&gt;] [--max &lt;n&gt;] [--delegate|-D task|god] [--into &lt;branch&gt;] [--dry-run|-n] [--here|-h] [--base &lt;branch&gt;] [--draft|-d] [--add|-a &lt;list&gt;] [--defer-checks] [extra context]"
 ---
 
 Build the ideas a human signed off on. [ideate](ideate.md) proposes, a human accepts, and this command turns each accepted idea into its own downstream run, branch, and PR, claiming it in the ledger first so no second run builds it. The downstream command is `/task`, or `/god` under `--delegate god`, which also merges.
@@ -220,6 +221,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 - `--delegate &lt;command&gt;` / `-D &lt;command&gt;` — `task` (default; stops at an open PR) or `god` (merges into the merge target without asking). `god` must be typed, never inherited; announce that the run will merge and how many ideas.
 - `--into &lt;branch&gt;` — the merge target forwarded to each `/god`; dropped and reported under `task`. Without it `/god` uses the default branch. It is never the cut point (`--base` is).
+- `--defer-checks` — set by `/manage`, not typed: hand back the last wave's units with their claims and deploys unchecked, and leave this run's own summary unchecked too.
 - Other downstream flags (`--here`/`-h`, `--base &lt;branch&gt;`, `--draft`/`-d`, `--add`/`-a &lt;list&gt;`, and any in `/task`'s or `/god`'s Flags section) pass straight through. `--here` forces serial dispatch. **`--draft` with `--delegate god` is a stop:** `/god` rejects drafts; suggest the default delegate with `-d`.
 - Anything else is extra context.
 
@@ -359,7 +361,7 @@ Ideas in different repos never conflict.
 One subagent per idea, `subagent_type: "mycommand-delegate"`, running the resolved downstream command with that idea's brief and the pass-through flags as given:
 
 ```
-/task --worktree &lt;path&gt; &lt;pass-through flags&gt; &lt;the composed brief for this idea&gt;
+/task --worktree &lt;path&gt; --defer-checks &lt;pass-through flags&gt; &lt;the composed brief for this idea&gt;
 Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 ```
 
@@ -390,6 +392,7 @@ Same repo, related-sounding, or same `/ideate` run is not a conflict. Never sche
 ### Scheduling
 
 - **Waves:** ideas that conflict with nothing else in the wave or still unfinished go out in one turn, one `Agent` call each. Read every result before the next wave; a failure informs the next wave and never abandons running ones.
+- **Checks never hold a wave.** Before the first dispatch, run `my-command-tools section unit-checks` and follow it, with each idea as a unit and each stacked idea as a dependent. An idea it holds keeps its claim until the run ends.
 - **A dependent idea branches off the branch it depends on** (`--base &lt;that branch&gt;` in its brief), dispatched only after that run returned and the branch exists. Its brief says which branch it builds on and that its PR targets it. Under `--delegate god` it is cut from the merge target, since `/god` merges and deletes the dependency's branch first.
 - **Every subagent gets a lane:** the paths it owns, and every other in-flight idea's paths it must not touch. A subagent needing a file outside its lane stops and reports. A serialized dispatch gets one too.
 - **`--here` dispatches one at a time** regardless of scope: it puts every run in one working tree. Say so in the report.
@@ -428,10 +431,11 @@ Claim every idea in a wave before the wave goes out, one call per slug, under th
 
 - One call per idea, with that idea's own PR. Never one run-wide URL across slugs.
 - Landed means an open PR under `task`, and a merged PR under `god`. A PR `/god` left open (conflict, red CI, queued auto-merge) is not shipped: leave the idea `accepted` and name the stop. Unlanded ideas stay `accepted` for the next run.
+- A merged idea whose check failed is still shipped. Its fix is a second PR: name both, and mark the idea with its own.
 - Mark only ideas this run selected. Never touch the suggestions store, and never move an idea back to `proposed` or `rejected`.
 - `shipped` keeps the claim as the record of which branch built it; every other mark drops the claim.
 
-Report at the end: the downstream command (under `god`, the merge target and which ideas merged, queued, or stopped); the ideas selected and each one's selector; the schedule actually used, with each stacked idea's base and the reason for every serialization (overlap, stated dependency, undetermined scope, `--here`); each idea's PR; what was marked `shipped` against which PR; and what stays `accepted` and why. Say what happened to each claim: claimed under which branch, skipped for which holder since when, dropped as stacked on a skip, or released. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
+Report at the end: the downstream command (under `god`, the merge target and which ideas merged, queued, or stopped); the ideas selected and each one's selector; the schedule actually used, with each stacked idea's base and the reason for every serialization (overlap, stated dependency, undetermined scope, `--here`); each idea's PR; what was marked `shipped` against which PR; what stays `accepted` and why; and each idea's claims and deploy, any fix, and any idea held, as the `unit-checks` section reports them. Say what happened to each claim: claimed under which branch, skipped for which holder since when, dropped as stacked on a skip, or released. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
 
 ## Notes
 
@@ -468,7 +472,7 @@ Either way:
 &lt;!-- /include-block --&gt;
 </script>
 
-<script type="application/json" id="node-links">{"wt":"../index.html#/tools/worktree","d1":"../index.html#/agents/mycommand-delegate","d2":"../index.html#/agents/mycommand-delegate","task":"../index.html#/task"}</script>
+<script type="application/json" id="node-links">{"wt":"../index.html#/tools/worktree","d1":"../index.html#/agents/mycommand-delegate","d2":"../index.html#/agents/mycommand-delegate","task":"../index.html#/task","grader":"../index.html#/agents/mycommand-grader","deploy":"../index.html#/tools/deploy-check"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
@@ -487,6 +491,8 @@ const NODES = [
   {"id":"d1","label":"mycommand-delegate · idea 1","kind":"agent","x":171,"y":308},
   {"id":"d2","label":"mycommand-delegate · idea 2","kind":"agent","x":500,"y":395},
   {"id":"task","label":"/task","kind":"command","x":171,"y":133},
+  {"id":"grader","label":"mycommand-grader","kind":"agent","x":770,"y":58},
+  {"id":"deploy","label":"my-command-tools deploy-check","kind":"verb","x":235,"y":58},
 ];
 const EDGES = [
   {"id":"e_remote","from":"work","to":"gitremote","label":"repo slug"},
@@ -495,18 +501,21 @@ const EDGES = [
   {"id":"e_d1","from":"work","to":"d1","label":"Agent"},
   {"id":"e_d2","from":"work","to":"d2","label":"Agent"},
   {"id":"e_task","from":"d1","to":"task","label":"/task --worktree"},
+  {"id":"e_grader","from":"work","to":"grader","label":"Agent: brief"},
+  {"id":"e_deploy","from":"work","to":"deploy","label":"--limit 0"},
 ];
 const STEPS = [
-  {"t":"The hosted ledger must be reachable","b":"The ideas ledger is hosted, and \u003ccode>/work\u003c/code> needs \u003ccode>IDEAS_URL\u003c/code> and \u003ccode>IDEAS_TOKEN\u003c/code> (or the \u003ccode>CONCEPTS_\u003c/code> pair). It checks that a token is set without printing it. With either missing it stops and names both variables. It never falls back to a local file.","nodes":["work"],"ui":{"user":"/work --area export","status":"STEP 1/5"},"code":{"f":"md","m":["- Neither address or neither token: stop, name both variables"]},"claim":{"kind":"code","ref":"src/commands/work.md:50"}},
-  {"t":"It reads every idea free to build","b":"\u003ccode>git remote get-url origin\u003c/code> gives the repo slug, and one \u003ccode>ideas-read.mjs --available --repo &lt;slug&gt;\u003c/code> reads every accepted idea and every expired claim. A \u003ccode>not read:\u003c/code> answer stops the run, since there is nothing to select from.","nodes":["work","gitremote"],"edges":["e_remote"],"packets":[{"p":["e_remote"],"c":"req"}],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-read.mjs --available --repo \u003cslug>","- **A `not read:` result is a stop here**"]},"claim":{"kind":"code","ref":"src/commands/work.md:97"}},
-  {"t":"A named slug that does not resolve stops the run","b":"Selection happens against that one read. A slug in <code>--idea</code> that is not available stops the run before anything is claimed, and the stop names the status the slug really has. A <code>proposed</code> slug, for example, needs a sign-off on the dashboard’s Advice page first. A silent skip would make a run of three ideas look like a run of two. An <code>--area</code> that matches nothing on the ledger stops the run the same way.","nodes":["work"],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["### A named slug that does not resolve"]},"claim":{"kind":"code","ref":"src/commands/work.md:132"}},
-  {"t":"Each idea’s brief comes from the ledger","b":"\u003ccode>pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug &lt;slug&gt;\u003c/code> builds the brief: the title, the rationale, the citations and the human’s comment, which overrides the rationale. It is passed through unchanged. \u003ccode>/work\u003c/code> adds the file scope and any dependency the idea states, for scheduling.","nodes":["work"],"ui":{"status":"STEP 3/5"},"code":{"f":"md","m":["pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug \u003cslug>","- **File scope:** paths the idea creates or changes"]},"claim":{"kind":"code","ref":"src/commands/work.md:153"}},
-  {"t":"Ideas that do not conflict share a wave","b":"Two ideas wait for each other only when their file scopes overlap or one states it depends on the other. Everything else goes out in one wave. A dependent idea is cut from the branch it depends on.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- **Waves:** ideas that conflict with nothing else in the wave"]},"claim":{"kind":"code","ref":"src/commands/work.md:208"}},
-  {"t":"Every idea is claimed before any code","b":"\u003ccode>ideas-claim.mjs &lt;slug&gt; &lt;branch&gt;\u003c/code> claims each idea under the branch it is about to get. A second run can check a branch name with \u003ccode>git branch -r\u003c/code>. Only a \u003ccode>claimed:\u003c/code> answer is permission to build; any refusal skips the idea and names who holds it.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["### Claim before the subagent starts","- **Only a first line starting `claimed:` is permission.**"]},"claim":{"kind":"code","ref":"src/commands/work.md:213"}},
-  {"t":"Worktrees are made here, then the wave goes out","b":"\u003ccode>/work\u003c/code> runs \u003ccode>my-command-tools worktree begin\u003c/code> once per idea. Then it sends one \u003ccode>Agent\u003c/code> call per idea in a single turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>, the brief, the lane and \u003ccode>--worktree &lt;path&gt;\u003c/code>.","nodes":["work","wt","gitwt","d1","d2"],"edges":["e_wt","e_gitwt","e_d1","e_d2"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"},{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- Run `my-command-tools worktree begin --branch <name> --bootstrap` here","One subagent per idea, `subagent_type: \"mycommand-delegate\"`"]},"claim":{"kind":"code","ref":"src/commands/work.md:189"}},
-  {"t":"Each delegate runs /task for one idea","b":"Each delegate runs <code>/task --worktree &lt;path&gt;</code> with that idea’s brief. <code>/task</code> owns the implementation, the verification, the commits and the PR. With <code>--delegate god</code> it is <code>/god</code>, which merges as well. One idea gets one branch and one PR. Only idea 1’s call is drawn.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["/task --worktree <path> <pass-through flags>"]},"claim":{"kind":"code","ref":"src/commands/work.md:178"}},
-  {"t":"The PR is attached to the claim","b":"When a delegate returns its PR, <code>/work</code> claims the idea again under the same branch with the PR URL. A claim that carries a PR never goes stale while the PR waits for review.","nodes":["work","d1","d2"],"edges":["e_d1","e_d2"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["ideas-claim.mjs <slug> <branch> \"<PR url>\""]},"claim":{"kind":"code","ref":"src/commands/work.md:231"}},
-  {"t":"Each shipped idea is marked against its own PR","b":"\u003ccode>ideas-mark.mjs &lt;slug&gt; shipped \"&lt;PR url&gt;\"\u003c/code> runs once per idea, with that idea’s own PR. The closing turn says what happened to every claim, then ends with \u003ccode>RETURN /work\u003c/code>. The reply is an example.","nodes":["work"],"ui":{"status":"STEP 5/5","reply":"2 ideas built: csv-export-reports (#240), csv-export-usage (#241), both marked shipped. RETURN /work"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-mark.mjs \u003cslug> shipped","Say what happened to each claim:"]},"claim":{"kind":"code","ref":"src/commands/work.md:242"}},
+  {"t":"The hosted ledger must be reachable","b":"The ideas ledger is hosted, and \u003ccode>/work\u003c/code> needs \u003ccode>IDEAS_URL\u003c/code> and \u003ccode>IDEAS_TOKEN\u003c/code> (or the \u003ccode>CONCEPTS_\u003c/code> pair). It checks that a token is set without printing it. With either missing it stops and names both variables. It never falls back to a local file.","nodes":["work"],"ui":{"user":"/work --area export","status":"STEP 1/5"},"code":{"f":"md","m":["- Neither address or neither token: stop, name both variables"]},"claim":{"kind":"code","ref":"src/commands/work.md:51"}},
+  {"t":"It reads every idea free to build","b":"\u003ccode>git remote get-url origin\u003c/code> gives the repo slug, and one \u003ccode>ideas-read.mjs --available --repo &lt;slug&gt;\u003c/code> reads every accepted idea and every expired claim. A \u003ccode>not read:\u003c/code> answer stops the run, since there is nothing to select from.","nodes":["work","gitremote"],"edges":["e_remote"],"packets":[{"p":["e_remote"],"c":"req"}],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-read.mjs --available --repo \u003cslug>","- **A `not read:` result is a stop here**"]},"claim":{"kind":"code","ref":"src/commands/work.md:98"}},
+  {"t":"A named slug that does not resolve stops the run","b":"Selection happens against that one read. A slug in <code>--idea</code> that is not available stops the run before anything is claimed, and the stop names the status the slug really has. A <code>proposed</code> slug, for example, needs a sign-off on the dashboard’s Advice page first. A silent skip would make a run of three ideas look like a run of two. An <code>--area</code> that matches nothing on the ledger stops the run the same way.","nodes":["work"],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["### A named slug that does not resolve"]},"claim":{"kind":"code","ref":"src/commands/work.md:133"}},
+  {"t":"Each idea’s brief comes from the ledger","b":"\u003ccode>pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug &lt;slug&gt;\u003c/code> builds the brief: the title, the rationale, the citations and the human’s comment, which overrides the rationale. It is passed through unchanged. \u003ccode>/work\u003c/code> adds the file scope and any dependency the idea states, for scheduling.","nodes":["work"],"ui":{"status":"STEP 3/5"},"code":{"f":"md","m":["pnpm --silent --filter @agent-proxy/claude-server ideas prompt --slug \u003cslug>","- **File scope:** paths the idea creates or changes"]},"claim":{"kind":"code","ref":"src/commands/work.md:154"}},
+  {"t":"Ideas that do not conflict share a wave","b":"Two ideas wait for each other only when their file scopes overlap or one states it depends on the other. Everything else goes out in one wave. A dependent idea is cut from the branch it depends on.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- **Waves:** ideas that conflict with nothing else in the wave"]},"claim":{"kind":"code","ref":"src/commands/work.md:209"}},
+  {"t":"Every idea is claimed before any code","b":"\u003ccode>ideas-claim.mjs &lt;slug&gt; &lt;branch&gt;\u003c/code> claims each idea under the branch it is about to get. A second run can check a branch name with \u003ccode>git branch -r\u003c/code>. Only a \u003ccode>claimed:\u003c/code> answer is permission to build; any refusal skips the idea and names who holds it.","nodes":["work"],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["### Claim before the subagent starts","- **Only a first line starting `claimed:` is permission.**"]},"claim":{"kind":"code","ref":"src/commands/work.md:215"}},
+  {"t":"Worktrees are made here, then the wave goes out","b":"\u003ccode>/work\u003c/code> runs \u003ccode>my-command-tools worktree begin\u003c/code> once per idea. Then it sends one \u003ccode>Agent\u003c/code> call per idea in a single turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>, the brief, the lane and \u003ccode>--worktree &lt;path&gt;\u003c/code>.","nodes":["work","wt","gitwt","d1","d2"],"edges":["e_wt","e_gitwt","e_d1","e_d2"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"},{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- Run `my-command-tools worktree begin --branch <name> --bootstrap` here","One subagent per idea, `subagent_type: \"mycommand-delegate\"`"]},"claim":{"kind":"code","ref":"src/commands/work.md:190"}},
+  {"t":"Each delegate runs /task for one idea","b":"Each delegate runs <code>/task --worktree &lt;path&gt;</code> with that idea’s brief. <code>/task</code> owns the implementation, the verification, the commits and the PR. With <code>--delegate god</code> it is <code>/god</code>, which merges as well. One idea gets one branch and one PR. Only idea 1’s call is drawn.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["/task --worktree <path> --defer-checks <pass-through flags>"]},"claim":{"kind":"code","ref":"src/commands/work.md:179"}},
+  {"t":"The next wave does not wait for the checks","b":"Every idea runs with <code>--defer-checks</code>. A fresh <code>mycommand-grader</code> checks each finished idea’s report beside the next wave, and <code>my-command-tools deploy-check</code> reads the deploy of each merged one. When a check shows the code is wrong, only the ideas stacked on it that have not started are held, and one fix goes out.","nodes":["work","grader","deploy","d2"],"edges":["e_grader","e_deploy","e_d2"],"packets":[{"p":["e_grader"],"c":"req"},{"p":["e_deploy"],"c":"req"},{"p":["e_d2"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["- **Checks never hold a wave.**"]},"claim":{"kind":"code","ref":"src/commands/work.md:210"}},
+  {"t":"The PR is attached to the claim","b":"When a delegate returns its PR, <code>/work</code> claims the idea again under the same branch with the PR URL. A claim that carries a PR never goes stale while the PR waits for review.","nodes":["work","d1","d2"],"edges":["e_d1","e_d2"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["ideas-claim.mjs <slug> <branch> \"<PR url>\""]},"claim":{"kind":"code","ref":"src/commands/work.md:233"}},
+  {"t":"Each shipped idea is marked against its own PR","b":"\u003ccode>ideas-mark.mjs &lt;slug&gt; shipped \"&lt;PR url&gt;\"\u003c/code> runs once per idea, with that idea’s own PR. The closing turn says what happened to every claim, then ends with \u003ccode>RETURN /work\u003c/code>. The reply is an example.","nodes":["work"],"ui":{"status":"STEP 5/5","reply":"2 ideas built: csv-export-reports (#240), csv-export-usage (#241), both marked shipped. RETURN /work"},"code":{"f":"md","m":["~/.claude/my-command/hooks/ideas-mark.mjs \u003cslug> shipped","Say what happened to each claim:"]},"claim":{"kind":"code","ref":"src/commands/work.md:244"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

@@ -14,9 +14,21 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 - **`/correct` turns a repeated mistake into a check.** Describe the mistake, or let it find ones that happened at least twice in git history, PR review comments and `AGENTS.md`. It applies the strongest fix that works, proves the check fails on the mistake and passes on the default branch, and opens a PR. It needs no claude-proxy. See [correct](docs/features/correct.md).
 - **`/task-bootstrap` writes a feature map.** `docs/verify/features/` says how to reach, drive and prove each main feature, and every file is followed twice in the running app first. On a repo that already has a bootstrap, run it again to add only the map. See [task-bootstrap](docs/features/task-bootstrap.md#the-feature-map).
 
+- **`/god` checks its report and its deploy before it finishes.** A separate read-only agent compares each claim with what the run's calls returned, and the run checks, removes or rewords the unsupported ones. The deploy is reported as passed, failed with its step, replaced, still running or not checked. If the merged code is wrong, you get a `/god` command to copy. See [god](docs/features/god.md).
+- **`/task` checks its report's claims too.** Its PR is still open, so when the check shows the code is wrong, it fixes it once on the same branch. See [task](docs/features/task.md).
+- **`/manage` and `/work` check each unit without holding the next wave.** When a unit's code is wrong or its deploy fails, only the units that depend on it wait. One fix unit goes out, its merge is brought into the open dependent branches, and the held units then start. See [manage](docs/features/manage.md).
+
 ### Changed
 
 - **`/verify` and `/task` use the feature map.** The verifier gets the files that match the change, and `/task` updates them in the same PR when a feature changes. A repo without a map is verified as before. See [verify](docs/features/verify.md#the-feature-map).
+
+### Fixed
+
+- **Reports no longer say T3 Code removes its worktree with the thread.** T3 leaves it in place, so `/task`, `/pr` and `/god` give its path and say to remove it by hand.
+
+### Removed
+
+- **`/pr` no longer runs the `unslop` skill over the description.** Its own length and shape rules stay.
 
 ## 2026-12-23
 

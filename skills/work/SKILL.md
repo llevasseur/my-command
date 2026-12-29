@@ -35,6 +35,7 @@ the step in prose.
 **Downstream.**
 
 - `--delegate task|god` — `task` (default; stops at an open pull request) or `god` (merges into the merge target without asking). `god` must be typed, never inherited; announce that the run will merge and how many ideas.
+- `--defer-checks` — set by `$manage`, not typed: hand back the last wave's ideas with their claims and deploys unchecked, and leave this run's own summary unchecked too.
 - `--into <branch>` — the merge target forwarded to each `$god`; dropped and reported under `task`. Without it `$god` uses the default branch. It is never the cut point (`--base` is).
 - Other downstream flags (working in place, `--base <branch>`, `--draft`, `--add <list>`, and any in the task or merge workflow's flag list) pass straight through. Working in place forces serial dispatch. **`--draft` with `--delegate god` is a stop:** `$god` rejects drafts; suggest the default delegate with `--draft`.
 - Anything else is extra context.
@@ -103,7 +104,7 @@ Ideas in different repositories never conflict.
 One subagent per idea, running the resolved downstream workflow with that idea's brief and the pass-through flags as given:
 
 ```
-$task --worktree <path> <pass-through flags> <the composed brief for this idea>
+$task --worktree <path> --defer-checks <pass-through flags> <the composed brief for this idea>
 Work through absolute paths under that worktree. Do not create a worktree.
 ```
 
@@ -119,6 +120,14 @@ Only two things make one idea wait:
 Same repository, related-sounding, or same ideation run is not a conflict. Never schedule on a clean trial merge: a stacked idea merges cleanly and then references something absent from its base. When unclear, serialize.
 
 - **Waves:** ideas that conflict with nothing else in the wave or still unfinished go out together, one subagent each. Read every result before the next wave; a failure informs the next wave and never abandons running ones.
+- **Checks never hold a wave.** Each unit returns with its claims and its deploy marked as not checked yet, and this run checks them beside the next wave:
+
+  - **Claims:** for each unit that changed something, `my-command-tools claims record --unit <agent id>` prints a `brief`. Hand it word for word to a fresh read-only subagent (the grader agent where installed), started together with the next wave and not counted against the concurrency cap. A claim that is only unsupported is corrected in this run's report and holds nothing. The verb reads Claude Code transcripts only: when it refuses, report that unit's claims as not checked.
+  - **Deploy:** for each merged unit, `my-command-tools deploy-check --pr <number> --limit 0` before each wave. It reads once and does not wait.
+  - **A unit is broken** when the check shows its code is wrong, or its deploy failed. Hold every unit not yet started that depends on it, directly or through another. Leave running and independent units alone.
+  - **One fix per broken unit,** dispatched beside the next wave: `$god --defer-checks` cut from the merge target and landing on it, or `$fb --target <branch> --defer-checks` while the unit's pull request is open. Its criteria are that one claim and its evidence, and it reproduces the problem first. When it cannot, it changes nothing, the claim is corrected, and the held units are released. A failed deploy gets a fix only when the code caused it: a missing secret, a permission, or an outage goes to the user with the failed step named.
+  - **Then bring the merged fix up the chain in dependency order:** `$mc --target <branch>` for each open dependent branch, waiting for its checks again, and one full `verify` on the fixed merge target for units that had already merged on top. Never write to a branch while its own unit works on it. Held units start once the fix has merged. When the fix does not merge or `$mc` needs a human, they stay held and are reported.
+  - **At the end,** run the checks still owed together, then `deploy-check --pr <number>` for each deploy without a final result; it stops five minutes after that merge. Check this run's own added lines with `claims record --report <file>`, and pass a checked unit's statements on in their own wording. An idea held here keeps its claim until the run ends, and a merged idea whose check failed is still marked shipped against its own pull request.
 - **A dependent idea branches off the branch it depends on** (`--base <that branch>` in its brief), dispatched only after that run returned and the branch exists. Its brief says which branch it builds on and that its pull request targets it. Under `--delegate god` it is cut from the merge target, since `$god` merges and deletes the dependency's branch first.
 - **Every subagent gets a lane:** the paths it owns, and every other in-flight idea's paths it must not touch. A subagent needing a file outside its lane stops and reports. A serialized dispatch gets one too.
 - **Working in place dispatches one at a time** regardless of scope: it puts every run in one working tree. Say so in the report.

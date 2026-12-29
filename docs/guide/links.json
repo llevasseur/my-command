@@ -42,10 +42,10 @@
     "walkthrough": "ca7bf6ee0457"
   },
   "dev": {
-    "command": "84829b7081de",
-    "skill": "9921e5f57ef7",
-    "doc": "c935a9c75911",
-    "walkthrough": "728062fb395e"
+    "command": "6aaf17038a7c",
+    "skill": "cef4dfc46f3b",
+    "doc": "e26f41526080",
+    "walkthrough": "ce132c75e76d"
   },
   "diagram": {
     "command": "4dbbb90df7c7",
@@ -60,16 +60,16 @@
     "walkthrough": "d61fd3783514"
   },
   "fb": {
-    "command": "b773b181bec1",
-    "skill": "b401040cf32e",
-    "doc": "fb248e4d7bed",
+    "command": "771724f9efc6",
+    "skill": "5c6175b80214",
+    "doc": "b04652f807fb",
     "walkthrough": "dd61b4d73859"
   },
   "god": {
-    "command": "60fad0e22d0c",
-    "skill": "abc481f8cecb",
-    "doc": "1bdcc8ffa856",
-    "walkthrough": "3e80e77dc276"
+    "command": "bdb8207d23f5",
+    "skill": "fca82d6c87ce",
+    "doc": "89d3a54c181d",
+    "walkthrough": "af27cf086322"
   },
   "health": {
     "command": "20d241d7aad7",
@@ -108,10 +108,10 @@
     "walkthrough": "e39241d5e815"
   },
   "manage": {
-    "command": "c808bd216d93",
-    "skill": "9d860c2f8749",
-    "doc": "6d0da36d0a57",
-    "walkthrough": "bbe54673f85a"
+    "command": "1fed969809f9",
+    "skill": "2fc830603e6f",
+    "doc": "f6cb5c898fa1",
+    "walkthrough": "33f047b9da2d"
   },
   "mc": {
     "command": "b1e640d60347",
@@ -132,10 +132,10 @@
     "walkthrough": "50a17a0427f7"
   },
   "pr": {
-    "command": "848ca886e3ef",
+    "command": "72a1f1ff9dd9",
     "skill": "20698df892ad",
-    "doc": "e32382834f8f",
-    "walkthrough": "d8c613f15b5e"
+    "doc": "26a9bf419f2e",
+    "walkthrough": "a1dec3204ad5"
   },
   "read-tweet": {
     "command": "a4e605d92cec",
@@ -144,9 +144,9 @@
     "walkthrough": "c7308116c401"
   },
   "review": {
-    "command": "4cfd978c0881",
-    "skill": "7543fe405189",
-    "doc": "50128595733c",
+    "command": "a688341754b7",
+    "skill": "7c5071fcf254",
+    "doc": "c67a90affe01",
     "walkthrough": "421330edc7df"
   },
   "revive": {
@@ -168,10 +168,10 @@
     "walkthrough": "cadd59c4d55c"
   },
   "task": {
-    "command": "88e9bfd03392",
-    "skill": "a877a603cf1e",
-    "doc": "941796b74c84",
-    "walkthrough": "f9ef37a48b50"
+    "command": "60f1ac596ca9",
+    "skill": "89ec6a761760",
+    "doc": "efbf7402a699",
+    "walkthrough": "9e252a01d86b"
   },
   "task-bootstrap": {
     "command": "54383604034b",
@@ -213,7 +213,7 @@
   },
   "tools/state": {
     "source": "bfb39b0bf3a2",
-    "walkthrough": "3cb4cfdbec18"
+    "walkthrough": "5368f038c69a"
   },
   "tools/verify": {
     "source": "3110a3a59bdc",
@@ -254,15 +254,15 @@
     "walkthrough": "916710d04a31"
   },
   "wayfinder": {
-    "command": "da1c158372fc",
-    "skill": "7d215f73a017",
-    "doc": "6a85ecc1c867",
+    "command": "3e28da315b98",
+    "skill": "f572968c1b16",
+    "doc": "67258b3b59d3",
     "walkthrough": "a852c90bab88"
   },
   "work": {
-    "command": "b82e4c8638ef",
-    "skill": "90a2e42e2264",
-    "doc": "7e78b3978aa1",
-    "walkthrough": "719636e4ff35"
+    "command": "0b6aaff08f46",
+    "skill": "7e75437c09d9",
+    "doc": "d86146f91ed1",
+    "walkthrough": "b795d9393e54"
   }
 }

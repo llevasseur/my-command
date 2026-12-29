@@ -4,7 +4,7 @@ title: fb
 description: Implement a feedback request — a thin wrapper around task, current branch by default or a worktree of an existing branch.
 tags: [command, workflow, git]
 timestamp: 2026-07-15
-updated: 2026-12-23
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -28,6 +28,9 @@ existing branch in a fresh worktree.
   branch already carries. Composes with both modes. The feedback text becomes what the
   verifier should prove and is optional — with none, the verifier infers intent from the
   diff and the PR body. With `--no-verify` as well, the run is `/clean` and `/pr` alone.
+- `--defer-checks` — added to the `/task` call, which then leaves the
+  [claim check](../specs/run-checks.md) to the command that dispatched this run. Not typed.
+  Without it `/task` checks its report, and `fb` passes those statements on unchanged.
 - Everything after the flags is the **feedback text**.
 
 ## Behavior

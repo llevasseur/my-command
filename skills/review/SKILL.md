@@ -5,7 +5,7 @@ description: Independently review an open pull request, produce actionable feedb
 
 # Review and Apply Feedback
 
-Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, and optional focus. Resolve the PR with `gh`; never approve, comment on, or merge it.
+Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-checks` (add it to the `$fb` request, so the invoking workflow checks the claims instead), and optional focus. Resolve the PR with `gh`; never approve, comment on, or merge it.
 
 1. With `--worktree <path>`, the PR's branch is already checked out there and the invoking run owns it: confirm the branch, work by absolute path, create nothing, and tear down nothing. Otherwise, unless valid here mode targets the current branch's PR, fetch and use a fresh existing-branch worktree under `.codex/worktrees/`. Address that checkout by the absolute path the helper reported, copied byte for byte — an existing checkout entered, never a new one requested by name, and never a relative or reconstructed path. A refusal there describes how the worktree was created, so do not retry it and do not reinvent a workaround; work through absolute paths under the reported path instead.
 2. Outside here mode, give the review to a fresh reviewer subagent (the reviewer agent where installed) that did not write, clean, or open this PR, and that returns findings only. Independently inspect the PR body, full diff, repository instructions, surrounding code, and relevant checks. Verify every finding and cover correctness, regressions, security, reliability, conventions, generated output, and docs.

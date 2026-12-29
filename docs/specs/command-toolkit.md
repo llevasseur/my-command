@@ -4,7 +4,7 @@ title: Command toolkit
 description: The device-wide `my-command-tools` CLI that commands call for the deterministic git/gh plumbing of a workflow run, and how it ships with every install mode.
 tags: [process, toolkit, install, cli]
 timestamp: 2026-07-25
-updated: 2026-12-10
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -43,6 +43,8 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `jev-record start\|stop\|serve\|read\|label` | a loopback proxy between a caller and the System One endpoint, the whole of each exchange written down outside the Jev client, and `/ab`'s labelled trials in the same keep |
 | `sandbox init\|reset\|status\|destroy` | the two private GitHub repos `/ab` arms run against, generated from the fixture template, cloned, and reset to a named scenario |
 | `ab-diff` | one `/ab` arm's full diff for the blind judge: three-dot ranges joined in order, `--no-prefix`, and every name that would reveal the arm redacted |
+| `claims record\|end` | a draft report beside a record of what the run's calls did and returned, for the agent that checks its claims |
+| `deploy-check` | whether the deploy a merged PR started has passed, failed or been replaced, with a time limit counted from the merge |
 | `observer request\|freeze\|facts\|save\|card` | one finished run cut out of a Claude Code transcript for `/observer`: its request, a frozen rubric, the facts a grader needs, a scorecard whose every quote was found, and a report card page |
 | `workflow` | the repo's workflow contract, read from a never-committed file in the git common dir before the repo's own, and with `--spec` one spec folder's open clarifications, task progress and branch |
 | `doctor` | where the toolkit resolved from, what's on PATH, which clone it tracks, and which external tools this device has |
@@ -579,6 +581,25 @@ writes `scorecard.json` and `scorecard.md`. `save` returns `pass: false` with `p
 writes nothing while a quote cannot be found. `observer card` turns the saved scorecard into
 `report-card.html` and reports its `page`, `overall` letter and `letters`. The rules are in
 [Observer grading](observer.md).
+
+### `claims`
+
+`claims record --report <file>` finds the run whose call wrote that draft, in this session or one
+of its agents, and writes a folder under `~/.my-command/claims/`: `draft.md` with numbered lines,
+`record.md` with each call and its shortened result, `full-<agent>.md` with the whole calls, and
+the rules. Nothing an agent said is copied, and secrets are masked. It prints the `brief` for the
+checking agent. `--unit <agent id>` checks a run this session dispatched and uses its final message
+as the draft. A text that only that run's brief holds works too, and a text that several hold is
+refused with their ids. `--session` reads another session's run. `claims end --dir <folder>`
+deletes the folder, and refuses any path `record` did not make. The rules are in
+[Checking a run's claims and deploy](run-checks.md).
+
+### `deploy-check`
+
+`deploy-check --pr <number>` prints one `status` for the deploy of a merged PR: `passed`, `failed`,
+`replaced`, `running`, `none` or `unknown`, with `live`, a `reason`, and the `failedStep` when there
+is one. `--limit <seconds>` counts from the merge, 300 by default, and `0` reads once. `--workflow
+<file>` names a deploy that no workflow, job or step name gives away. It only reads GitHub.
 
 ### Workflow contract
 

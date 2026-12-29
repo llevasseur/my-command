@@ -164,7 +164,7 @@ Send a wave as multiple `Agent` calls in one turn, each `subagent_type: "mycomma
 …
 - Run `my-command-tools worktree begin --branch &lt;name&gt; --bootstrap` here, before composing the prompt.
 …
-Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
+Run /&lt;delegate&gt; --worktree &lt;path&gt; --defer-checks &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
 …
 ## Step 5 — Collect the wave, isolate the failures
 …
@@ -172,7 +172,9 @@ Wait for the whole wave and read every result. One failed unit never cancels its
 …
 - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
 …
-Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;`, called here, never through `--add`. Mint no key, invent no …
+**Checks never hold a wave.** Before the first dispatch, run `my-command-tools section unit-checks` and follow it. It checks each unit's claims and deploy beside the next wave, holds the units that depend on a broken one, and dispatches one fix for it. That fix is not a re-plan.
+…
+Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;`, called here, never through `--add`. Mint no key, invent no  …
 …
 ## Step 6 — Synthesize the run
 …
@@ -233,6 +235,8 @@ A behaviour a delegate has a flag for is asked for with that flag, never describ
 - **`god`** — `--here`, `--base`, `--into`, `--add`. `--sub` is accepted and redundant. **`--draft` with `god` is a Step 1 stop:** `/god` rejects it. Suggest `--delegate task -d`.
 - **`fb`** — only `--target`, filled from the goal. Every forwarded flag is dropped and listed.
 - **`work` / `work:god`** — `--here`, `--base`, `--draft`, `--add`, plus the planned `--area`. `--sub` is dropped. `--into` is dropped for `work` and kept for `work:god`. **`--draft` with `work:god` is a Step 1 stop**, as with `god`; suggest a plain `work` unit.
+
+**Every unit gets `--defer-checks`,** added here and shown in the plan: no unit waits on its own claim check or deploy, and Step 5 runs both beside the waves.
 
 **`--base` sets only the root of the branch plan:** the base for units that wait on nothing. A stacked unit is cut from the branch of the unit it depends on, so it has the interface it consumes. Under `--delegate god` a stacked unit is cut from the run's merge target instead, because `/god` merges and deletes the dependency's branch before the stacked unit is dispatched, and the merge target already carries the dependency.
 
@@ -309,7 +313,7 @@ A unit dispatched without `--worktree` sets up its own workspace.
 A unit's prompt, naming the resolved delegate:
 
 ```
-Run /&lt;delegate&gt; --worktree &lt;path&gt; &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
+Run /&lt;delegate&gt; --worktree &lt;path&gt; --defer-checks &lt;this unit's forwarded flags&gt; &lt;this unit's criteria&gt;.
 Branch: &lt;type&gt;/&lt;kebab-summary&gt;, cut from &lt;base&gt;. Own &lt;paths&gt;; do not touch &lt;paths&gt;.
 Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 ```
@@ -319,7 +323,7 @@ The flags are exactly the set the plan printed. `--base` carries this unit's bas
 An `fb` unit's workspace is made with `--existing` on `worktree begin`, since its branch exists:
 
 ```
-Run /fb --target &lt;existing branch&gt; --worktree &lt;path&gt; &lt;this unit's criteria&gt;.
+Run /fb --target &lt;existing branch&gt; --worktree &lt;path&gt; --defer-checks &lt;this unit's criteria&gt;.
 Own &lt;paths&gt;; do not touch &lt;paths&gt;.
 Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 ```
@@ -327,7 +331,7 @@ Work through absolute paths under that worktree. Do not create a worktree and do
 A `work` unit gets no workspace from here: its branches are unknown until `/work` reads the ledger, so `/work` makes each one at its own dispatch step.
 
 ```
-Run /work --area &lt;this unit's area&gt; &lt;this unit's surviving forwarded flags&gt; &lt;any extra context from the goal&gt;.
+Run /work --area &lt;this unit's area&gt; --defer-checks &lt;this unit's surviving forwarded flags&gt; &lt;any extra context from the goal&gt;.
 Own that area alone; never select an idea filed under &lt;the other units' areas&gt;.
 ```
 
@@ -343,6 +347,8 @@ Wait for the whole wave and read every result. One failed unit never cancels its
 - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
 - A unit whose retry fails is reported failed. Never re-decompose it, reroute it, or re-plan the wave.
 
+**Checks never hold a wave.** Before the first dispatch, run `my-command-tools section unit-checks` and follow it. It checks each unit's claims and deploy beside the next wave, holds the units that depend on a broken one, and dispatches one fix for it. That fix is not a re-plan.
+
 Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/ticket link &lt;blocker key&gt; blocks &lt;blocked key&gt;`, called here, never through `--add`. Mint no key, invent no edge, skip keyless edges silently, and let no failed link stop the run.
 
 Then dispatch the next wave.
@@ -355,7 +361,8 @@ A subagent's report is never the outcome; end with one summary naming, per unit:
 - the branch, and its base when not the root base;
 - the PR (for a `work` unit, one line per idea with its slug);
 - the verify verdict and tier the unit reported, or that verify was skipped;
-- the outcome: shipped, merged, failed with its cause, or not dispatched.
+- its claims and its deploy, as the `unit-checks` section reports them, with any fix and its PR;
+- the outcome: shipped, merged, failed with its cause, held with the reason, or not dispatched.
 
 Then one line for the run: units, how many landed, what is left for a human. Name every unit that merged with a red verify verdict, with its PR. Name every dropped flag and its units.
 
@@ -386,7 +393,7 @@ Either way:
 &lt;!-- /include-block --&gt;
 </script>
 
-<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","d1":"../index.html#/agents/mycommand-delegate","d2":"../index.html#/agents/mycommand-delegate","d3":"../index.html#/agents/mycommand-delegate","task":"../index.html#/task","ticket":"../index.html#/ticket"}</script>
+<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","d1":"../index.html#/agents/mycommand-delegate","d2":"../index.html#/agents/mycommand-delegate","d3":"../index.html#/agents/mycommand-delegate","task":"../index.html#/task","ticket":"../index.html#/ticket","grader":"../index.html#/agents/mycommand-grader","deploy":"../index.html#/tools/deploy-check"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
@@ -407,6 +414,8 @@ const NODES = [
   {"id":"d3","label":"mycommand-delegate · unit 3","kind":"agent","x":769,"y":344},
   {"id":"task","label":"/task","kind":"command","x":120,"y":220},
   {"id":"ticket","label":"/ticket","kind":"command","x":231,"y":96},
+  {"id":"grader","label":"mycommand-grader","kind":"agent","x":880,"y":282},
+  {"id":"deploy","label":"my-command-tools deploy-check","kind":"verb","x":125,"y":282},
 ];
 const EDGES = [
   {"id":"e_state","from":"manage","to":"state","label":"state"},
@@ -417,17 +426,21 @@ const EDGES = [
   {"id":"e_d3","from":"manage","to":"d3","label":"Agent"},
   {"id":"e_task","from":"d1","to":"task","label":"/task --worktree"},
   {"id":"e_ticket","from":"manage","to":"ticket","label":"link A blocks B"},
+  {"id":"e_grader","from":"manage","to":"grader","label":"Agent: brief"},
+  {"id":"e_deploy","from":"manage","to":"deploy","label":"--limit 0"},
 ];
 const STEPS = [
-  {"t":"The goal and the delegate are settled first","b":"\u003ccode>my-command-tools state\u003c/code> gives the default branch, which is the root base unless \u003ccode>--base\u003c/code> names another. The delegate named by \u003ccode>--delegate\u003c/code> (\u003ccode>/task\u003c/code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Fewer than three units is not worth orchestrating"]},"claim":{"kind":"code","ref":"src/commands/manage.md:63"}},
-  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","Three to eight units."]},"claim":{"kind":"code","ref":"src/commands/manage.md:79"}},
-  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. \u003ccode>--dry-run\u003c/code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give each unit a lane"]},"claim":{"kind":"code","ref":"src/commands/manage.md:93"}},
-  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `my-command-tools worktree begin --branch <name> --bootstrap` here"]},"claim":{"kind":"code","ref":"src/commands/manage.md:117"}},
-  {"t":"A whole wave goes out in one turn","b":"The wave is several \u003ccode>Agent\u003c/code> calls in one assistant turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as multiple `Agent` calls in one turn","Run /\u003cdelegate> --worktree \u003cpath>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:106"}},
-  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:128"}},
-  {"t":"A failed unit does not sink its siblings","b":"\u003ccode>/manage\u003c/code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave and read every result.","- Retry at most once"]},"claim":{"kind":"code","ref":"src/commands/manage.md:156"}},
-  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a \u003ccode>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;\u003c/code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["`/ticket link \u003cblocker key> blocks \u003cblocked key>`"]},"claim":{"kind":"code","ref":"src/commands/manage.md:162"}},
-  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict and the outcome. It names every unit that merged with a red verdict. \u003ccode>/manage\u003c/code> never batch-merges the branches onto \u003ccode>main\u003c/code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["A subagent's report is never the outcome","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:168"}},
+  {"t":"The goal and the delegate are settled first","b":"\u003ccode>my-command-tools state\u003c/code> gives the default branch, which is the root base unless \u003ccode>--base\u003c/code> names another. The delegate named by \u003ccode>--delegate\u003c/code> (\u003ccode>/task\u003c/code> by default) is resolved from what is installed. Flags it cannot take are dropped and written down. A goal of fewer than three units goes straight to the delegate.","nodes":["manage","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/manage add CSV export to the reports, usage and billing pages","status":"STEP 1/7"},"code":{"f":"md","m":["1. `my-command-tools state`","4. Fewer than three units is not worth orchestrating"]},"claim":{"kind":"code","ref":"src/commands/manage.md:65"}},
+  {"t":"The goal becomes three to eight units","b":"Each unit gets five facts before anything is spawned: the command it runs, its branch and base, the files it touches, what it depends on, and its model when the repo assigns one. Here the example goal splits into three units, one per page.","nodes":["manage"],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Read the repo enough to know what each unit touches","Three to eight units."]},"claim":{"kind":"code","ref":"src/commands/manage.md:81"}},
+  {"t":"Units are batched into waves by file scope","b":"Only two things make a unit wait for another: overlapping file scopes, or a stated dependency. Everything else goes out together. Each unit gets a lane, the paths it owns and the paths it must not touch, and the graph goes into the harness task list. \u003ccode>--dry-run\u003c/code> prints the plan and stops here.","nodes":["manage"],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["- **File-scope overlap.**","Give each unit a lane"]},"claim":{"kind":"code","ref":"src/commands/manage.md:95"}},
+  {"t":"Each unit’s worktree is made here, before its subagent exists","b":"<code>/manage</code> runs <code>my-command-tools worktree begin --branch &lt;name&gt; --bootstrap</code> once per unit and hands each unit the <code>path</code> as <code>--worktree</code>. A unit never makes or enters its own worktree, because its siblings run concurrently and could not learn from a mistake it makes.","nodes":["manage","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["- Run `my-command-tools worktree begin --branch <name> --bootstrap` here"]},"claim":{"kind":"code","ref":"src/commands/manage.md:119"}},
+  {"t":"A whole wave goes out in one turn","b":"The wave is several \u003ccode>Agent\u003c/code> calls in one assistant turn, each with \u003ccode>subagent_type: \"mycommand-delegate\"\u003c/code>. The topology is a star: workers talk only to this session. Each prompt carries the invocation, the branch, the lane and the worktree, and nothing else.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["e_d1"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Send a wave as multiple `Agent` calls in one turn","Run /\u003cdelegate> --worktree \u003cpath>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:108"}},
+  {"t":"Each delegate runs its own /task","b":"A delegate runs one invocation of one command. By default that is <code>/task --worktree &lt;path&gt;</code>, which owns the implementation, the commits and the PR. Only unit 1’s call is drawn; the other two run the same way. <code>/manage</code> implements nothing itself.","nodes":["d1","task"],"edges":["e_task"],"packets":[{"p":["e_task"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["Run /<delegate> --worktree <path>"]},"claim":{"kind":"code","ref":"src/commands/manage.md:130"}},
+  {"t":"A failed unit does not sink its siblings","b":"\u003ccode>/manage\u003c/code> waits for the whole wave and reads every result. A failed unit gets its cause recorded and at most one retry, and only when a retry could change the result. Four successes and one stated failure is a good outcome. The failure shown is an example.","nodes":["manage","d1","d2","d3"],"edges":["e_d1","e_d2","e_d3"],"packets":[{"p":["-e_d1"],"c":"res"},{"p":["-e_d2"],"c":"res"},{"p":["-e_d3"],"c":"err"}],"ui":{"error":"unit 3 failed: billing export test timed out; retried once","status":"STEP 5/7"},"code":{"f":"md","m":["Wait for the whole wave and read every result.","- Retry at most once"]},"claim":{"kind":"code","ref":"src/commands/manage.md:158"}},
+  {"t":"The next wave does not wait for the checks","b":"Every unit gets <code>--defer-checks</code>, so it returns as soon as its PR is open or merged. A fresh <code>mycommand-grader</code> then checks each unit’s report, dispatched in the same turn as the next wave. <code>my-command-tools deploy-check --limit 0</code> reads each deploy once and waits for nothing. A dependent unit needs the merge, not the checks.","nodes":["manage","grader","deploy","d2","d3"],"edges":["e_grader","e_deploy","e_d2","e_d3"],"packets":[{"p":["e_grader"],"c":"req"},{"p":["e_deploy"],"c":"req"},{"p":["e_d2"],"c":"req"},{"p":["e_d3"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["**Checks never hold a wave.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:164"}},
+  {"t":"A broken unit holds what depends on it, and gets one fix","b":"When a check shows that a unit’s code is wrong, or its deploy fails, only the units that depend on it and have not started are held. One fix unit goes out beside the next wave and reproduces the problem first. Its merge is brought into each open dependent branch with <code>/mc</code>, and then the held units start. Running and independent units carry on. The failure shown is an example.","nodes":["manage","grader","d1"],"edges":["e_grader","e_d1"],"packets":[{"p":["-e_grader"],"c":"err"},{"p":["e_d1"],"c":"req"}],"ui":{"status":"STEP 5/7","error":"unit 1: the export drops the last row; unit 4 held, fix dispatched"},"code":{"f":"md","m":["**Checks never hold a wave.**"]},"claim":{"kind":"code","ref":"src/commands/manage.md:164"}},
+  {"t":"Dependencies become Jira links","b":"Each edge in the wave graph becomes a \u003ccode>/ticket link &lt;blocker&gt; blocks &lt;blocked&gt;\u003c/code>, but only where both units carry an issue key. A keyless edge is skipped without a report, and a failed link never stops the run. Then the next wave goes out.","nodes":["manage","ticket"],"edges":["e_ticket"],"packets":[{"p":["e_ticket"],"c":"req"}],"ui":{"status":"STEP 5/7"},"code":{"f":"md","m":["`/ticket link \u003cblocker key> blocks \u003cblocked key>`"]},"claim":{"kind":"code","ref":"src/commands/manage.md:166"}},
+  {"t":"One synthesis, then the closing turn","b":"Subagent reports are not the deliverable. The closing turn names, per unit, the command and its flags, the branch, the PR, the verify verdict, the claims checked, the deploy and the outcome. It names every unit that merged with a red verdict. \u003ccode>/manage\u003c/code> never batch-merges the branches onto \u003ccode>main\u003c/code>. The reply is an example.","nodes":["manage"],"ui":{"status":"STEP 7/7","reply":"3 units, 2 PRs open (#221, #222), 1 failed after one retry: billing export test timed out. RETURN /manage"},"code":{"f":"md","m":["A subagent's report is never the outcome","**Never batch-merge the resulting branches"]},"claim":{"kind":"code","ref":"src/commands/manage.md:172"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

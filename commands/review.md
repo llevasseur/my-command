@@ -1,6 +1,6 @@
 ---
 description: Independently review an open PR, check each finding against the code, and apply the valid ones via /my-command:fb
-argument-hint: "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>]"
+argument-hint: "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>] [--defer-checks]"
 ---
 
 Review an open PR independently, check what the review finds, then apply the findings that hold. By default, spawn a **fresh** agent so it has no prior investment in the PR's approach and reviews the diff cold. With `--here`, do the review yourself; the caller is asserting that you are already the fresh, independent agent.
@@ -19,6 +19,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 - `--target <PR-number-or-branch>` / `-t <PR-number-or-branch>` — review this PR/branch instead of the one associated with the current branch. Anything accepted by `gh pr view <target>` works (PR number, branch name, or PR URL).
 - `--here` / `-h` — review the current branch's own PR **yourself**, in the current checkout. Do not create a worktree and do not spawn a review agent; this mode expects that you are already running as a fresh, independent agent. It is only valid without `--target`, because reviewing another branch in place would mean checking it out over whatever is already here. If both `--target` and `--here` are given, `--target` wins: ignore `--here`, use the default fresh-worktree/fresh-agent flow, and say why.
 - `--worktree <path>` — the PR's branch is already checked out at `<path>`, and whoever invoked this run owns that checkout. Review and fix there by absolute path, create nothing, and tear down nothing. The reviewer is still a fresh `mycommand-reviewer`. Set by an invoking command such as `/my-command:god`, not typed. It wins over `--here`.
+- `--defer-checks` — added to the Step 4 `/my-command:fb` line, so the command that invoked this one checks the claims instead. Not typed.
 - Anything else left over after flags is extra context for the reviewer, not a separate step.
 
 ## Step 1 — Resolve the target PR

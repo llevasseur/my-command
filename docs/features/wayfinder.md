@@ -49,6 +49,9 @@ charting operations (start, add task, complete, close) ignore them.
   Absent the flag it is the repo's default branch from the toolkit's `state`
   verb — the behaviour every campaign had before the flag existed. Neither
   `main` nor any named branch is hardcoded on either path.
+- `--defer-checks` — added to the ticket's `/task` or `/god` line, which then leaves its
+  [claim check and deploy check](../specs/run-checks.md) to the command that dispatched this
+  run. Set by [dev](dev.md), not typed.
 - `--unattended` — authorise this run to merge the PRs it opens, and route ticket
   execution to [`/god`](god.md) instead of [`/task`](task.md). **Must be typed on
   the invocation that acts.** No operation infers it — not from a command that

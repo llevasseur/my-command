@@ -5,7 +5,7 @@ description: Implement feedback through the task workflow on the current branch 
 
 # Apply Feedback
 
-Parse `--target <branch>` / `-t <branch>`, `--worktree <path>`, and `--no-implement`, and treat the remaining prompt as task criteria.
+Parse `--target <branch>` / `-t <branch>`, `--worktree <path>`, `--no-implement`, and `--defer-checks`, and treat the remaining prompt as task criteria.
 
 - With `--worktree <path>`, the checkout already exists and belongs to whoever
   dispatched this run: make none of your own, work through absolute paths beneath
@@ -34,7 +34,10 @@ Parse `--target <branch>` / `-t <branch>`, `--worktree <path>`, and `--no-implem
   This flag lives here rather than on the task workflow because only
   this workflow checks an existing branch out into a worktree.
 
-Never create a missing target branch. The `$task` workflow owns implementation, verification, commits, `$clean`, `$pr`, and safe worktree teardown. Report the branch before work and the PR number and URL at completion.
+- With `--defer-checks`, add it to the `$task` call, which then leaves the claim
+  check to the workflow that dispatched this run.
+
+Never create a missing target branch. The `$task` workflow owns implementation, verification, commits, `$clean`, `$pr`, and safe worktree teardown. Report the branch before work and the PR number and URL at completion. `$task` has checked its report's claims: pass its statements on without making them stronger, and take anything added here from a command's output.
 
 ## Closing turn
 

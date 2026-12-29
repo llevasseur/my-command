@@ -67,13 +67,6 @@ Write the PR description — what changed and why, grouped logically. No filler,
 **The test for any line: would a reviewer who never saw the request act differently for having read it?** If not, it is not a shorter bullet — it is a deleted one.
 <!-- /include-block -->
 
-### Cut the slop before publishing
-
-Once the body file exists, run the **`unslop` skill** over it with the `Skill` tool, then apply what it returns to the file. This is a required pass, not a polish step you may decide the draft did not need.
-
-- **`unslop` is a skill, not a slash command.** It does not appear in a `ls ~/.claude/commands/` listing, and its absence from that listing is not evidence it is unavailable. Invoke it with the `Skill` tool and read the result.
-- **It is device-local at `~/.claude/skills/unslop`, not shipped in this repo's `skills/` directory**, so this step is conditional: if it is genuinely not installed there, skip it and **say so in the report**. Never substitute a hand-rolled rewrite and call it the pass.
-
 ### Count before you publish
 
 Run this over the body file immediately before the `my-command-tools pr` call, and **state the four numbers in the run's report**. A rule that is checked survives; a rule that is only stated does not.
@@ -120,12 +113,12 @@ If this session is running in a git worktree (`worktree: true` from step 1), tea
 - **Invoked inline by a command that owns the worktree? Skip it too.** Without `--sub`, `/task` runs `/clean` + `/pr` inline, so you're in the very session that created the worktree and `ExitWorktree` would not refuse — but teardown is still that command's Step 3, immediately after you return, and it has a push check to run first. Report the PR and leave the workspace alone.
 - **Otherwise remove it** — the branch is already pushed, so dropping the local copy keeps the branch checkout-able later without losing work. Call the `ExitWorktree` tool with `action: "remove"` **and** `discard_changes: true` in the same call. Expect this task's commits to live on the worktree — step 4 pushed them, so force-removing discards only the redundant local copy, not the remote branch. Passing `discard_changes: true` up front avoids the refuse-then-retry round-trip.
 - **If `ExitWorktree` refuses because this session doesn't own the worktree**, don't retry `remove`. <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include --> This is the `/fb --target` and `/review` flow, where the worktree was entered rather than created.
-- **A worktree T3 Code made for this thread** (`t3_worktree_status` reports `attached: true` at this path): leave it. The thread is still bound to it, and it goes away with the thread.
+- **A worktree T3 Code made for this thread** (`t3_worktree_status` reports `attached: true` at this path): leave it, because the thread is still bound to it. T3 does not remove it when the thread is deleted, so report its path as still there, to be removed by hand.
 - If NOT in a worktree, skip this step entirely (do not touch the working tree).
 
 ## Step 6 — Report back
 
-Report back the PR number and URL, together with the four counts from step 3 and whether the `unslop` pass ran or was skipped for want of the skill. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+Report back the PR number and URL, together with the four counts from step 3. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Notes
 
