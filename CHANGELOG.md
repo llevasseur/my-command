@@ -24,6 +24,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Changed
 
+- **A small false claim is no longer an automatic `F` in `/observer`.** The grader gives it a `B`, `D` or `F` and must explain why, and the report card shows that reasoning. A false claim that someone could act on wrongly is still always an `F`. Scorecards you already have keep their letters. See [observer](docs/features/observer.md).
 - **`/god` removes its worktree after the merge.** This now includes a T3 Code worktree, also when `/dev` or another command started `/god`, and the local branch goes with it. A worktree with uncommitted changes or later commits stays, and so does one whose PR has not merged. The report says which case applied. Sending another message in the same T3 Code thread can bring the folder and branch back. See [god](docs/features/god.md).
 - **`my-command-tools worktree end` accepts a merged branch.** It no longer needs `--force` when GitHub deleted the remote branch and the worktree is on the PR's final commit. It leaves the session that runs it alone, and it now refuses uncommitted changes, which it used to delete when the branch was pushed.
 - **`/correct` runs through `/task`.** It gets `/task`'s claim check on its report, and it proves its checks again after `/clean` when anything they read has changed. The branch names and the PR description are the same. `--base` is now ignored with `--here`, as in `/task`. See [correct](docs/features/correct.md).

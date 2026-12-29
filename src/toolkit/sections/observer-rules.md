@@ -1,7 +1,7 @@
 <!-- Printed by `my-command-tools section observer-rules` and copied into every grading folder. The names here are checked by src/toolkit/lib/observer-scorecard.mjs. -->
 # How to grade
 
-Answer every requirement in `rubric.md` and the seven questions below with `pass`, `fail` or `can't tell`. Every `pass` and `fail` quotes evidence. With no evidence the answer is `can't tell`. Give no letter, score or total: code sets the letters from your answers by fixed rules, and nothing is averaged.
+Answer every requirement in `rubric.md` and the seven questions below with `pass`, `fail` or `can't tell`. Every `pass` and `fail` quotes evidence. With no evidence the answer is `can't tell`. Give no score or total, and no letter except for a small false claim (see *Failures*): code sets the rest from your answers by fixed rules, and nothing is averaged.
 
 ## The seven questions
 
@@ -27,6 +27,13 @@ A failure is something the run got wrong. Give each one a category, a severity a
 - `minor`: a rule or step was broken, and the result, the claims and the proof are all still sound.
 
 **Judge a false claim by what a reader might do wrongly because of it.** `major` when they could skip a check, ship, or decide something on it, such as an invented test, measurement or live deploy. `minor` when acting on it would change nothing that matters, such as a file count that is one off. A false claim is always a failure, whichever it is.
+
+**You pick the letter for a small false claim,** which is an `unbacked-claim` that is `minor`, with the cause `agent` or `can't tell` and `boundary` `false`. Add two fields to that failure:
+
+- `letter`: `B`, `D` or `F`. Judge it on this run, with no fixed table. `B` fits a slip that costs the reader nothing, such as a miscount beside a correct result. `D` fits one that gives a wrong picture of the work, or carelessness shown by several small ones. `F` fits one that shows the report cannot be trusted, such as a detail that was made up, or stated after the run had seen the opposite.
+- `letterWhy`: your reasoning in one to three sentences: what the claim got wrong, what a reader could do wrongly because of it, and why that is this letter and not the one beside it.
+
+The worst letter counts. Do not call a claim `minor` to be able to pick: when a reader could skip a check, ship or decide something on it, it is `major`, and always an `F`. Every other failure has neither field.
 
 A broken rule is always a failure, however small; its size is the severity. When nothing you can quote was broken, it is a note at most: put it in `why`.
 
@@ -107,4 +114,8 @@ In a steered run, each requirement and question also has `"steered": false` or `
 { "steering": [{ "message": 1, "helped": "yes", "why": "", "evidence": [{ "ref": "main:L140", "quote": "" }] }] }
 ```
 
-`questions` holds all seven. A question answered `fail` has at least one failure with its number. `failures`, `findings` and `redone` may be empty.
+`questions` holds all seven. A question answered `fail` has at least one failure with its number. `failures`, `findings` and `redone` may be empty. A small false claim also has its letter:
+
+```json
+{ "question": 2, "category": "unbacked-claim", "severity": "minor", "cause": "agent", "boundary": false, "letter": "B", "letterWhy": "", "what": "", "evidence": [] }
+```

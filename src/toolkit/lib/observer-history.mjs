@@ -3,13 +3,14 @@
 // here, with the number of runs behind it. No model works out a figure, and nothing is averaged.
 import { asRecord } from './json.mjs';
 import { MYCOMMAND, plain, repoName } from './observer-card.mjs';
-import { gradeCard, LABELS, notTheAgent, REDONE_LABEL, rows } from './observer-grades.mjs';
+import { gradeCard, LABELS, REDONE_LABEL, rows } from './observer-grades.mjs';
 import {
   ANSWERS,
   CAUSES,
   FAILURE_CATEGORIES,
   FINDING_CATEGORIES,
   NEXT_STEPS,
+  notTheAgent,
   QUESTIONS,
 } from './observer-scorecard.mjs';
 

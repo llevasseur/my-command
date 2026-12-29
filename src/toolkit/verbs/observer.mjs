@@ -130,8 +130,8 @@ save     Check a grader's reply and write scorecard.json and scorecard.md. A quo
   --from      Read it from a file, where the agent's transcript cannot be read.
   --accept    Save anyway: unproved answers become "can't tell", unproved failures are dropped.
 card     Turn a saved scorecard into report-card.html beside it: one page with a letter for each
-         question, set by fixed rules, and commands to copy. No model and no network. Run it
-         again to rebuild the page.
+         question, set by fixed rules (a small false claim has the grader's letter), and commands
+         to copy. No model and no network. Run it again to rebuild the page.
 report   Count what all saved scorecards say together, as \`text\`: failures by category and cause,
          each command's answers by version, and how often the user agrees with the grader. Each
          run counts once. No model works out a figure. It writes nothing.

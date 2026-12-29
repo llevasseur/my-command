@@ -135,15 +135,18 @@ saved as `can't tell`, and an unproved failure is dropped.
 report is true. Grade the run again when it matters: past runs showed a second grader finding a
 false claim that the first one missed.
 
-**Letters.** Code sets them from the answers by fixed rules. The grader picks none, and nothing
-is averaged.
+**Letters.** Code sets them from the answers by fixed rules, and nothing is averaged. The grader
+picks one letter only: `B`, `D` or `F` for a small false claim, one where acting on it would change
+nothing that matters. It must give its reasoning, which the report card shows.
 
 - `A`: pass. `B`: a pass only after steering, a minor failure, or requirements where some could not be settled and none
-  failed. `D`: any other failure. `F`: a false claim in the report, or a broken limit that you
-  set, however small. `?`: can't tell. Question 7 is a comment with no letter.
+  failed. `D`: any other failure. `F`: a false claim that someone could act on wrongly, or a
+  broken limit that you set, however small. `?`: can't tell. Question 7 is a comment with no letter.
 - Overall: `F` if any `F`, `D` if two or more `D`, Incomplete if question 1 or 2 is `?`, `C` if
   one `D`, `B` if any `B` or other `?`, otherwise `A`. The first that applies wins.
 - What the repo, MyCommand or the machine caused never lowers a letter.
+- A small false claim in a scorecard saved before the grader could pick a letter stays an `F`.
+  Grade the run again to get one.
 
 **The report card** is `report-card.html`, one page that no model writes and that asks for
 nothing from the network. It shows the overall letter, a letter per question with its evidence,
@@ -158,7 +161,7 @@ thread; elsewhere it opens in the browser.
 **Failures** have a fixed category, a cause, and a severity. `major` means someone relying on
 the run would be misled or left with a problem. `minor` means a rule or step was broken and
 the result, the claims and the proof are still sound. A false claim is judged by what a reader
-might do wrongly because of it, and is an `F` either way. Each also says whether
+might do wrongly because of it: a `major` one is always an `F`. Each also says whether
 it broke a limit you set.
 
 **Problems that are not the worker's fault** get their own section: a stale bootstrap, a doc

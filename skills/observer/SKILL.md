@@ -5,7 +5,7 @@ description: Grade a Claude Code workflow run that already finished — freeze a
 
 # Grade a Finished Run
 
-Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged.
+Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules, with one exception: the grader picks the letter for a small false claim and must give its reasoning. Nothing is averaged.
 
 Parse the flags. Only Claude Code transcripts are read; a Codex session cannot be graded.
 
@@ -91,7 +91,7 @@ Read `scorecard.md` and report from it, with the letters from step 5:
 
 1. The overall letter and the outcome in one sentence.
 2. The seven questions, each with its answer, its letter, and a short reason. Question 7 has no letter.
-3. Each failure, with its category, severity, cause, and quote.
+3. Each failure, with its category, severity, cause, and quote. For a small false claim, also the letter the grader gave it and why.
 4. For a run that was steered in Claude Code: each message, whether it helped, and what was right only after one.
 5. What was not the worker's fault: findings caused by MyCommand, the repository, or the environment. "None" is a normal answer.
 6. The scorecard's suggestions, at most three, each with its next step. Run none of them. An agent's mistake seen once is a note.
