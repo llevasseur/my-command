@@ -2,7 +2,7 @@
 // (never commit on the default branch, never stage the whole tree) are proven rather
 // than assumed.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -421,6 +421,49 @@ test('worktree end reaps by default and --no-reap opts out', () => {
   assert.equal(alive(doomed), false);
 });
 
+test('worktree end spares the session it runs in and still stops a server that session started', () => {
+  const { dir, git } = repo();
+  git(['branch', 'feat/session']);
+  const tree = /** @type {{ path: string }} */ (
+    worktree(ctx(dir, ['begin'], { branch: 'feat/session', existing: true }))
+  );
+  // The shape T3 Code gives a session: an agent, a watchdog in its process
+  // group which names the worktree and is the agent's child, and one group for each shell call.
+  const agent = `
+    const { spawn, spawnSync } = require('node:child_process');
+    const [cli, tree] = process.argv.slice(1);
+    const idle = ['-e', 'setTimeout(() => {}, 60000)', tree];
+    const watchdog = spawn(process.execPath, idle, { stdio: 'ignore' });
+    const server = spawn(process.execPath, idle, { stdio: 'ignore', detached: true });
+    const listed = () => spawnSync('ps', ['-eo', 'pid=,command='], { encoding: 'utf8' }).stdout;
+    const shown = (pid) => listed().split('\\n').some((l) => l.trim().startsWith(pid + ' ') && l.includes(tree));
+    while (!shown(watchdog.pid) || !shown(server.pid)) spawnSync('sleep', ['0.05']);
+    const call = spawn(process.execPath, [cli, 'worktree', 'end', '--branch', 'feat/session', '--force'], {
+      detached: true, stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    let out = '';
+    call.stdout.on('data', (d) => { out += d; });
+    call.on('close', () => {
+      const { removed, reaped } = JSON.parse(out);
+      const spared = watchdog.exitCode === null && watchdog.signalCode === null;
+      watchdog.kill('SIGKILL');
+      console.log(JSON.stringify({ removed, reaped: reaped.map((p) => p.pid), server: server.pid, spared }));
+      process.exit(0);
+    });
+  `;
+  const cli = new URL('../cli.mjs', import.meta.url).pathname;
+  const r = spawnSync(process.execPath, ['-e', agent, cli, tree.path], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const seen = JSON.parse(r.stdout);
+  assert.equal(seen.removed, true);
+  assert.equal(seen.spared, true);
+  assert.deepEqual(seen.reaped, [seen.server]);
+});
+
 /**
  * A repo whose `branch` carries a bootstrap declaring `stop`. `stop` is given the path of a
  * marker file outside the repo, so what it writes outlives the removed worktree.
@@ -609,6 +652,71 @@ test('worktree end leaves the screenshots in place when it refuses to remove', (
 
   assert.throws(() => worktree(ctx(dir, ['end'], { branch: 'feat/unpushed' })), /not on origin/);
   assert.equal(readFileSync(join(tree.shotsDir, 'home.png'), 'utf8'), 'still being worked on\n');
+});
+
+/**
+ * A worktree as a squash merge leaves it: its commit was pushed, and GitHub has since deleted
+ * the remote branch.
+ */
+function mergedWorktree() {
+  keep();
+  const { dir, git } = repoWithOrigin();
+  git(['branch', 'feat/landed']);
+  const tree = begun(worktree(ctx(dir, ['begin'], { branch: 'feat/landed', existing: true })));
+  const inTreeGit = (/** @type {string[]} */ args) =>
+    execFileSync('git', args, { cwd: tree.path, encoding: 'utf8' }).trim();
+  writeFileSync(join(tree.path, 'landed.ts'), 'export const landed = 1;\n');
+  inTreeGit(['add', 'landed.ts']);
+  inTreeGit(['commit', '-qm', 'landed']);
+  inTreeGit(['push', '-q', 'origin', 'HEAD']);
+  git(['push', '-q', 'origin', '--delete', 'feat/landed']);
+  const end = () =>
+    /** @type {{removed: boolean, pushed: boolean, mergedPr: number | null}} */ (
+      /** @type {unknown} */ (worktree(ctx(dir, ['end'], { branch: 'feat/landed' })))
+    );
+  return { tree, inTreeGit, end, head: inTreeGit(['rev-parse', 'HEAD']) };
+}
+
+/** What `gh pr list --json number,headRefOid` prints. @param {string[]} heads */
+const mergedWith = (...heads) => JSON.stringify(heads.map((headRefOid, i) => ({ number: 236 - i, headRefOid })));
+
+test('worktree end removes a merged branch GitHub already deleted, on the PR’s final commit', () => {
+  const { tree, end, head } = mergedWorktree();
+  withGh(mergedWith('0'.repeat(40), head), () => {
+    const r = end();
+    assert.deepEqual([r.removed, r.pushed, r.mergedPr], [true, false, 235]);
+  });
+  assert.equal(existsSync(tree.path), false);
+});
+
+test('worktree end refuses a commit made after the merge', () => {
+  const { tree, inTreeGit, end, head } = mergedWorktree();
+  inTreeGit(['commit', '-qm', 'later', '--allow-empty']);
+  withGh(mergedWith(head), () => assert.throws(end, /not on origin and it is not the final commit of merged PR #236/));
+  assert.equal(existsSync(tree.path), true);
+});
+
+test('worktree end refuses when the PR is not merged or cannot be read', () => {
+  const { tree, end } = mergedWorktree();
+  withGh('[]', () => assert.throws(end, /the branch has no merged PR/));
+  withGh('HTTP 502', () => assert.throws(end, /its PR could not be read/));
+  assert.equal(existsSync(tree.path), true);
+});
+
+test('worktree end refuses uncommitted changes, whether the branch is merged or pushed', () => {
+  const { tree, inTreeGit, end, head } = mergedWorktree();
+  writeFileSync(join(tree.path, 'notes.md'), 'not committed\n');
+  withGh(mergedWith(head), () => assert.throws(end, /uncommitted changes/));
+  inTreeGit(['push', '-q', 'origin', 'HEAD']);
+  withGh('[]', () => assert.throws(end, /uncommitted changes/));
+  assert.equal(readFileSync(join(tree.path, 'notes.md'), 'utf8'), 'not committed\n');
+});
+
+test('worktree end does not take a stray screenshot for an uncommitted change', () => {
+  const { tree, end, head } = mergedWorktree();
+  mkdirSync(inTree(tree.path), { recursive: true });
+  writeFileSync(join(inTree(tree.path), 'home.png'), 'png\n');
+  withGh(mergedWith(head), () => assert.equal(end().removed, true));
 });
 
 /** A repo whose `main` is pushed to a real bare `origin`, still checked out on `main`. */

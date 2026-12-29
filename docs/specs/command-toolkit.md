@@ -660,8 +660,16 @@ failure a workflow run has actually hit:
 - `commit` refuses the default branch, and refuses `.` / `-A` / `--all`-style
   whole-tree staging. Paths are always explicit, so carryover files from a dirty
   checkout or a shared worktree stay put.
-- `worktree end` refuses to remove a worktree whose HEAD isn't on `origin`, unless
-  `--force`. Unpushed work is not discarded by accident.
+- `worktree end` refuses to remove a worktree with uncommitted changes, or whose HEAD
+  isn't on `origin`, unless `--force`. Unpushed work is not discarded by accident. GitHub
+  deletes the remote branch at merge, so HEAD also passes when it is exactly the final
+  commit of the branch's merged PR, reported as `mergedPr`. A later commit, or a PR that
+  cannot be read, still refuses.
+- `worktree end` and `worktree reap` never stop the session they run in: this process, its
+  ancestors, and any process that shares a process group with an ancestor. T3 Code starts an
+  agent beside a watchdog that names the worktree and is the agent's child, so ancestry
+  alone missed it. A shell call gets its own process group, so a dev server the session
+  started is still stopped.
 - `worktree begin` refuses an existing branch unless `--existing` is given, so a run
   that meant to check out someone's pushed work can never start a fresh branch over
   the top of it.
@@ -979,7 +987,13 @@ with `allowJs` + `checkJs` + `noEmit`, run as `pnpm run check:toolkit`.
       nothing; with no such checkout it fails naming the branch.
 - [ ] `worktree begin` run from inside another worktree places the new one under the main
       checkout, not inside the worktree it ran from.
-- [ ] `worktree end` refuses a worktree with unpushed commits absent `--force`.
+- [ ] `worktree end` refuses a worktree with unpushed commits or uncommitted changes absent
+      `--force`.
+- [ ] `worktree end` removes a worktree whose remote branch is gone when HEAD is the final
+      commit of its merged PR, and refuses when HEAD is any other commit or the PR cannot be
+      read.
+- [ ] `worktree end` leaves its own session and that session's process group running, and
+      stops a dev server the session started.
 - [ ] `worktree end` runs the run contract's `stop` inside the worktree before the reap,
       reports it as `stopped`, removes the worktree even when `stop` fails, and skips it
       under `--no-stop` and `--no-reap`.

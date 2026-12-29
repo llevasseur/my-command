@@ -517,7 +517,8 @@ function begin(ctx, cwd) {
 //
 // This verb does not move the caller's working directory: in Claude Code that is
 // EnterWorktree/ExitWorktree's job. `begin` prepares the checkout and hands back the
-// path to enter; `end` verifies the work is on origin before removing the local copy.
+// path to enter; `end` verifies the work is on origin, or in a merged PR, before removing
+// the local copy.
 // `end` also runs the repo's own `stop` from its run contract, then stops the processes
 // still running out of the worktree; `reap` is that second step alone, for the teardowns
 // ExitWorktree owns. `list` reports which of them have outlived their branch.
@@ -528,6 +529,7 @@ function begin(ctx, cwd) {
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
+import { ghJson } from '../lib/gh.mjs';
 import { resolveHost, worktreesDir } from '../lib/host.mjs';
 import { run as exec, lines, must, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { defaultBranch, repoRoot, resolveBase } from '../lib/repo.mjs';
@@ -567,7 +569,10 @@ worktree list
           own directory in the device-wide keep, created either way, for whatever
           captures the running app. Outside the checkout, so the images survive any
           teardown, \`end\` or not.
-  end     Remove the worktree for &lt;name&gt;, refusing unless HEAD is on origin.
+  end     Remove the worktree for &lt;name&gt;, refusing when it has uncommitted changes,
+          and unless HEAD is on origin or is the final commit of the branch's merged
+          PR, which it reports as \`mergedPr\`. Processes rooted in the worktree are
+          stopped, except the session that runs this and its own helpers.
           Reports the branch's keep as \`shotsKept\`. Anything a tool still wrote to
           .my-command/shots/ in the checkout is swept into a run directory of its own
           first, reported as \`shotsMigrated\`. Then it ages the keep out and reports
@@ -701,30 +706,36 @@ function list(cwd) {
 }
 
 /**
- * Every process whose command line names `dir`, minus this process and its ancestors.
+ * Every process whose command line names `dir`, minus the session this runs in.
  * Matches on the command line rather than the working directory: a watcher's reloaded
  * child still carries the worktree path in argv, and `ps` is portable where a cwd scan
  * needs lsof.
+ *
+ * The session is this process, its ancestors, and whatever shares a process group with an
+ * ancestor: T3 Code starts an agent beside a watchdog that names the worktree and is the
+ * agent's child, so ancestry alone misses it. A shell call gets a group of its own, so a dev
+ * server the session started is still found. This process's own group is not protected, or a
+ * script that starts a server and then ends the worktree would leave the server running.
  * @param {string} dir @returns {{pid: number, command: string}[]}
  */
 function processesUnder(dir) {
-  const listing = exec('ps', ['-eo', 'pid=,ppid=,command=']);
+  const listing = exec('ps', ['-eo', 'pid=,ppid=,pgid=,command=']);
   if (!listing.ok) return [];
-  /** @type {Map&lt;number, number&gt;} */
-  const parents = new Map();
-  /** @type {{pid: number, ppid: number, command: string}[]} */
-  const rows = [];
+  /** @type {Map&lt;number, {pid: number, ppid: number, pgid: number, command: string}&gt;} */
+  const rows = new Map();
   for (const line of lines(listing.stdout)) {
-    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(.+)$/);
-    if (!m) continue;
-    const row = { pid: Number(m[1]), ppid: Number(m[2]), command: m[3] };
-    parents.set(row.pid, row.ppid);
-    rows.push(row);
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/);
+    if (m) rows.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command: m[4] });
   }
   const own = new Set();
-  for (let pid = process.pid; pid &amp;&amp; !own.has(pid); pid = parents.get(pid) ?? 0) own.add(pid);
-  return rows
-    .filter((r) =&gt; !own.has(r.pid) &amp;&amp; r.command.includes(dir))
+  const groups = new Set();
+  for (let pid = process.pid; pid &amp;&amp; !own.has(pid); pid = rows.get(pid)?.ppid ?? 0) {
+    own.add(pid);
+    groups.add(rows.get(pid)?.pgid);
+  }
+  groups.delete(rows.get(process.pid)?.pgid);
+  return [...rows.values()]
+    .filter((r) =&gt; !own.has(r.pid) &amp;&amp; !groups.has(r.pgid) &amp;&amp; r.command.includes(dir))
     .map((r) =&gt; ({ pid: r.pid, command: r.command }));
 }
 
@@ -907,6 +918,28 @@ function report(ctx, made) {
   };
 }
 
+/**
+ * The branch's merged PRs, or null when GitHub could not be read. GitHub keeps a PR's final
+ * head commit after the branch is deleted.
+ * @param {string} cwd @param {string} branch
+ * @returns {{number: number, headRefOid: string}[] | null}
+ */
+function mergedPrs(cwd, branch) {
+  const rows = ghJson(cwd, [
+    'pr',
+    'list',
+    '--head',
+    branch,
+    '--state',
+    'merged',
+    '--limit',
+    '20',
+    '--json',
+    'number,headRefOid',
+  ]);
+  return Array.isArray(rows) ? rows : null;
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function end(ctx, cwd) {
   const branch = requireBranch(ctx, cwd);
@@ -917,14 +950,42 @@ function end(ctx, cwd) {
   const remote = exec('git', ['rev-parse', '--verify', `refs/remotes/origin/${branch}`], { cwd });
   const local = exec('git', ['rev-parse', 'HEAD'], { cwd: tree.path });
   const pushed = remote.ok &amp;&amp; local.ok &amp;&amp; remote.stdout === local.stdout;
-  const dirty = exec('git', ['status', '--porcelain'], { cwd: tree.path }).stdout.length &gt; 0;
+  // Stray screenshots are left out: `keepShots` moves them to the keep before the removal.
+  const status = exec(
+    'git',
+    ['status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude).my-command/shots'],
+    { cwd: tree.path },
+  );
+  // An unreadable status counts as dirty, since nothing shows the tree is clean.
+  const dirty = !status.ok || status.stdout.length &gt; 0;
 
+  // GitHub deletes the remote branch at merge, so a merged branch is settled by its PR.
+  /** @type {number | null} */
+  let mergedPr = null;
   if (!pushed &amp;&amp; !force) {
-    throw new ToolkitError('refusing to remove: HEAD is not on origin — push first, or pass --force', {
+    const prs = mergedPrs(cwd, branch);
+    mergedPr = (local.ok &amp;&amp; prs?.find((pr) =&gt; pr.headRefOid === local.stdout)?.number) || null;
+    if (mergedPr === null) {
+      const why =
+        prs === null
+          ? 'its PR could not be read'
+          : prs.length
+            ? `it is not the final commit of merged PR #${prs[0].number}`
+            : 'the branch has no merged PR';
+      throw new ToolkitError(`refusing to remove: HEAD is not on origin and ${why} — push first, or pass --force`, {
+        branch,
+        path: tree.path,
+        local: local.stdout,
+        remote: remote.ok ? remote.stdout : null,
+        mergedPrs: prs,
+      });
+    }
+  }
+  if (dirty &amp;&amp; !force) {
+    throw new ToolkitError('refusing to remove: uncommitted changes — commit them, or pass --force', {
       branch,
       path: tree.path,
-      local: local.stdout,
-      remote: remote.ok ? remote.stdout : null,
+      changes: lines(status.stdout),
     });
   }
 
@@ -942,7 +1003,7 @@ function end(ctx, cwd) {
   const shots = keepShots(tree.path, branch, bool(ctx.flags['drop-shots']));
 
   const args = ['worktree', 'remove', tree.path];
-  if (force || dirty) args.push('--force');
+  if (force) args.push('--force');
   const removed = exec('git', args, { cwd });
   if (!removed.ok) throw new ToolkitError('git worktree remove failed', { code: removed.code, stderr: removed.stderr });
   exec('git', ['worktree', 'prune'], { cwd });
@@ -952,6 +1013,7 @@ function end(ctx, cwd) {
     branch,
     path: tree.path,
     pushed,
+    mergedPr,
     wasDirty: dirty,
     stopped,
     reaped,
@@ -1047,7 +1109,7 @@ const EDGES = [
 ];
 const STEPS = [
   {"t":"The run reads live git state","b":"Before any tool call, \u003ccode>/task\u003c/code> lists its steps in the todo list, with the closing turn as its own last item. Then \u003ccode>my-command-tools state\u003c/code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. \u003ccode>STEP 0/8\u003c/code> comes first only when \u003ccode>--add\u003c/code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:43"}},
-  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:322"}},
+  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:333"}},
   {"t":"The repo bootstraps the worktree","b":"\u003ccode>--bootstrap\u003c/code> already ran the repo’s own \u003ccode>scripts/bootstrap-worktree.sh\u003c/code>. The run reads \u003ccode>bootstrapped.ok\u003c/code> from the same JSON and fixes a failed bootstrap before implementing, so tests and type checks run against installed dependencies.","nodes":["task","wt"],"edges":["e_wt"],"ui":{"status":"STEP 1.5/8"},"code":{"f":"md","m":["`bootstrapped.ok: false`"]},"claim":{"kind":"code","ref":"src/commands/task.md:61"}},
   {"t":"Implement, testing only what changed","b":"<code>/task</code> restates the criteria in one line and implements them. While it works it runs only the tests that cover the change. A risky change gets as much checking as it needs.","nodes":["task"],"edges":[],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Test what you changed, as you change it:**"]},"claim":{"kind":"code","ref":"src/commands/task.md:93"}},
   {"t":"The feature map stays true","b":"When the repo has a feature map and the change alters how a mapped feature is reached, driven or proved, its file in \u003ccode>docs/verify/features/\u003c/code> is updated in the same PR. A new user-facing feature gets its own file. A repo with no map skips this.","nodes":["task"],"edges":[],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Keep the feature map true.**"]},"claim":{"kind":"code","ref":"src/commands/task.md:94"}},
