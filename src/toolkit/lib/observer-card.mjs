@@ -186,7 +186,8 @@ code{font:14px/1.5 ui-monospace,Menlo,monospace}
 .panel{background:var(--o-card);border:1px solid var(--o-line);border-radius:10px;margin-bottom:8px}
 summary{cursor:pointer}
 .q,.fix{border-top:1px solid var(--o-line)}.panel>:first-child{border-top:0}
-.q>summary{display:grid;grid-template-columns:1fr auto;gap:12px;padding:12px 14px;align-items:center}
+.q>summary{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:12px 14px;align-items:center}
+.q>summary::before,.act::before{content:'\\25B8';color:var(--o-mute)}.act::before{margin-right:6px}.q[open]>summary::before,[open]>.act::before{content:'\\25BE'}
 .q>div{padding:0 14px 14px;color:var(--o-mute);font-size:15px}
 .q p+p,.q p+ul,.q ul+ul,.fix p+ul{margin-top:8px}
 ul{margin:0;padding-left:20px}li+li{margin-top:6px}
@@ -202,8 +203,8 @@ label+.more{margin-left:30px}
 select,button{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--o-line);background:var(--o-card);color:var(--o-ink);padding:0 14px}
 button{background:var(--o-accent);border-color:var(--o-accent);color:var(--o-on);font-weight:600;cursor:pointer}
 :focus-visible{outline:3px solid var(--o-accent);outline-offset:2px}
-textarea{display:block;width:100%;height:150px;font:14px/1.5 ui-monospace,Menlo,monospace;background:var(--o-card);color:var(--o-ink);border:1px solid var(--o-line);border-radius:10px;padding:12px;resize:vertical}
-textarea+p{margin-top:6px;min-height:21px}
+textarea{display:block;width:100%;field-sizing:content;min-height:150px;max-height:360px;font:14px/1.5 ui-monospace,Menlo,monospace;background:var(--o-card);color:var(--o-ink);border:1px solid var(--o-line);border-radius:10px;padding:12px;resize:vertical}
+textarea+p{margin-top:6px;min-height:21px}p+textarea{margin-top:8px}
 `;
 
 const SCRIPT = `
@@ -220,7 +221,7 @@ function command(into,title,value,notes){
   catch{box.focus();box.setSelectionRange(0,value.length);said.textContent='Copying is blocked here. The text is selected, so copy it yourself.'}
  };
  bar.append(el('strong',title),copy);
- into.append(bar,box,said,...notes.filter(Boolean).map(n=>el('p',n,'mute')));
+ into.append(bar,...notes.filter(Boolean).map(n=>el('p',n,'mute')),box,said);
 }
 function draw(){
  const mode=$('mode').value,repos=new Map();
@@ -297,6 +298,7 @@ export function renderCard(card, beside = {}) {
     return `<details class="q"${q.letter === 'A' ? '' : ' open'}><summary><span>${esc(q.label)}</span><span class="l ${tone(q.letter)}">${esc(q.letter)}</span></summary><div>${body.join('')}</div></details>`;
   });
   const about = [
+    "A reference such as main:L12 is line 12 of the run's own transcript. Another name before the colon is an agent the run started.",
     unknownBoundary
       ? 'This scorecard does not say whether a failure broke a limit you set. A failure that did would be an F.'
       : '',
@@ -333,7 +335,7 @@ export function renderCard(card, beside = {}) {
   const notes = [
     left ? `${left} more ${left === 1 ? 'is' : 'are'} listed in scorecard.md.` : '',
     fixes.some((f) => f.repo === MYCOMMAND) && privateNames(card).length
-      ? `The ${MYCOMMAND} command should hold no private details of the observed repo. Read it before you paste it.`
+      ? `Before you paste the ${MYCOMMAND} command, take out any name, file or feature of ${plain(repoName(String(card.repo ?? '')))} that is still in it.`
       : '',
   ];
   const run = fixes.some((f) => f.repo)

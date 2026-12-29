@@ -74,7 +74,7 @@ what was not the agent's fault, and the suggestions. Tick the ones you want and 
 because a fix in MyCommand and one in the observed repo cannot share a run. A suggested
 `/task-bootstrap`, `/docs` or `/ab` can also be copied on its own. The two `god` choices merge
 without asking. A command for MyCommand uses wording written without the observed repo's
-details, and the page asks you to read it before you paste it. In T3 Code the page shows in the
+details, and the page asks you to take out any that are left. In T3 Code the page shows in the
 thread; elsewhere it opens in the browser.
 
 **Failures** have a fixed category, a cause, and a severity. `major` means someone relying on

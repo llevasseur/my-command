@@ -112,7 +112,7 @@ the same lists.
 - **`forMyCommand`** on a finding caused by MyCommand: the problem in words that hold nothing of
   the observed repo. `save` refuses the repo's name, its branch, its PR's repo, the session id
   and a home folder path. It cannot know every private word, so the grader is told to leave
-  them out and the page asks the user to read the command first.
+  them out and the page asks the user to take out any that are left.
 
 `unproven-handback` and `repeated-failure` sit beside an answer and do not turn a `pass` into
 a `fail`.
