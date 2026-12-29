@@ -18,7 +18,7 @@ window.MC_GUIDE_CURATED = {
     { title: 'Ideas and suggestions', pages: ['ideate', 'improve', 'judge'] },
     { title: 'Docs and explainers', pages: ['docs', 'truncate', 'artifact', 'bundle', 'use-bundle'] },
     { title: 'Repo upkeep', pages: ['task-bootstrap', 'correct', 'sync', 'standup', 'revive', 'ticket', 'health'] },
-    { title: 'Sessions', pages: ['cp', 'trim', 'warm', 'read-tweet', 'ab'] },
+    { title: 'Sessions', pages: ['cp', 'trim', 'warm', 'read-tweet', 'ab', 'observer'] },
     { title: 'Naming things', pages: ['teach', 'learn', 'lookup'] },
     {
       title: 'Tools',
@@ -35,6 +35,7 @@ window.MC_GUIDE_CURATED = {
         'tools/identity',
         'tools/jev-record',
         'tools/judge',
+        'tools/observer',
         'tools/pr',
         'tools/prs',
         'tools/rules',
@@ -58,6 +59,7 @@ window.MC_GUIDE_CURATED = {
         'agents/mycommand-delegate',
         'agents/mycommand-doc-auditor',
         'agents/mycommand-finisher',
+        'agents/mycommand-grader',
         'agents/mycommand-griller',
         'agents/mycommand-reviewer',
         'agents/mycommand-verifier',
@@ -133,6 +135,7 @@ window.MC_GUIDE_CURATED = {
     ['Keep the prompt cache warm while I step away', 'warm', ''],
     ['Read a post on X', 'read-tweet', ''],
     ['Compare two versions of a command on the same task', 'ab', ''],
+    ['Check how a finished run really did', 'observer', 'It needs the session id of the run.'],
     [
       'Learn the real name for something I can only describe',
       'teach',
@@ -376,6 +379,14 @@ window.MC_GUIDE_CURATED = {
     ab: {
       example: '/ab origin/main:src/commands/pr.md chore/pr-minimal:src/commands/pr.md --fixture feat/some-branch --',
       ends: ['idle', 'a side-by-side report, a blind verdict, and your pick recorded'],
+    },
+    observer: {
+      example: '/observer --grade 7f3c2a10',
+      ends: ['idle', 'a scorecard saved on this machine, and nothing changed'],
+      note: [
+        'It only judges',
+        'A bad grade reverts nothing and starts no fix. The scorecard suggests at most three next steps, and you decide whether to run them.',
+      ],
     },
     teach: {
       example: '/teach the bouncy thing when a popover opens',

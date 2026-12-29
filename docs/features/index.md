@@ -33,6 +33,7 @@ Add one with `okq new feature "<title>"`.
 | manage | [manage.md](manage.md) |
 | mc | [mc.md](mc.md) |
 | merge-deps | [merge-deps.md](merge-deps.md) |
+| observer | [observer.md](observer.md) |
 | pr | [pr.md](pr.md) |
 | read-tweet | [read-tweet.md](read-tweet.md) |
 | review | [review.md](review.md) |

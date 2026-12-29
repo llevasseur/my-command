@@ -766,7 +766,7 @@ else
   # rather than in total.
   for f in src/commands/task.md src/commands/review.md src/commands/docs.md \
     src/commands/truncate.md src/commands/dev.md src/commands/work.md \
-    src/commands/manage.md src/commands/improve.md src/commands/ab.md; do
+    src/commands/manage.md src/commands/improve.md src/commands/ab.md src/commands/observer.md; do
     if ! grep -Fq 'subagent_type:' "$f"; then
       echo "::error::$f dispatches a subagent without naming a subagent_type; that dispatch takes the default agent and says nothing about it (docs/specs/subagent-definitions.md)."
       fail=1

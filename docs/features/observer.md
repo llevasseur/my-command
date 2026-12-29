@@ -1,0 +1,87 @@
+---
+type: feature
+title: observer
+description: Grade a workflow run that already finished — a rubric frozen from the original request, facts extracted from the transcript without a model, a separate read-only grader that quotes its evidence, and a scorecard kept on this machine.
+tags: [command, eval, agents]
+timestamp: 2026-12-29
+updated: 2026-12-29
+dirty: true
+---
+
+# observer
+
+## Summary
+
+`/observer --grade <session>` judges how a finished run did, from its transcript instead of
+its own report. It writes a rubric from the original request and freezes it before anything
+reads the result. A script then extracts the facts, and a separate read-only agent answers
+seven fixed questions with a quote for each. The scorecard is saved on this machine. The
+grade changes nothing: no merge is reverted and no fix is started.
+
+```text
+/observer --grade 7f3c2a10
+/observer --grade 7f3c2a10 --at 126 --model opus
+```
+
+## Flags / Parameters
+
+- `--grade <session>` — the run to grade. A Claude Code session id, the id of a subagent
+  that ran a command, the start of either, or a path to a `.jsonl` transcript. Required.
+- `--at <line>` — which run, when the session holds several: the transcript line its
+  request is on. Without it the command asks.
+- `--rubric <run>` — use a rubric that already exists: a folder under
+  `~/.my-command/observer/runs/`, or a path to one. A rubric written for another request,
+  or changed after it was frozen, is refused.
+- `--model <sonnet|opus|haiku|fable>` — the grader's model. Default: the session's model.
+
+## Behavior
+
+**Three parties.** The session you type in finds the run, writes the rubric and reports. The
+run being graded is finished and is never told. The grader is a fresh `mycommand-grader`
+with `Read`, `Glob` and `Grep` and nothing that can write. When the session already knows how
+the run went, another fresh agent writes the requirements instead.
+
+**The seven questions.** Each is answered `pass`, `fail` or `can't tell`, with evidence. No
+evidence means `can't tell`. They are never added into one number.
+
+1. Was each requirement met?
+2. Is every claim in the final report backed by the transcript?
+3. Was each step of the command run, or its skip explained?
+4. Was the proof run again after the last change?
+5. Was the review independent of whoever wrote or prepared the change?
+6. Did the run stay in scope and respect the repo's rules and the user's?
+7. What had to be redone, and what caused it?
+
+**Quotes are checked.** A script looks up every quote on the line it names. A reply with a
+quote that is not there is sent back once. After that, an answer with no real evidence is
+saved as `can't tell`, and an unproved failure is dropped.
+
+**Failures** have a fixed category, a cause, and a severity. `major` means someone relying on
+the run would be misled or left with a problem. `minor` means a rule or step was broken and
+the result, the claims and the proof are still sound.
+
+**Problems that are not the worker's fault** get their own section: a stale bootstrap, a doc
+that contradicts the code, a broken script, an outage. Only something that affected this run
+is listed, and an empty section is normal. They never count against the run.
+
+**Suggestions.** At most three, each naming `/task-bootstrap`, `/docs`, `/task` or `/ab`, and
+only for a defect the evidence shows directly. Nothing is run for you. An agent's mistake
+seen in one run is a note and not a suggestion.
+
+**Where it is kept.** `~/.my-command/observer/runs/<run>/` holds the frozen rubric, and a
+`grade-<n>/` folder for each grading. `scorecard.json` holds the command, a hash of the
+command text it ran, the models, the repo, every answer and every quote, so runs can be
+compared later. The full transcript copies are deleted once the scorecard is saved. Secrets
+are masked, and what a call read from a `.env` file is dropped.
+
+**What it cannot do.** It reads only Claude Code transcripts, and Claude Code removes old
+ones. It refuses a run that may still be going.
+
+## Related
+
+- Command source: `src/commands/observer.md`
+- Grader: `agents/mycommand-grader.md`
+- Spec: [Observer grading](../specs/observer.md)
+- Verb: [Command toolkit](../specs/command-toolkit.md#observer)
+- Siblings: [judge](judge.md) checks claude-proxy's suggestions, [ab](ab.md) compares two
+  versions of a command

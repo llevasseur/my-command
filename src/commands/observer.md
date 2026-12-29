@@ -1,0 +1,119 @@
+---
+description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, and save a scorecard
+argument-hint: "--grade <session> [--at <line>] [--rubric <run>] [--model <sonnet|opus|haiku|fable>]"
+---
+
+Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. It is there to make the next run better.
+
+Your input is the text in the `<command-args>` block above. Parse the flags. There is no free-text argument: name anything left over and stop.
+
+<!-- include-block: shared/step-marker.md -->
+**Open the first message of each step with `STEP <n>/<N>`.** Copy `<n>` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `<N>` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
+Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
+<!-- /include-block -->
+
+## Flags
+
+- `--grade <session>` — the run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript. Required, because grading a finished run is all this command does. Without it, say so and stop.
+- `--at <line>` — which run, when the session holds several: the transcript line its request is on.
+- `--rubric <run>` — use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text and `frozen.sha256`.
+- `--model <sonnet|opus|haiku|fable>` — the grader's model. Default: this session's model.
+
+## Step 1 — Find the run
+
+Run `my-command-tools observer request --session <session>`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/<run>/`, and reports the request and nothing about how the run went.
+
+- **It refuses** → report the reason and stop. A run that may still be going is not graded.
+- **`others` is not empty and there was no `--at`** → the session holds several runs. Ask which one, listing each command and its line, then run it again with `--at`. Where no answer can be collected, take the one it chose, the last, and say so.
+- **`frozen: true`** → the rubric exists. Go to Step 3.
+
+**Until Step 2 has frozen the rubric, open nothing that shows the result:** no transcript, PR, diff, branch or scorecard.
+
+## Step 2 — Write the rubric from the request, then freeze it
+
+Read `request` and `earlierMessages` from Step 1's result. Write `rubric` (the path it reported) with `Write`:
+
+```text
+# Rubric: /<command> <short form of the request>
+
+- Repo, session and request line: <…>
+- Written from the request alone, by an agent. The user has not confirmed it.
+
+## Requirements from the request
+
+R1. <one checkable requirement>. Evidence: <what would prove it>.
+R2. <…>
+```
+
+- One requirement per line. Take each from the user's words, including limits and what they ruled out. Add none of your own, and leave out how the work is tested or reviewed unless the user asked for it: the fixed questions cover that.
+- Name evidence of the thing itself, such as a test that ran or the app doing it, over code that exists.
+- When the request names a file as part of itself, read that file and no other.
+
+**This session cannot write it when it already knows the result:** `sameSession` is true, or this conversation has discussed the run. Then dispatch an `Agent` with `subagent_type: "mycommand-grader"`, give it the path of `request.jsonl` and the job "write requirements", and add `--delegated` to the freeze below: the verb takes the list from that agent's reply. That agent never grades.
+
+Freeze it with `my-command-tools observer freeze --run <run>`. It adds the seven fixed questions and records the hashes. Never edit the file after that.
+
+## Step 3 — Extract the facts
+
+1. `my-command-tools observer facts --run <run>`. No model takes part. It writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. The transcript is cut where the run ended, so later talk about it does not reach the grader.
+2. For each PR in `prs`, fetch what the transcript cannot hold, one call each:
+
+   ```bash
+   gh pr view <url> --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/pr.json
+   gh pr diff <url> > <dir>/diff.patch
+   ```
+
+   For a second PR, use `pr-2.json` and `diff-2.patch`. A fetch that fails is reported, and the grade goes on without it.
+
+Do not read the timelines or judge the run yourself. This session never grades.
+
+## Step 4 — Have a separate agent grade it
+
+Dispatch one fresh `Agent` with `subagent_type: "mycommand-grader"`, and `model: "<model>"` when `--model` was given. It has `Read`, `Glob` and `Grep` and nothing that can write. The brief holds the job "grade", the `grade-<n>` folder, the repo's path, and nothing else: no opinion, no summary, no hint of what to look for.
+
+Then save its reply. The verb reads it straight from the grader's own transcript, which it finds by the folder the brief named:
+
+```bash
+my-command-tools observer save --run <run> --grade <n>
+```
+
+- **`pass: true`** → saved as `scorecard.json` and `scorecard.md`, and the full transcript copies are removed.
+- **`pass: false`** → nothing was saved. Send `problems` to the same agent with `SendMessage`, by the `agent` id the verb reported, asking for the whole reply again with only those things corrected, then save again. Never correct the reply yourself.
+- **Still failing after one correction** → add `--accept`. An answer with no findable evidence becomes `can't tell`, an unproved failure is dropped, and the scorecard lists the problems.
+
+## Step 5 — Report
+
+Read `scorecard.md` and report from it:
+
+1. **Outcome** — one sentence.
+2. **Scorecard** — the seven questions, each with its answer and its reason in a few words. Never a total or a score.
+3. **Failures** — what, category, severity, cause, and the quote with its transcript line.
+4. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
+5. **Suggestions** — the scorecard's own, at most three, each with its next step (`/task-bootstrap`, `/docs`, `/task` or `/ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
+6. The scorecard's path, and the grader's model, tokens and time.
+
+## Notes
+
+- **Scorecards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
+- **Only Claude Code transcripts are read.** Claude Code removes old ones, so the scorecard keeps the quotes it rests on.
+- Grading the same run again adds `grade-<n+1>/` beside the first. The rubric stays the same.
+- Never open a `.env` file. The verb masks secrets and drops what a call read from one.
+
+## Close the run in a text-only turn
+
+<!-- include-block: shared/closing-turn.md -->
+Only a message with text and zero tool calls ends the turn and records an outcome.
+
+- **Typed by the user, or dispatched with the `Agent` tool:** after the last tool call returns, close in a text-only turn.
+- **Invoked by another command with the `Skill` tool:** this run hands back without spending a text-only turn, which would strand the parent's remaining steps. Put the report and marker as text in the same message as the parent's next tool call.
+
+Either way:
+
+- Anchor it before the first tool call: make "close the run in a text-only turn" (nested: "hand back to the invoking command in its next turn") the last todo item. Mark it done alongside the last real work, never in a call of its own.
+- Every exit closes this way: shipped, nothing to do, a failed gate, blocked, refused, or waiting for my answer. An early stop says where, what is on the branch, and `/revive <thread id>` when known.
+- The first line states the outcome on its own. The last line, alone and written once, is `RETURN /<command>`, the name this run was invoked under, with any namespace prefix.
+- Answer my messages, and recap prompts or notices after a compaction, in text before more tool calls: say where the run stands, and restore a lost anchor. A compaction is not an ending.
+- A `SendMessage` or `Agent` result is not this close. Write your own.
+<!-- /include-block -->
+
+Lead with the outcome and the questions answered `fail`, or with what stopped the grading.

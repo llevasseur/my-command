@@ -11,6 +11,7 @@
 | Commands as skills | [commands-as-skills.md](commands-as-skills.md) |
 | GitHub Copilot CLI install surface | [copilot-surface.md](copilot-surface.md) |
 | Install wizard | [install-wizard.md](install-wizard.md) |
+| Observer grading | [observer.md](observer.md) |
 | Run markers | [run-markers.md](run-markers.md) |
 | Subagent definitions | [subagent-definitions.md](subagent-definitions.md) |
 | Running inside T3 Code | [t3-host.md](t3-host.md) |

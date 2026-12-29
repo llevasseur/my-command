@@ -43,6 +43,7 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `jev-record start\|stop\|serve\|read\|label` | a loopback proxy between a caller and the System One endpoint, the whole of each exchange written down outside the Jev client, and `/ab`'s labelled trials in the same keep |
 | `sandbox init\|reset\|status\|destroy` | the two private GitHub repos `/ab` arms run against, generated from the fixture template, cloned, and reset to a named scenario |
 | `ab-diff` | one `/ab` arm's full diff for the blind judge: three-dot ranges joined in order, `--no-prefix`, and every name that would reveal the arm redacted |
+| `observer request\|freeze\|facts\|save` | one finished run cut out of a Claude Code transcript for `/observer`: its request, a frozen rubric, the facts a grader needs, and a scorecard whose every quote was found |
 | `workflow` | the repo's workflow contract, read from a never-committed file in the git common dir before the repo's own, and with `--spec` one spec folder's open clarifications, task progress and branch |
 | `doctor` | where the toolkit resolved from, what's on PATH, which clone it tracks, and which external tools this device has |
 
@@ -568,6 +569,15 @@ never reach a judge comparing arm A with arm B. Every `--redact` string, longest
 replaced with `<redacted>` in the diff and in the reported paths. The report carries `files`
 (`path`, `added`, `deleted`), `bytes`, `redactions`, and either `diff` or, under `--out`,
 `path`. A range that is not `<from>...<to>` is a usage error.
+
+### `observer`
+
+`observer request --session <id|path>` finds one command run in a transcript and saves its
+request, printing nothing about the result. `observer freeze` hashes the rubric, `observer
+facts` extracts the run into a grade folder, and `observer save` checks the grader's reply and
+writes `scorecard.json` and `scorecard.md`. `save` returns `pass: false` with `problems` and
+writes nothing while a quote cannot be found. The rules are in
+[Observer grading](observer.md).
 
 ### Workflow contract
 

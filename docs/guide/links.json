@@ -125,6 +125,12 @@
     "doc": "ac129499f731",
     "walkthrough": "eb86bae0dfa7"
   },
+  "observer": {
+    "command": "b958fd13c3fc",
+    "skill": "5bd893aedd83",
+    "doc": "40c3007ae56b",
+    "walkthrough": "cdbaa94fb56c"
+  },
   "pr": {
     "command": "848ca886e3ef",
     "skill": "20698df892ad",
