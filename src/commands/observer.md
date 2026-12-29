@@ -1,6 +1,6 @@
 ---
-description: Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker, follow it and steer it with at most three short messages (none with --watch), extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
-argument-hint: "[--model <sonnet|opus|haiku|fable>] [--watch] <command> | --grade <session> [--at <line>] [--rubric <run>]"
+description: Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker, follow it and steer it with at most three short messages (none with --watch), extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy. --report counts what came back across graded runs, and --mine records your own answers beside the grader's
+argument-hint: "[--model <sonnet|opus|haiku|fable>] [--watch] <command> | --grade <session> [--at <line>] [--rubric <run>] | --report | --mine <run>"
 ---
 
 Judge how a run did, from its transcript instead of its own report: one that finished, or one started here and followed to its end. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
@@ -16,10 +16,26 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 
 - `<command>` — run it, such as `/task add a dark-mode toggle`, in a separate worker, follow it to its end, steer it when it goes wrong, then grade it. It comes last, because the rest of the line belongs to it. A command that merges, such as `/god`, still merges without asking: say so before it starts.
 - `--watch <command>` — the same without steering, for a clean baseline of the command.
-- `--grade <session>` — a finished run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript. Pass a command or `--grade`. With neither or both, say so and stop.
+- `--grade <session>` — a finished run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript.
 - `--at <line>` — with `--grade`: which run, when the session holds several: the transcript line its request is on.
 - `--rubric <run>` — with `--grade`: use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text and `frozen.sha256`.
 - `--model <sonnet|opus|haiku|fable>` — the grader's model. Default: this session's model.
+- `--report` — what the graded runs say together: failures that came back, and how each command did before and after its text changed. Starts and grades nothing.
+- `--mine <run>` — record my own answers for a graded run, a folder under `~/.my-command/observer/runs/`, and compare them with the grader's.
+
+Pass exactly one of a command, `--grade`, `--report` and `--mine`. With none or several, say so and stop.
+
+## With `--report`
+
+None of the steps below runs. Send `my-command-tools observer report` and give me its `text` whole and unchanged. It has already counted everything, so work out, round, average or add no figure of your own, and draw no conclusion where it says that there are too few runs. **Run none of its suggestions.** Then close the run.
+
+## With `--mine`
+
+None of the steps below runs. **The answers are mine.** Never fill one in, guess it from something I said, or hint at one, and do not open or mention the scorecard, the report card or the grader's answers before mine are saved.
+
+1. `my-command-tools observer mine --run <run>`. Give me its `text` as an ordinary message, not in a tool that offers choices, and wait for my reply. Nested, or where I cannot answer, say that nothing was recorded and stop.
+2. When I have replied: `my-command-tools observer mine --run <run> --save`. It reads my words from this session's transcript, so pass it no answers. When it cannot read them there, `Write` my reply word for word to a scratch file and add `--from <file>`. When it saves nothing, ask me for what it names and save again. Never correct or split up a line of mine yourself.
+3. Give me the `text` it returns, whole and unchanged. It shows where the grader and I differ, and keeps `can't tell` apart from that. Do not say who is right unless I ask. My answers never change the scorecard. Then close the run.
 
 ## Step 1 — Find the run, or open one
 

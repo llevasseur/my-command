@@ -1,7 +1,7 @@
 ---
 type: feature
 title: observer
-description: Grade a workflow run, one that already finished or one followed from the start in a separate worker and steered when it goes wrong — a rubric frozen from the original request, facts extracted from the transcript without a model, a separate read-only grader that quotes its evidence, a scorecard, and a report card page with letters and commands to copy, all kept on this machine.
+description: Grade a workflow run, one that already finished or one followed from the start in a separate worker and steered when it goes wrong — a rubric frozen from the original request, facts extracted from the transcript without a model, a separate read-only grader that quotes its evidence, a scorecard, and a report card page with letters and commands to copy. It also counts what came back across graded runs, and compares the user's own answers with the grader's. All kept on this machine.
 tags: [command, eval, agents]
 timestamp: 2026-12-29
 updated: 2026-12-29
@@ -21,11 +21,17 @@ seven fixed questions with a quote for each. The scorecard is saved on this mach
 and turned into a report card page. The grade changes nothing: no merge is reverted and no
 fix is started.
 
+Two more forms work on runs that are graded. `--report` lists the failures that came back and how
+each command did before and after its text changed. `--mine <run>` records your own answers for a
+run and shows how often the grader agrees with you.
+
 ```text
 /observer /task add a dark-mode toggle
 /observer --watch /task add a dark-mode toggle
 /observer --grade 7f3c2a10
 /observer --grade 7f3c2a10 --at 126 --model opus
+/observer --report
+/observer --mine watch-task-20260302-100000
 ```
 
 ## Flags / Parameters
@@ -35,13 +41,18 @@ fix is started.
   asking.
 - `--watch <command>` — run and grade it without steering, for a clean baseline of the command.
 - `--grade <session>` — a finished run to grade. A Claude Code session id, the id of a subagent
-  that ran a command, the start of either, or a path to a `.jsonl` transcript. Pass a command or `--grade`.
+  that ran a command, the start of either, or a path to a `.jsonl` transcript.
 - `--at <line>` — which run, when the session holds several: the transcript line its
   request is on. Without it the command asks.
 - `--rubric <run>` — use a rubric that already exists: a folder under
   `~/.my-command/observer/runs/`, or a path to one. A rubric written for another request,
   or changed after it was frozen, is refused.
 - `--model <sonnet|opus|haiku|fable>` — the grader's model. Default: the session's model.
+- `--report` — count what the graded runs say together. It starts, grades and writes nothing.
+- `--mine <run>` — record your own answers for a graded run, by its folder name under
+  `~/.my-command/observer/runs/`, or a path to it.
+
+Pass exactly one of a command, `--grade`, `--report` and `--mine`.
 
 ## Behavior
 
@@ -156,17 +167,47 @@ is listed, and an empty section is normal. They never count against the run.
 
 **Suggestions.** At most three, each naming `/task-bootstrap`, `/docs`, `/task` or `/ab`, and
 only for a defect the evidence shows directly. Nothing is run for you. An agent's mistake
-seen in one run is a note and not a suggestion.
+seen in one run is a note and not a suggestion. `--report` shows when it comes back.
+
+**What came back.** `--report` matches failures by category and cause. The same pair in two runs or
+more is a suggestion that names the runs and a next step: `/correct` when a check in the repo can
+stop it, or a change to MyCommand's text tested with `/ab`. A problem outside the agent that a
+grader confirmed is suggested after one run. Anything else seen once is a note. One category can
+hold different mistakes, so each run's own words are listed. Nothing is run for you.
+
+**Before and after a version change.** `--report` tells versions of a command apart by the text that
+ran, and shows how many runs failed each question on each side, and how many of those the agent did
+not cause. It averages nothing. With fewer
+than five settled answers on a side it says that there are too few runs to conclude anything. It
+names what else changed, such as the model or the grading rules.
+
+**What counts as one run.** A run graded twice counts once, by its newest grading, and `--report`
+lists where the gradings differ. Three kinds of run are never put together: observed with no
+message, steered, and graded afterwards with `--grade`. A steered run is no clean baseline.
+Scorecards that cannot be read, and older ones without a needed field, are left out with a count
+and a reason.
+
+**Your own answers.** `--mine` prints the seven questions and nothing the grader said. You reply in
+your own words, a line for each, such as `1 pass` or `2 fail it never ran the tests`. When a line
+cannot be read for certain, nothing is saved and you are asked to send them again. A script reads the answers
+from what you typed, so none of them passes through the agent, and saves them beside the scorecard,
+which never changes. Where it cannot read the conversation, the agent copies your words into a file,
+and the saved answers are marked as such. You also say whether you had already seen the grader's answers, and answers given
+after that are counted apart. Then you see how often you agree, from how many runs and answers,
+and each question where you differ. `can't tell` from either of you is no disagreement and has its
+own list.
 
 **Where it is kept.** `~/.my-command/observer/runs/<run>/` holds the frozen rubric, and a
 `grade-<n>/` folder for each grading, with the scorecard and the page. A watched run also has
 `watch.jsonl`, with when each step was seen, and `steering.jsonl`, with each message. `scorecard.json` holds the command, a hash of the
-command text it ran, the models, the repo, every answer and every quote, so runs can be
-compared later. The full transcript copies are deleted once the scorecard is saved. Secrets
+command text it ran, the models, the repo, every answer and every quote, so
+`--report` can compare runs. `mine.jsonl` holds your own answers. The full transcript copies are deleted once the scorecard is saved. Secrets
 are masked, and what a call read from a `.env` file is dropped.
 
 **What it cannot do.** It reads only Claude Code transcripts, and Claude Code removes old
 ones, so running a command works in Claude Code only. `--grade` refuses a run that may still be going.
+`--report` and `--mine` need no transcript. In Codex and Copilot, `--mine` cannot check that the
+answers are your own words, because the verb cannot read that conversation.
 
 ## Related
 

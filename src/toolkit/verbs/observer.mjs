@@ -1,6 +1,7 @@
 // `observer` — the script half of `/observer`: cut one finished command run out of a
 // transcript, or follow and steer one while a worker does it, hold its rubric frozen, extract the facts a
-// grader needs, save the scorecard, and turn it into a report card page.
+// grader needs, save the scorecard, and turn it into a report card page. It also counts what many
+// scorecards say together, and keeps the user's own answers beside the grader's.
 //
 // `request` reports the request and nothing about how the run went, `facts` refuses until the
 // rubric is frozen, and `save` checks every quote against the transcript, so a rubric is never
@@ -23,11 +24,21 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
 import { deviceHooksStatus } from '../lib/hooks-status.mjs';
-import { recordOrEmpty } from '../lib/json.mjs';
+import { asRecord, recordOrEmpty } from '../lib/json.mjs';
 import { leak, privateNames, renderCard } from '../lib/observer-card.mjs';
 import { extract, figuresOf, renderFacts, renderFull, renderTimeline, short } from '../lib/observer-facts.mjs';
 import { gradeCard, rows } from '../lib/observer-grades.mjs';
 import {
+  agreement,
+  historyOf,
+  labelOf,
+  readMine,
+  renderAgreement,
+  runsOf,
+  sameCommand,
+} from '../lib/observer-history.mjs';
+import {
+  ANSWERS,
   check,
   parseReply,
   QUESTIONS,
@@ -68,6 +79,8 @@ observer note --run <run> --kind <change|answer|problem> --from <file>
 observer facts --run <run> [--until <line> | --ended <how>]
 observer save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]
 observer card --run <run> --grade <n>
+observer report
+observer mine --run <run> [--save [--from <file>]]
 
 The script half of /observer. Everything is written under
 ~/.my-command/observer/runs/<run>/, or $MY_COMMAND_OBSERVER_ROOT/runs/<run>/.
@@ -118,11 +131,21 @@ save     Check a grader's reply and write scorecard.json and scorecard.md. A quo
   --accept    Save anyway: unproved answers become "can't tell", unproved failures are dropped.
 card     Turn a saved scorecard into report-card.html beside it: one page with a letter for each
          question, set by fixed rules, and commands to copy. No model and no network. Run it
-         again to rebuild the page.`;
+         again to rebuild the page.
+report   Count what all saved scorecards say together, as \`text\`: failures by category and cause,
+         each command's answers by version, and how often the user agrees with the grader. Each
+         run counts once. No model works out a figure. It writes nothing.
+mine     Print the seven questions for the user to answer about a run that ended, as \`text\`, with
+         nothing that a grader said.
+  --save      Take the answers from what the user typed since \`/observer --mine\`, word for word, keep
+              them in mine.jsonl, and compare them with the grader's. No scorecard changes.
+  --from      Read the user's words from this file instead, where the transcript does not have them.`;
 
 const CHANGES = '## Changes to the request';
 
 const sha = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
+/** How a command text is told apart from another version of it. @param {string} text */
+const versionOf = (text) => sha(text.trim()).slice(0, 12);
 const readJson = (/** @type {string} */ path) => recordOrEmpty(JSON.parse(readFileSync(path, 'utf8')));
 const writeJson = (/** @type {string} */ path, /** @type {unknown} */ value) =>
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
@@ -890,8 +913,7 @@ function facts(ctx) {
   const facts = extract(agents, end);
   const f = { ...facts, figures: facts.finalReport ? figuresOf(facts.finalReport.text, agents) : [] };
   const watched = run.watched ? watchedOf(dir, ended, start, agents) : null;
-  const taken = readdirSync(dir).flatMap((n) => (/^grade-\d+$/.test(n) ? [Number(n.slice(6))] : []));
-  const n = Math.max(0, ...taken) + 1;
+  const n = (gradesOf(dir).pop() ?? 0) + 1;
   const out = join(dir, `grade-${n}`);
   mkdirSync(out);
   const command = commandFile(dir);
@@ -938,7 +960,7 @@ function facts(ctx) {
     ...about,
     command: {
       name: run.watched ? run.command : start.command,
-      version: commandText ? sha(commandText).slice(0, 12) : null,
+      version: commandText ? versionOf(commandText) : null,
     },
     models: session.models,
     claudeCode: session.version,
@@ -1119,9 +1141,250 @@ function card(ctx) {
   };
 }
 
+/** The numbers of a run's grade folders, in order. @param {string} dir */
+const gradesOf = (dir) =>
+  readdirSync(dir)
+    .flatMap((n) => (/^grade-\d+$/.test(n) ? [Number(n.slice(6))] : []))
+    .sort((a, b) => a - b);
+
+/** A record from a file that may be missing or damaged. @param {string} path @returns {Record<string, any> | null} */
+function recordAt(path) {
+  try {
+    return asRecord(JSON.parse(readFileSync(path, 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+/** The user's saved answers for one run. @param {string} name @param {string} path its mine.jsonl */
+function mineAt(name, path) {
+  /** @type {import('../lib/observer-history.mjs').Mine[]} */
+  const mine = [];
+  let unreadable = 0;
+  for (const line of existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []) {
+    try {
+      const row = recordOrEmpty(JSON.parse(line));
+      const answers = Object.entries(recordOrEmpty(row.answers)).map(([id, given]) => {
+        const { answer, why } = recordOrEmpty(given);
+        if (!ANSWERS.includes(String(answer))) throw new SyntaxError('not an answer');
+        return [id, { answer: String(answer), why: why ? String(why) : '' }];
+      });
+      if (!answers.length) throw new SyntaxError('no answers');
+      mine.push({
+        run: name,
+        at: String(row.at ?? ''),
+        seen: row.seen !== false,
+        answers: Object.fromEntries(answers),
+      });
+    } catch {
+      unreadable += 1;
+    }
+  }
+  return { mine, unreadable };
+}
+
+/** The arguments of a graded run, from the request it was given. @param {string} dir @param {number} grade */
+function argsIn(dir, grade) {
+  const path = join(dir, `grade-${grade}`, 'request.md');
+  const request = existsSync(path) ? readFileSync(path, 'utf8').trim() : '';
+  return request.match(/(?:^|\n\n)\/[a-z][\w:-]*(?:\s+([\s\S]*))?$/)?.[1] ?? '';
+}
+
+/**
+ * The version of a command text. One that differs from a known text only by its run's arguments is
+ * that same version.
+ * @param {{text: string, args: string, version: string}[]} known @param {string} text @param {string} args
+ */
+function versionIn(known, text, args) {
+  const same = known.find((k) => sameCommand(k, { text, args }));
+  const version = same?.version ?? versionOf(text);
+  if (!known.some((k) => k.text === text)) known.push({ text, args, version });
+  return version;
+}
+
+/** Every scorecard, and every answer the user gave. It only reads. */
+function stored() {
+  /** @type {import('../lib/observer-history.mjs').Saved[]} */
+  const cards = [];
+  /** @type {import('../lib/observer-history.mjs').Mine[]} */
+  const mine = [];
+  /** @type {{text: string, args: string, version: string}[]} */
+  const texts = [];
+  let notGraded = 0;
+  let unreadableMine = 0;
+  const folders = existsSync(runsDir()) ? readdirSync(runsDir(), { withFileTypes: true }) : [];
+  for (const { name } of folders.filter((f) => f.isDirectory())) {
+    const dir = join(runsDir(), name);
+    const graded = gradesOf(dir).filter((n) => existsSync(join(dir, `grade-${n}`, 'scorecard.json')));
+    if (!graded.length) notGraded += 1;
+    for (const grade of graded) {
+      const text = join(dir, `grade-${grade}`, 'command.md');
+      cards.push({
+        run: name,
+        grade,
+        card: recordAt(join(dir, `grade-${grade}`, 'scorecard.json')),
+        version: existsSync(text) ? versionIn(texts, readFileSync(text, 'utf8').trim(), argsIn(dir, grade)) : null,
+        watched: recordAt(join(dir, 'run.json'))?.watched === true,
+        messaged: existsSync(join(dir, 'steering.jsonl')),
+      });
+    }
+    const own = mineAt(name, join(dir, 'mine.jsonl'));
+    mine.push(...own.mine);
+    unreadableMine += own.unreadable;
+  }
+  return { cards, mine, notGraded, unreadableMine };
+}
+
+function report() {
+  const { cards, mine, notGraded, unreadableMine } = stored();
+  const { runs, text } = historyOf(cards, mine, { notGraded, unreadableMine });
+  return { runs: runs.length, text };
+}
+
+/** A call that can put the grader's answers for a run in front of the user. */
+const SHOWS_GRADE = /scorecard|report-card|\bobserver(?:\.mjs)? (?:save|card)\b/;
+const SHOWS_EVERY_GRADE = /\bobserver(?:\.mjs)? report\b/;
+
+/** This session's transcript, or null where the host keeps none. */
+function ownTranscript() {
+  const session = process.env.CLAUDE_CODE_SESSION_ID;
+  if (!session) return null;
+  try {
+    const file = locate(session);
+    return { file, transcript: load(file.path) };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this session has shown the user a grade of a run. @param {string[]} folders the run's */
+const showedGrade = (folders) =>
+  (ownTranscript()?.transcript.events ?? []).some((e) => {
+    const input = JSON.stringify(e.input ?? {});
+    return SHOWS_EVERY_GRADE.test(input) || (SHOWS_GRADE.test(input) && folders.some((name) => input.includes(name)));
+  });
+
+/**
+ * What the user typed since `/observer --mine <run>`, up to the next `/observer`. Read from the
+ * transcript, so that no answer can come from the agent.
+ * @param {string} name the run folder @param {string} since what was typed up to then is saved already
+ */
+function typedAnswers(name, since) {
+  const own = ownTranscript();
+  const asks = own
+    ? findRuns(own.transcript, own.file.path, own.file.isAgent).filter((r) => r.command === 'observer')
+    : [];
+  const at = asks.map((r) => /--mine\b/.test(r.args) && r.args.includes(name)).lastIndexOf(true);
+  if (!own || at === -1) {
+    throw new ToolkitError(
+      "this session's transcript holds no `/observer --mine` for that run: pass --from <file> with the user's own words in it",
+    );
+  }
+  const end = asks[at + 1]?.line ?? Number.POSITIVE_INFINITY;
+  return own.transcript.events
+    .filter((e) => e.kind === 'input' && e.source === 'typed' && e.line > asks[at].line && e.line < end && e.at > since)
+    .map((e) => e.text);
+}
+
+/** The questions, with the request and nothing a grader said. @param {string} name @param {string} packet a grade folder */
+function questionsFor(name, packet) {
+  const read = (/** @type {string} */ file) =>
+    existsSync(join(packet, file)) ? readFileSync(join(packet, file), 'utf8').trim() : '';
+  const prs = recordAt(join(packet, 'grade.json'))?.prs;
+  return [
+    `# Your answers for \`${name}\``,
+    '',
+    `The request: ${short(read('request.md'), 1500)}`,
+    ...(Array.isArray(prs) && prs.length ? ['', `Pull request: ${prs.join(', ')}`] : []),
+    '',
+    'What it asked for:',
+    '',
+    ...Object.entries(requirementTexts(read('rubric.md'))).map(([id, what]) => `- ${id}: ${what}`),
+    '',
+    "Answer each question with `pass`, `fail` or `can't tell`, and add a reason if you like. Leave out any you do not want to answer.",
+    '',
+    ...QUESTIONS.map((q, i) => `${i + 1}. ${q}`),
+    '',
+    'For question 7, `pass` means that you know what was redone and why, or that nothing was.',
+    '',
+    "Also write `seen yes` or `seen no`: whether you have already seen the grader's answers or letters for this run.",
+    '',
+    'Reply in one message, a line for each: the number, then your answer.',
+  ].join('\n');
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx */
+function mine(ctx) {
+  const dir = runDir(str(ctx.flags.run), '--run');
+  const name = basename(dir);
+  const last = gradesOf(dir).pop();
+  if (last === undefined) {
+    throw new ToolkitError('this run was never extracted for grading, so it may still be going', { run: dir });
+  }
+  const path = join(dir, 'mine.jsonl');
+  // A run can have a second folder, and its grade is the same whichever one was shown.
+  const before = stored();
+  const { runs } = runsOf(before.cards);
+  const same = runs.find((r) => r.folders.includes(name));
+  const folders = same?.folders ?? [name];
+  const earlier = before.mine.filter((m) => folders.includes(m.run));
+  if (!bool(ctx.flags.save)) {
+    return { run: name, answeredBefore: earlier.length > 0, text: questionsFor(name, join(dir, `grade-${last}`)) };
+  }
+
+  const from = str(ctx.flags.from);
+  const since = earlier.reduce((at, m) => (m.at > at ? m.at : at), '');
+  const { answers, seen, twice, unread } = readMine(
+    from ? [redact(readFileSync(resolve(from), 'utf8'))] : typedAnswers(name, since),
+  );
+  if (twice.length || unread.length) {
+    throw new ToolkitError(
+      'nothing was saved: ask the user to send all their answers again, each on its own line, and correct none yourself',
+      { answeredTwice: twice, notReadable: unread },
+    );
+  }
+  if (!Object.keys(answers).length) {
+    throw new ToolkitError('the user has typed no answer yet, such as `1 pass` on its own line: ask, and fill in none');
+  }
+  // Saving shows the grader's answers, so whatever comes after the first time is not blind.
+  const known = earlier.length > 0 || showedGrade(folders);
+  if (!known && seen === null) {
+    throw new ToolkitError(
+      "ask the user to write `seen yes` or `seen no`: whether they had already seen the grader's answers",
+    );
+  }
+  const at = new Date().toISOString();
+  const row = { at, seen: known || seen === true, from: from ? 'file' : 'transcript', answers };
+  appendFileSync(path, `${JSON.stringify(row)}\n`);
+
+  const { mine } = stored();
+  const here = agreement(
+    same ? [same] : [],
+    mine.filter((m) => folders.includes(m.run)),
+  );
+  const text = [
+    `# Your answers for \`${name}\``,
+    '',
+    `Saved as given ${row.seen ? 'after you had seen' : 'before you saw'} the grader's answers:`,
+    '',
+    ...Object.entries(answers).map(
+      ([id, a]) => `- ${id}, ${labelOf(Number(id))}: ${a.answer}${a.why ? `. ${a.why}` : ''}`,
+    ),
+    '',
+    '## You and the grader, on this run',
+    '',
+    ...renderAgreement(here),
+    '',
+    '## You and the grader, on every run you answered for',
+    '',
+    ...renderAgreement(agreement(runs, mine)),
+  ].join('\n');
+  return { run: name, saved: true, seen: row.seen, text };
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx */
 export function run(ctx) {
-  const actions = { request, watch, freeze, follow, steer, note, facts, save, card };
+  const actions = { request, watch, freeze, follow, steer, note, facts, save, card, report, mine };
   const action = actions[/** @type {keyof typeof actions} */ (ctx.positionals[0])];
   if (!action) throw new UsageError(`name one of ${Object.keys(actions).join(', ')}`);
   return action(ctx);

@@ -964,9 +964,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/merge-deps.html"
   },
   "observer": {
-    "description": "Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker, follow it and steer it with at most three short messages (none with --watch), extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy",
-    "argumentHint": "[--model <sonnet|opus|haiku|fable>] [--watch] <command> | --grade <session> [--at <line>] [--rubric <run>]",
-    "summary": "`/observer` judges how a run did, from its transcript instead of its own report. `--grade <session>` takes one that finished. `/observer <command>` runs the command in a separate worker, follows it to its end, sends it at most three short messages when it goes wrong, and then grades it. `--watch <command>` does the same without a message. Either way it writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer /task add a dark-mode toggle /observer --watch /task add a dark-mode toggle /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
+    "description": "Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker, follow it and steer it with at most three short messages (none with --watch), extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy. --report counts what came back across graded runs, and --mine records your own answers beside the grader's",
+    "argumentHint": "[--model <sonnet|opus|haiku|fable>] [--watch] <command> | --grade <session> [--at <line>] [--rubric <run>] | --report | --mine <run>",
+    "summary": "`/observer` judges how a run did, from its transcript instead of its own report. `--grade <session>` takes one that finished. `/observer <command>` runs the command in a separate worker, follows it to its end, sends it at most three short messages when it goes wrong, and then grades it. `--watch <command>` does the same without a message. Either way it writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. Two more forms work on runs that are graded. `--report` lists the failures that came back and how each command did before and after its text changed. `--mine <run>` records your own answers for a run and shows how often the grader agrees with you. ```text /observer /task add a dark-mode toggle /observer --watch /task add a dark-mode toggle /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus /observer --report /observer --mine watch-task-20260302-100000 ```",
     "steps": [
       {
         "n": "1",
@@ -1021,6 +1021,14 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--model <sonnet|opus|haiku|fable>`",
         "the grader's model."
+      ],
+      [
+        "`--report`",
+        "what the graded runs say together: failures that came back, and how each command did before and after its text changed."
+      ],
+      [
+        "`--mine <run>`",
+        "record my own answers for a graded run, a folder under `~/.my-command/observer/runs/`, and compare them with the grader's."
       ]
     ],
     "walkthrough": "walkthroughs/observer.html"
