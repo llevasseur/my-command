@@ -435,7 +435,7 @@ function end(ctx, cwd) {
   const local = exec('git', ['rev-parse', 'HEAD'], { cwd: tree.path });
   const pushed = remote.ok && local.ok && remote.stdout === local.stdout;
   const status = exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: tree.path, raw: true });
-  // The toolkit's own untracked scratch is nobody's work. A device that ignores it never lists it.
+  // Untracked toolkit scratch does not count as a change.
   const changes = lines(status.stdout).filter(
     (l) => !DEVICE_IGNORE_PATTERNS.some((dir) => l.startsWith(`?? ${dir}`) || l.startsWith(`?? "${dir}`)),
   );

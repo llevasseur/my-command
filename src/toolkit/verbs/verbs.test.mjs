@@ -661,7 +661,7 @@ test('worktree end leaves the screenshots in place when it refuses to remove', (
 function mergedWorktree() {
   keep();
   const { dir, git } = repoWithOrigin();
-  // A device that ran the installer ignores the toolkit's scratch; most, and CI, do not.
+  // Ignore the device's excludes file, which may hide the toolkit's scratch.
   git(['config', 'core.excludesFile', '/dev/null']);
   git(['branch', 'feat/landed']);
   const tree = begun(worktree(ctx(dir, ['begin'], { branch: 'feat/landed', existing: true })));
