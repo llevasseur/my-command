@@ -5,7 +5,7 @@ description: Take a task unattended through implementation, review, CI repair, m
 
 # Unattended Task to Merge
 
-Use only when the user explicitly invokes `$god`, `/god`, or requests an unattended task-to-merge workflow. Parse task workspace flags, `--into <branch>`, `--auto`, merge method, `--fix <n>`, and `--no-review`; reject draft mode.
+Use only when the user explicitly invokes `$god`, `/god`, or requests an unattended task-to-merge workflow. Parse task workspace flags, `--into <branch>`, `--auto`, merge method, `--fix <n>`, `--no-review`, and `--defer-checks`; reject draft mode. `--defer-checks` skips step 6 and returns once the PR is merged and the merge target pulled, giving the merge commit and saying the claims and the deploy are not checked yet. It is set by a workflow that dispatches this run as a unit and runs both checks itself.
 
 **The cut point and the merge target are two separate decisions.** The workspace
 flag that names a base branch is forwarded to `$task` and decides only where the
@@ -17,7 +17,7 @@ non-default cut point and a non-default landing branch states each one.
 
 1. Record the main checkout and task branch, and resolve the merge target once —
    `--into <branch>` when given, the default branch otherwise. Invoke `$task`
-   with `--sub` so its cleanup and PR stage runs as one delegated subagent,
+   with `--sub` and `--defer-checks`, since step 6 checks this run's report, so its cleanup and PR stage runs as one delegated subagent,
    which does nothing else, and require the resulting PR to belong to this run's
    branch. Added workflows are forwarded untouched
    with one exception: a `ticket` entry is rewritten to invoke `$ticket --yes`,
@@ -25,7 +25,7 @@ non-default cut point and a non-default landing branch states each one.
    forbidden-transition list, which refuses whatever flags it is handed.
 2. Re-resolve the PR from GitHub. Unless review is disabled, run `$review` on it
    from this session, never inside the cleanup subagent: `$review --target
-   <number>`, plus `--worktree <path>` when a checkout of the branch still stands.
+   <number> --defer-checks`, plus `--worktree <path>` when a checkout of the branch still stands.
    `$review` hands the review to a separate reviewer agent and this session
    applies the fixes. Never pass its here mode, which makes this session its own
    reviewer. When it cannot run, for example because no subagent can be
@@ -36,10 +36,13 @@ non-default cut point and a non-default landing branch states each one.
    conflicts against the merge target locally with
    `git merge-tree --write-tree <merge target> <branch>`; invoke
    `$mc --target <branch>` when needed and stop on unresolved conflicts.
-3. Watch the checks without foreground sleeps. `--auto` skips the wait only when a required check runs the repository's tests, since GitHub merges at once without one. Nothing merges without a passing full run on the exact commit being merged: green checks that run the tests, or, where the repository has none, one full local `verify` on that commit, reusing the task workflow's when it ran on the same commit. For red CI, inspect the failing job log and spend at most the requested repair rounds through `$fb --target <branch>`.
+3. Watch the checks without foreground sleeps. `--auto` skips the wait only when a required check runs the repository's tests, since GitHub merges at once without one. Nothing merges without a passing full run on the exact commit being merged: green checks that run the tests, or, where the repository has none, one full local `verify` on that commit, reusing the task workflow's when it ran on the same commit. For red CI, inspect the failing job log and spend at most the requested repair rounds through `$fb --target <branch> --defer-checks`.
 4. Merge with `gh pr merge` using the requested method and branch protection; the PR's base is already the merge target, so the merge takes no extra flag. Never use `--admin`, force-push, or push directly to the merge target. If checks are pending, enable auto-merge; if the base moved, refresh conflicts once.
 5. Check out and fast-forward the local merge target in the recorded main checkout. Stop on divergence. Then retire the task branch with the repository helper's `cleanup` verb rather than by hand: a squash merge leaves no shared history, so git calls the branch unmerged and refuses to delete it, and the platform's auto-delete setting has usually already taken the remote ref, so deleting it again fails too. The verb settles both halves against the merged pull request instead of against git's error, and reports which of them was already done.
-6. Report task, merge target and any retarget, review (what was applied, and each rejected finding with its reason), repairs, checks, the task workflow's verify verdict with its tier and round count (naming a red verdict that merged as merged red, since the verdict is advisory and checks alone decide the merge), merge, and local update in a final text-only outcome.
+6. Unless `--defer-checks` was given, check the report and the deploy, whatever the outcome was.
+   - **Claims.** Write the draft report to a file, without the deploy and calling nothing live. Then run `my-command-tools claims record --report <that file>`, and hand the `brief` it prints, word for word, to one fresh read-only subagent (the grader agent where installed) that did not write, prepare, or review the change. For each unsupported claim, run the check that settles it, take the claim out, or reword it to what the record shows. One round only. Then delete the folder with `my-command-tools claims end --dir <folder>`. The report says how many claims were checked and corrected. **When the check cannot run,** it says the claims were not checked, and why: no subagent, or a verb that refuses, as it does for a Codex session, because it reads Claude Code transcripts only. When merged code is wrong, say so plainly near the top and add a prompt to copy, `$god Reproduce this first: <claim>. Evidence: <quote>. If you can't reproduce it, change nothing and report that. Otherwise fix the cause, and add a test that fails without the fix.` Never start it. This check never blocks or undoes a merge.
+   - **Deploy.** For a merged PR, run `my-command-tools deploy-check --pr <number>` as one foreground call with a 400-second timeout. It stops five minutes after the merge. Report its `status` from its own output: `passed`, `failed` with the `failedStep`, `replaced` by a newer deploy that contains this commit, still `running`, `none` with its `reason`, or not checked. Call the change live only when it says `live: true`. Never change a secret or a repository setting, or re-run the deploy, to fix one. A queued PR skips this in one line.
+7. Report task, merge target and any retarget, review (what was applied, and each rejected finding with its reason), repairs, checks, the task workflow's verify verdict with its tier and round count (naming a red verdict that merged as merged red, since the verdict is advisory and checks alone decide the merge), merge, local update, how many claims were checked and corrected, and the deploy in a final text-only outcome.
 
 Use `my-command-tools doctor`, `state`, and `verify` for deterministic repository checks when available.
 

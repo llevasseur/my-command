@@ -28,6 +28,7 @@ Forwarded verbatim only when this run **executes a ticket**; charting operations
 - `--base <branch>` — the ticket's cut point instead of `wayfinder/<slug>`. Nothing else: it is not the integration branch.
 - `--draft` / `-d` — draft ticket PR. **Refused with `--unattended`**, since `/my-command:god` rejects drafts; say to run without `--unattended` if tickets should stay draft.
 - `--add` / `-a` — extra commands for the ticket run, as comma-separated `<command> <prompt>` entries.
+- `--defer-checks` — added to the ticket's `/my-command:task` or `/my-command:god` line, which then leaves its claim check and its deploy to the command that dispatched this run. The report says they are not checked yet. Set by `/my-command:dev`, not typed.
 - Anything else names the operation and its subject.
 
 ### Owned here

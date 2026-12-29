@@ -1,6 +1,6 @@
 ---
-description: Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.
-argument-hint: "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] <task criteria>"
+description: Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, pull main, then check its own report and the deploy. No human in the loop.
+argument-hint: "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] [--defer-checks] <task criteria>"
 ---
 
 `/task` plus the last mile: `/task` takes the criteria to an open PR; this command has that PR reviewed independently, gets it mergeable and green, merges it into `main`, and pulls the new `main` down. No human in the loop.
@@ -22,7 +22,7 @@ Forwarded to `/task` untouched: `--here` / `-h`, `--worktree <path>`, `--mc-work
 
 **One exception to untouched: a `ticket` entry is rewritten to invoke `/ticket --yes`**, so an unattended run never hangs on a prompt. It does **not** reach `/ticket`'s `never` list, which refuses a forbidden transition whatever flags it is handed.
 
-Always added to the `/task` invocation, whether or not you pass it: **`--sub`** — `/task` runs `/clean` + `/pr` inline by default, and an unattended run keeps that work off this conversation by giving the pair to one finisher subagent. The review is not part of that stage: Step 3.5 runs it from this session. Passing `--sub` / `-s` yourself is accepted and redundant.
+Always added to the `/task` invocation, whether or not you pass it: **`--sub`** — `/task` runs `/clean` + `/pr` inline by default, and an unattended run keeps that work off this conversation by giving the pair to one finisher subagent. The review is not part of that stage: Step 3.5 runs it from this session. Passing `--sub` / `-s` yourself is accepted and redundant. Add **`--defer-checks`** too: Step 8 checks this run's report, so `/task` does not check its own.
 
 Owned here:
 
@@ -31,6 +31,7 @@ Owned here:
 - `--auto` — don't wait on CI. Enable auto-merge and finish; the `main` pull is skipped and the PR is reported as queued.
 - `--fix <n>` — auto-repair rounds spent on red CI. Default `1`; `0` disables repair.
 - `--no-review` — skip Step 3.5.
+- `--defer-checks` — skip Step 8 and return as soon as the PR is merged and the merge target is pulled. The report gives the merge commit and says the claims and the deploy are not checked yet. Set by a command that dispatches this run as one of its units and runs both checks itself, not typed.
 - `--draft` / `-d` — **rejected**: a draft can't merge. Stop and say to use `/task -d` instead.
 - Anything not a recognized flag is task criteria.
 
@@ -55,7 +56,7 @@ Whenever a phase of this command looks at more than one file:
 2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 <!-- /include-block -->
 
-Invoke `/task` with **`--sub`**, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. The finisher subagent `--sub` dispatches runs `/clean` and `/pr` and nothing else; never add a review to its brief or to the `--add` list.
+Invoke `/task` with **`--sub`** and `--defer-checks`, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. The finisher subagent `--sub` dispatches runs `/clean` and `/pr` and nothing else; never add a review to its brief or to the `--add` list.
 
 Then:
 
@@ -77,7 +78,7 @@ Skip with `--no-review`. Otherwise run `/review` **inline in this session** with
 - **`/task` removed its worktree:** `/review --target <number>`, which makes its own worktree and removes it.
 - **A checkout of the branch still stands** (`--here`, `--worktree <path>`, a T3 Code worktree): `/review --target <number> --worktree <that path>`, since git refuses a second checkout of one branch.
 - Never pass `--here`: that makes this session its own reviewer.
-- End either call with the commit `/task`'s full sweep passed on, so the reviewer does not repeat it.
+- Add `--defer-checks` to either call, and end it with the commit `/task`'s full sweep passed on, so the reviewer does not repeat it.
 
 `/review` settles both outcomes itself, so carry straight on to Step 4 when it hands back. If it could not run (no `Agent` tool here, or a refused checkout), do not review the PR yourself: carry on, and report the merge as **unreviewed** with the reason.
 
@@ -110,7 +111,7 @@ The merge target may have moved while `/task` worked. Test **locally** — `git 
 Red, with repair budget (`--fix <n>`, default `1`) left:
 
 1. Collect the failure: `gh pr checks <number>` for which check, `gh run view <run-id> --log-failed` for why.
-2. Spend a round: **`/fb -t <branch> <the failing check, the error, and what needs to change>`**.
+2. Spend a round: **`/fb -t <branch> --defer-checks <the failing check, the error, and what needs to change>`**.
 3. Re-run the wait; decrement the budget.
 
 Budget exhausted with CI still red → **stop**: report the failing checks and rounds spent, leave the PR open. Never merge a red PR; never reach for `--admin`.
@@ -154,9 +155,48 @@ In the **main checkout** recorded in Step 1 (not a worktree — `/task` removed 
 
 Under `--here` this leaves you on the merge target rather than the branch you started on — that branch is merged and deleted. Say so in the report.
 
-## Step 8 — Report
+## Step 8 — Check the report's claims and the deploy
 
-One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found, what was applied, and each rejected finding with its reason (or clean, skipped, or **unreviewed** and why); whether `/mc` ran and on which files; CI green first try or the repair rounds spent, or, with no CI, the commit the full local sweep passed on; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
+**Skip this step with `--defer-checks`.** Otherwise it runs for every outcome once Step 2 has started: merged, queued, stopped, or no change.
+
+**First draft the report** Step 9 describes, and save it with `Write` as `~/.my-command/claims/<repo>-<PR number, or the branch with - for />.md`. Leave the deploy out of the draft, and call nothing live in it.
+
+### The claims
+
+<!-- include-block: shared/claim-check.md -->
+**A report's claims are checked once, by an agent that took no part.** It did not write, prepare or review the change, and it reads a record of what the run's calls returned.
+
+1. `my-command-tools claims record` makes a private folder and prints its `dir` and a `brief`. Give it `--report <draft file>` for this run, which it removes from the claims folder once recorded, or `--unit <agent id>` for a run this session dispatched.
+2. Dispatch one fresh `Agent` with `subagent_type: "mycommand-grader"` and that `brief` word for word. Add no opinion, summary or hint.
+3. For each item under `unsupported`, run the check that settles it, take the claim out, or reword it to what the record shows. A guess is marked as a guess. This is the only round: afterwards the report gains nothing but the results of those checks.
+4. **`codeWrong: true` says the change itself is wrong.** Open the quoted evidence first. When it holds, the report says so near the top, in plain words.
+5. `my-command-tools claims end --dir <dir>` deletes the folder.
+
+The report says how many claims were checked and how many were corrected. **When the check cannot run** (no `Agent` tool, no `mycommand-grader` installed, a verb that refuses, no JSON in the reply), it says the claims were not checked, and why. The check never blocks or undoes a merge.
+<!-- /include-block -->
+
+When merged code is wrong, the report also gives a command to copy. Never start it yourself:
+
+```text
+/god Reproduce this first: <the claim>. Evidence: <the quote, and what it shows>. If you can't reproduce it, change nothing and report that. Otherwise fix the cause, and add a test that fails without the fix.
+```
+
+### The deploy
+
+Skip it in one line for a queued PR, or when nothing merged. Otherwise send `my-command-tools deploy-check --pr <number> --cwd <main checkout>` as one foreground call with `timeout: 400000`. The deploy has been running since the merge, and the limit is five minutes after the merge, so the time the claim check took already counts. Report its `status` from its own output:
+
+- **`passed`** → name the workflow. Only this, and `replaced` with `live: true`, let the report call the change live. `alsoFailed` names a job that failed beside a good deploy: report it.
+- **`failed`** → name the `failedStep` and link the run. Read the log for the cause, and leave the fix to me: never change a secret or a repository setting, and never re-run the deploy.
+- **`replaced`** → name the newer deploy in `by`, which contains this commit, and whether it passed.
+- **`running`** → still running at the limit. Link it and move on.
+- **`none`** → one line with its `reason`.
+- **`unknown`**, or the verb fails → the deploy was not checked, and why.
+
+`matched` names what the verb took for the deploy. When that is not one, or the workflow that deploys is not named for it, run the call once more with `--workflow <file>`, or report the deploy as not checked.
+
+## Step 9 — Report
+
+One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/review` found, what was applied, and each rejected finding with its reason (or clean, skipped, or **unreviewed** and why); whether `/mc` ran and on which files; CI green first try or the repair rounds spent, or, with no CI, the commit the full local sweep passed on; `/task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; how many claims were checked and corrected, or that they were not checked and why; the deploy; a T3 Code worktree that still stands, with its path, because T3 does not remove it with the thread and I have to remove it by hand; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
 
 ## Notes
 

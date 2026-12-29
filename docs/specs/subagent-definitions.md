@@ -44,7 +44,7 @@ drift. Nine shapes cover the thirteen sites:
 | `mycommand-verifier` | A long-lived observer that runs the repo's app and reports whether a change is demonstrably true in it | `/verify`, `/task` Step 2.6 |
 | `mycommand-ab-runner` | Run one version of a command, given as text, against a fixture worktree it does not own, publishing nothing | `/ab`, twice per trial |
 | `mycommand-ab-judge` | Compare two outputs of one command blind and return a verdict with reasons | `/ab` |
-| `mycommand-grader` | Grade one finished run against a frozen rubric, quoting its transcript | `/observer` |
+| `mycommand-grader` | Grade one finished run against a frozen rubric, or check the claims in a draft report, quoting the transcript | `/observer`, `/god`, `/task`, `/manage`, `/work`, `/dev` |
 
 `/god` needs no dispatch site of its own: it always adds `--sub` to the `/task`
 invocation it makes, so its finisher dispatch happens inside `/task`, and it runs

@@ -228,7 +228,10 @@ map owns the branch names. The orchestrator's job here is scheduling: lanes,
 waves, the concurrency cap, and collecting the results.
 
 **One unit per ticket, and each unit is one invocation of the campaign workflow's
-execute operation carrying its unattended flag.** That flag is typed into every
+execute operation carrying its unattended flag and `--defer-checks`.** The second
+lets the next wave start as soon as a ticket merges: the orchestrator checks each
+ticket's claims beside the waves, holds the tickets that depend on a broken one,
+and dispatches one fix. The unattended flag is typed into every
 unit's invocation because it is never inherited — not from this workflow, not from
 the map, not from the campaign's start operation. Typing it is what routes ticket
 execution to the merge-through workflow and authorises the ticket merge.
@@ -265,6 +268,9 @@ retry also fails, this workflow spends **exactly one additional round** on that
 ticket: re-grill it with the same long-lived griller, carrying the ticket and the
 cause of the failure; re-plan it through the campaign workflow; re-dispatch it
 once.
+
+A ticket the orchestrator still holds at the end counts as failed too: spend its
+round on the ticket whose check failed, then dispatch the held one.
 
 **One round, and no more.** The orchestrator documents why: an orchestrator that
 re-plans until everything succeeds does not terminate, and the second re-plan is

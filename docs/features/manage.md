@@ -4,7 +4,7 @@ title: manage
 description: Orchestrate one multi-part goal across existing commands — decompose it into units, assign a branch to each, delegate every unit to its own subagent in waves that cannot collide, and synthesize one report.
 tags: [command, workflow, agents]
 timestamp: 2026-08-11
-updated: 2026-12-21
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -298,6 +298,20 @@ branch names from unit summaries and never mints a key, so an edge between two k
 units has nothing to link and is skipped in silence rather than reported as a failure.
 No edge is invented, and a failed link never stops a wave.
 
+### Checks run beside the waves
+
+Every unit gets `--defer-checks`, so it returns once its PR is open or merged, with its claims and
+its deploy not checked yet. `manage` sends a fresh `mycommand-grader` for each unit in the same turn
+as the next wave, and reads each deploy once before a wave. A dependent unit needs the merge, not the
+checks, so no wave waits.
+
+When a check shows that a unit's code is wrong, or its deploy fails, `manage` holds only the units
+that depend on it and have not started. It dispatches one fix unit, which reproduces the problem
+first. The merged fix goes into each open dependent branch through [mc](mc.md), and then the held
+units start. When the broken unit's PR is still open, the fix goes on its branch and the held units
+are cut from there. A claim that is only unsupported holds nothing and is corrected in the report. The
+rules are in [Checking a run's claims and deploy](../specs/run-checks.md).
+
 ### Error isolation, and a bounded replan
 
 A failed unit must not cancel its siblings or end the run. The failure is recorded
@@ -318,8 +332,8 @@ being able to say what it did.
 outcome** — and that matters more here than anywhere, because the whole run is
 subagents. The closing turn names, per unit: the command that ran with the forwarded
 flags it carried, the branch and the base it was cut from when that was not the
-run's root base, the PR number or URL, the verify verdict with its tier, and the
-outcome. Then one line for the run: how many units, how many landed, what is left
+run's root base, the PR number or URL, the verify verdict with its tier, the claims
+checked and corrected, the deploy, any fix, and the outcome, `held` with its reason included. Then one line for the run: how many units, how many landed, what is left
 for a human, **every unit that merged with a red verify verdict** (verify is
 advisory and `/god` merges on green CI alone, so these are the PRs to review
 first), and **every forwarded

@@ -1,6 +1,6 @@
 ---
 description: Build the ideas a human accepted — select them by slug or by area from the hosted ideas ledger, claim each one before any code is written, dispatch one /task (or /god) per idea in waves that cannot collide, and mark each shipped idea against its own PR
-argument-hint: "[--idea|-i <slug>[,<slug>...]] [--area|-A <area>[,<area>...]] [--repo <slug>] [--max <n>] [--delegate|-D task|god] [--into <branch>] [--dry-run|-n] [--here|-h] [--base <branch>] [--draft|-d] [--add|-a <list>] [extra context]"
+argument-hint: "[--idea|-i <slug>[,<slug>...]] [--area|-A <area>[,<area>...]] [--repo <slug>] [--max <n>] [--delegate|-D task|god] [--into <branch>] [--dry-run|-n] [--here|-h] [--base <branch>] [--draft|-d] [--add|-a <list>] [--defer-checks] [extra context]"
 ---
 
 Build the ideas a human signed off on. [ideate](ideate.md) proposes, a human accepts, and this command turns each accepted idea into its own downstream run, branch, and PR, claiming it in the ledger first so no second run builds it. The downstream command is `/task`, or `/god` under `--delegate god`, which also merges.
@@ -36,6 +36,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 
 - `--delegate <command>` / `-D <command>` — `task` (default; stops at an open PR) or `god` (merges into the merge target without asking). `god` must be typed, never inherited; announce that the run will merge and how many ideas.
 - `--into <branch>` — the merge target forwarded to each `/god`; dropped and reported under `task`. Without it `/god` uses the default branch. It is never the cut point (`--base` is).
+- `--defer-checks` — set by `/manage`, not typed: hand back the last wave's units with their claims and deploys unchecked, and leave this run's own summary unchecked too.
 - Other downstream flags (`--here`/`-h`, `--base <branch>`, `--draft`/`-d`, `--add`/`-a <list>`, and any in `/task`'s or `/god`'s Flags section) pass straight through. `--here` forces serial dispatch. **`--draft` with `--delegate god` is a stop:** `/god` rejects drafts; suggest the default delegate with `-d`.
 - Anything else is extra context.
 
@@ -175,7 +176,7 @@ Ideas in different repos never conflict.
 One subagent per idea, `subagent_type: "mycommand-delegate"`, running the resolved downstream command with that idea's brief and the pass-through flags as given:
 
 ```
-/task --worktree <path> <pass-through flags> <the composed brief for this idea>
+/task --worktree <path> --defer-checks <pass-through flags> <the composed brief for this idea>
 Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 ```
 
@@ -206,6 +207,7 @@ Same repo, related-sounding, or same `/ideate` run is not a conflict. Never sche
 ### Scheduling
 
 - **Waves:** ideas that conflict with nothing else in the wave or still unfinished go out in one turn, one `Agent` call each. Read every result before the next wave; a failure informs the next wave and never abandons running ones.
+- **Checks never hold a wave.** Before the first dispatch, run `my-command-tools section unit-checks` and follow it, with each idea as a unit and each stacked idea as a dependent. An idea it holds keeps its claim until the run ends.
 - **A dependent idea branches off the branch it depends on** (`--base <that branch>` in its brief), dispatched only after that run returned and the branch exists. Its brief says which branch it builds on and that its PR targets it. Under `--delegate god` it is cut from the merge target, since `/god` merges and deletes the dependency's branch first.
 - **Every subagent gets a lane:** the paths it owns, and every other in-flight idea's paths it must not touch. A subagent needing a file outside its lane stops and reports. A serialized dispatch gets one too.
 - **`--here` dispatches one at a time** regardless of scope: it puts every run in one working tree. Say so in the report.
@@ -244,10 +246,11 @@ Claim every idea in a wave before the wave goes out, one call per slug, under th
 
 - One call per idea, with that idea's own PR. Never one run-wide URL across slugs.
 - Landed means an open PR under `task`, and a merged PR under `god`. A PR `/god` left open (conflict, red CI, queued auto-merge) is not shipped: leave the idea `accepted` and name the stop. Unlanded ideas stay `accepted` for the next run.
+- A merged idea whose check failed is still shipped. Its fix is a second PR: name both, and mark the idea with its own.
 - Mark only ideas this run selected. Never touch the suggestions store, and never move an idea back to `proposed` or `rejected`.
 - `shipped` keeps the claim as the record of which branch built it; every other mark drops the claim.
 
-Report at the end: the downstream command (under `god`, the merge target and which ideas merged, queued, or stopped); the ideas selected and each one's selector; the schedule actually used, with each stacked idea's base and the reason for every serialization (overlap, stated dependency, undetermined scope, `--here`); each idea's PR; what was marked `shipped` against which PR; and what stays `accepted` and why. Say what happened to each claim: claimed under which branch, skipped for which holder since when, dropped as stacked on a skip, or released. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+Report at the end: the downstream command (under `god`, the merge target and which ideas merged, queued, or stopped); the ideas selected and each one's selector; the schedule actually used, with each stacked idea's base and the reason for every serialization (overlap, stated dependency, undetermined scope, `--here`); each idea's PR; what was marked `shipped` against which PR; what stays `accepted` and why; and each idea's claims and deploy, any fix, and any idea held, as the `unit-checks` section reports them. Say what happened to each claim: claimed under which branch, skipped for which holder since when, dropped as stacked on a skip, or released. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Notes
 

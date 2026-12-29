@@ -4,7 +4,7 @@ title: work
 description: Build the ideas a human accepted — select them by slug or by area from the hosted ideas ledger, claim each one before any code is written, dispatch one downstream run per idea in waves that cannot collide, and mark each shipped idea against its own PR.
 tags: [command, workflow, agents]
 timestamp: 2026-08-10
-updated: 2026-12-23
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -85,6 +85,8 @@ selector brought each slug in.
   for what they mean. **`--draft` with `--delegate god` is a stop**, not a per-idea
   drop: `/god` rejects a draft outright, so dispatching it would be one stop per
   idea.
+- `--defer-checks` — set by [manage](manage.md), not typed: hand back the last wave's ideas
+  with their claims and deploys unchecked, and leave this run's own summary unchecked too.
 - Anything not a recognized flag is extra context.
 
 ## Environment
@@ -246,7 +248,7 @@ six-hour TTL is sized to *writing* the change, while review is the long part of 
 idea's life. A `--dry-run` claims nothing, because a claim is a write.
 
 **Scheduling and dispatch.** One fresh subagent per idea runs
-`/task --worktree <path> <pass-through flags> <that idea's brief>`. The branch name
+`/task --worktree <path> --defer-checks <pass-through flags> <that idea's brief>`. The branch name
 was settled at the claim, so there is something to cut from: `/work` runs
 `worktree begin` itself at this step and hands the path over, rather than letting the
 subagent make one from the repo root — where `EnterWorktree` is refused, and where a
@@ -259,6 +261,11 @@ dependent idea branches off the branch it depends on** rather than off `main`,
 dispatched only once that branch exists, with its brief naming that base and
 targeting its PR there. Independence is not a reason to merge two ideas into one
 dispatch — it is the reason they can run side by side.
+
+**Checks never hold a wave.** Each idea's claims, and the deploy of each merged one, are checked
+beside the next wave. When a check shows an idea's code is wrong, only the ideas stacked on it that
+have not started are held, and one fix goes out. A held idea keeps its claim until the run ends.
+See [Checking a run's claims and deploy](../specs/run-checks.md).
 
 **Two things, and only two, make one idea wait for another**: their file scopes
 overlap inside one repo, or one's rationale states that it consumes what the other
@@ -321,7 +328,8 @@ selector brought each one in**; the **schedule they ran on** — which went out
 together, which waited on which and off what base, and why anything was serialized
 (scope overlap, a stated dependency, an undetermined scope, or `--here`); the PR
 number/URL **for each idea separately**; which were marked `shipped` and against
-which PR each; and what stays `accepted` with why. It also says **what happened to
+which PR each; what stays `accepted` with why; and each idea's claims checked, its
+deploy, any fix, and any idea held. It also says **what happened to
 each claim** — claimed and under which branch, skipped with the holder and
 since-when, dropped because the idea it stacked on was skipped, or released on the
 way out — because a skipped idea and an idea nobody selected look identical in a

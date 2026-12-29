@@ -1,6 +1,6 @@
 ---
 description: Implement a feedback request via /my-command:task — on the current branch by default, or inside a worktree of a named existing branch with --target; --no-implement verifies, cleans and PRs existing work without implementing
-argument-hint: "[--target|-t <branch>] [--no-implement] [<feedback request>]"
+argument-hint: "[--target|-t <branch>] [--no-implement] [--defer-checks] [<feedback request>]"
 ---
 
 Implement a feedback request. This is a thin wrapper around `/my-command:task`: it decides **where** the work happens, then hands the feedback to `/my-command:task` to take it from criteria to a PR.
@@ -19,6 +19,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 - `--target <branch>` / `-t <branch>` — apply the feedback onto an **existing** branch inside a fresh worktree.
 - `--worktree <path>` — that worktree already exists; whoever invoked this run made it and owns it. Work through absolute paths under `<path>`, create nothing, enter nothing, and skip teardown, reporting the path as still standing. Every `/my-command:task` call below then takes `--worktree <path>` in place of `--here`, which would win over it. Set by a dispatching command rather than typed by hand.
 - `--no-implement` — implement nothing. Passed straight through to `/my-command:task --here`, which then skips its Step 2 and runs the rest of its pipeline — anti-slop lint, the verify loop against the running app, `/my-command:clean`, `/my-command:pr` — over the work the branch already carries. Composes with both modes below: on the current branch by default, or on the existing branch `--target <branch>` checks out. **The feedback request changes meaning under this flag:** it is no longer what to build but what the verifier should prove, and `/my-command:task` Step 2.6 hands it to the `mycommand-verifier` subagent as the intent to demonstrate. It is optional here — with none supplied, the verifier infers intent from the diff and the PR body, as `/my-command:verify` does. This is the wrapper the flag lives on because only `/my-command:fb` can check an *existing* branch out into a worktree; `/my-command:task` alone can cut a new branch or stay on the current one.
+- `--defer-checks` — added to the `/my-command:task` call, which then leaves the claim check to the command that dispatched this run. Not typed.
 - Anything not a recognized flag is part of the feedback request.
 
 ## Behavior
@@ -58,7 +59,7 @@ Run `/my-command:task --here <feedback request>` on the **current branch**.
 
 - Either path ends by delegating to `/my-command:task`, so `/my-command:task`'s own rules apply.
 - If the feedback request is too vague to act on, ask me one focused clarifying question before setting anything up. Under `--no-implement` an empty request is not vague — it means the verifier infers intent from the diff and the PR body.
-- Report the branch name up front and the PR number/URL at the end (from `/my-command:task`/`/my-command:pr`). <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+- Report the branch name up front and the PR number/URL at the end (from `/my-command:task`/`/my-command:pr`). `/my-command:task` has checked its report's claims, except under `--defer-checks`, when the report says they are not checked yet. Pass its statements on without making them stronger, and take anything added here from a command's output. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Close the run in a text-only turn
 

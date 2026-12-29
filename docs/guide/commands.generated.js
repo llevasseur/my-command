@@ -483,7 +483,7 @@ window.MC_GUIDE_COMMANDS = {
   },
   "fb": {
     "description": "Implement a feedback request via /task — on the current branch by default, or inside a worktree of a named existing branch with --target; --no-implement verifies, cleans and PRs existing work without implementing",
-    "argumentHint": "[--target|-t <branch>] [--no-implement] [<feedback request>]",
+    "argumentHint": "[--target|-t <branch>] [--no-implement] [--defer-checks] [<feedback request>]",
     "summary": "Applies a plain-language feedback request. Thin wrapper around task: by default it works on the current branch (via `/task --here`), or targets an existing branch in a fresh worktree.",
     "steps": [],
     "flags": [
@@ -498,14 +498,18 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--no-implement`",
         "implement nothing."
+      ],
+      [
+        "`--defer-checks`",
+        "added to the `/task` call, which then leaves the claim check to the command that dispatched this run."
       ]
     ],
     "walkthrough": "walkthroughs/fb.html"
   },
   "god": {
-    "description": "Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, and pull main. No human in the loop.",
-    "argumentHint": "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] <task criteria>",
-    "summary": "`/task`'s pipeline plus the last mile. `/task` takes the criteria to an open PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its merge target — `main` by default, any branch under `--into` — and pulls that branch into the local checkout. Designed to run unattended — invoking it is standing permission to merge this run's own PR.",
+    "description": "Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, pull main, then check its own report and the deploy. No human in the loop.",
+    "argumentHint": "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] [--defer-checks] <task criteria>",
+    "summary": "`/task`'s pipeline plus the last mile. `/task` takes the criteria to an open PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its merge target — `main` by default, any branch under `--into` — and pulls that branch into the local checkout. Before it reports, a separate agent checks the report's claims and a script reads the deploy. Designed to run unattended — invoking it is standing permission to merge this run's own PR.",
     "steps": [
       {
         "n": "1",
@@ -541,6 +545,10 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "8",
+        "title": "Check the report's claims and the deploy"
+      },
+      {
+        "n": "9",
         "title": "Report"
       }
     ],
@@ -564,6 +572,10 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--no-review`",
         "skip Step 3.5."
+      ],
+      [
+        "`--defer-checks`",
+        "skip Step 8 and return as soon as the PR is merged and the merge target is pulled."
       ],
       [
         "`--draft` / `-d`",
@@ -1069,7 +1081,7 @@ window.MC_GUIDE_COMMANDS = {
   },
   "review": {
     "description": "Independently review an open PR, check each finding against the code, and apply the valid ones via /fb",
-    "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>]",
+    "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>] [--defer-checks]",
     "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and applies it by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
     "steps": [
       {
@@ -1101,6 +1113,10 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--worktree <path>`",
         "the PR's branch is already checked out at `<path>`, and whoever invoked this run owns that checkout."
+      ],
+      [
+        "`--defer-checks`",
+        "added to the Step 4 `/fb` line, so the command that invoked this one checks the claims instead."
       ]
     ],
     "walkthrough": "walkthroughs/review.html"
@@ -1267,6 +1283,10 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--sub` / `-s`",
         "run Step 3's `/clean` + `/pr` in one fresh subagent instead of inline."
+      ],
+      [
+        "`--defer-checks`",
+        "skip Step 3's claim check, because the caller checks this run's report later."
       ],
       [
         "`--no-verify`",
@@ -1633,7 +1653,7 @@ window.MC_GUIDE_COMMANDS = {
   },
   "work": {
     "description": "Build the ideas a human accepted — select them by slug or by area from the hosted ideas ledger, claim each one before any code is written, dispatch one /task (or /god) per idea in waves that cannot collide, and mark each shipped idea against its own PR",
-    "argumentHint": "[--idea|-i <slug>[,<slug>...]] [--area|-A <area>[,<area>...]] [--repo <slug>] [--max <n>] [--delegate|-D task|god] [--into <branch>] [--dry-run|-n] [--here|-h] [--base <branch>] [--draft|-d] [--add|-a <list>] [extra context]",
+    "argumentHint": "[--idea|-i <slug>[,<slug>...]] [--area|-A <area>[,<area>...]] [--repo <slug>] [--max <n>] [--delegate|-D task|god] [--into <branch>] [--dry-run|-n] [--here|-h] [--base <branch>] [--draft|-d] [--add|-a <list>] [--defer-checks] [extra context]",
     "summary": "ideate proposes what is **missing** and a human accepts what is worth building. This command is what builds them. It reads the hosted ideas ledger for the ideas that are signed off and free to take, selects the ones this run is for, **claims each one before any code is written**, and dispatches **one downstream run per idea** — one idea, one branch, one PR — then marks each shipped idea against the PR that actually built it. That downstream command is task by default and god under `--delegate god`, which carries each of those PRs the rest of the way to merged. It is the ideas half of what used to be one command. improve is the advice half and is now advice only: it reads claude-proxy's session suggestions, judges them, and never touches the ideas ledger. **No flag makes either one do the other's job**, which is what removed the whole apparatus that used to arbitrate between two tracks in one run. The governing rule: **the accepted ideas are the criteria.** Every change traces back to a recorded human sign-off. The command adds no ideas of its own, and never acts on an idea still `proposed` or already `rejected`. **An idea builds alone — but not necessarily one after another.** *Alone* is about what a dispatch carries, not about when it runs: ideas whose file scopes do not overlap go out **concurrently**, and only ideas that genuinely depend on one another are made to wait.",
     "steps": [
       {
@@ -1685,6 +1705,10 @@ window.MC_GUIDE_COMMANDS = {
       [
         "`--into <branch>`",
         "the merge target forwarded to each `/god`; dropped and reported under `task`."
+      ],
+      [
+        "`--defer-checks`",
+        "set by `/manage`, not typed: hand back the last wave's units with their claims and deploys unchecked, and leave this run's own summary unchecked too."
       ]
     ],
     "walkthrough": "walkthroughs/work.html"

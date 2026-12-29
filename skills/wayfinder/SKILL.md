@@ -28,6 +28,7 @@ Forwarded verbatim only when this run **executes a ticket**; charting operations
 ### Owned here
 
 - `--integration <branch>` — the campaign's **integration branch**: what `wayfinder/<slug>` is cut from and what the planning and campaign pull requests target. **Read on `start` only**; it is written into the map and every later operation reads it from there (a retyped flag is ignored). Absent, it is `defaultBranch` from `my-command-tools state`. Ticket pull requests are untouched by it; they target `wayfinder/<slug>`. It is not `--base` and `--base` is not it.
+- `--defer-checks` — added to the ticket's `$task` or `$god` line, which then leaves its claim check and its deploy to the workflow that dispatched this run. The report says they are not checked yet. Set by `$dev`, not typed.
 - `--unattended` — authorise this run to merge the pull requests it opens, and route ticket execution to `$god` instead of `$task`. **It must be typed on the invocation that acts.** Never infer it from an invoking workflow, an earlier operation, or the map. Without it, this workflow opens pull requests and merges nothing.
   - **Say in the opening announcement that this run will merge.**
   - The map's agent kickoff prompt is the one place the flag is written for the next agent to type, and only when the map records `**Unattended:** yes`.
