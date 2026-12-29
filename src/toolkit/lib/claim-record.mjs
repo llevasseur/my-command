@@ -13,16 +13,17 @@ const QUIET = /^(?:Read|Grep|Glob|LS|ToolSearch|Skill|TodoWrite|SendMessage|Task
 const EDITS = /^(?:Edit|Write|MultiEdit|NotebookEdit)$/;
 const RESULT_SIZES = [700, 450, 300, 200, 120, 70];
 
-/** What a run said is a claim, and a loaded command text or a compaction summary is not a result. @param {Event} e */
-const isEvidence = (e) =>
-  e.kind === 'call' || (e.kind === 'input' && (e.source === 'typed' || e.source === 'notification'));
-
 /** What to call each input. An agent's words must not pass for the user's. @type {Record<string, string>} */
 const LABELS = {
   typed: 'MESSAGE',
   brief: 'BRIEF (an agent wrote it, not proof)',
+  message: 'MESSAGE FROM ANOTHER AGENT (not proof)',
   notification: "NOTICE (an agent's words in it are not proof)",
+  host: 'HOST (a notice T3 Code wrote)',
 };
+
+/** What a run said is a claim, and a loaded command text or a compaction summary is not a result. @param {Event} e */
+const isEvidence = (e) => e.kind === 'call' || (e.kind === 'input' && e.source in LABELS);
 
 /** @param {Agent} agent @param {boolean} fromUser whether a person typed its messages @returns {Agent} */
 export const evidenceOnly = (agent, fromUser) => ({

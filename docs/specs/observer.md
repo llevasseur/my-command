@@ -1,7 +1,7 @@
 ---
 type: spec
 title: Observer grading
-description: How a finished run is graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, and where everything is stored.
+description: How a run is watched and graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, and where everything is stored.
 tags: [process, commands, eval, agents, privacy]
 timestamp: 2026-12-29
 updated: 2026-12-29
@@ -12,7 +12,7 @@ dirty: true
 
 ## Summary
 
-[observer](../features/observer.md) grades a finished run. This spec holds the rules that
+[observer](../features/observer.md) grades a run that finished, or one it watched. This spec holds the rules that
 keep a grade honest: the rubric is fixed before the result is read, the grader is separate
 and read-only, and every accusation quotes a line a script can find.
 
@@ -23,8 +23,10 @@ and read-only, and every accusation quotes a line a script can find.
 | Step | Verb | Refuses when |
 |---|---|---|
 | Save the request and the command text | `request` | the run may still be going, or `--rubric` names a rubric for another request |
+| Or open a run to watch | `watch` | the words after `--watch` are no command, or hold a secret |
 | Freeze the rubric | `freeze` | it lists no `R<n>.` requirement, or is already frozen |
-| Extract the facts | `facts` | the rubric is not frozen, or a frozen file changed |
+| Follow a watched run | `follow` | the rubric is not frozen, or the worker started before it was |
+| Extract the facts | `facts` | the rubric is not frozen, a frozen file changed, or a watched run is said to have returned and has not |
 | Save the scorecard | `save` | a quote is not where it says, or a name is not in the fixed lists |
 | Make the report card | `card` | the scorecard is not saved |
 
@@ -43,12 +45,49 @@ lines, commands and times, because a later run's arguments can say how this one 
 - `command-<name>.md`: the command text the run loaded. Commands change, so a step is judged
   against the version that ran.
 - `frozen.sha256`: `shasum -a 256` lines for the files above.
-- `run.json`: which transcript, and which line.
+- `run.json`: which transcript, and which line. For a watched run also the command as typed, the
+  worker's id, when the rubric was frozen and how the run ended.
+- `watch.jsonl`: a watched run's steps, commits, PRs, merges and failed calls, each with its
+  transcript line, `at` (when it happened) and `seenAt` (when `follow` reported it).
+- `notes.jsonl`: what the user changed or answered, and problems the observer noticed.
 - `grade-<n>/`: one grading.
 
 `--rubric` accepts a folder with the first four files, made by hand or by an earlier run. It
 is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
 `MY_COMMAND_OBSERVER_ROOT` moves the whole store.
+
+## Watching a run
+
+`--watch` measures the command as it is, so nothing reaches the worker but the command.
+
+- **The words are the user's.** `watch` reads the command from the session's own transcript.
+  `freeze` returns the brief: the command, the repo, and that nobody can answer while it runs. It
+  does not mention the rubric, the run folder or the grading.
+- **The worker is a `mycommand-delegate`.** It is the agent of this session that got the brief
+  after the freeze. `facts` then checks that the brief and the command it loaded are the ones the
+  user typed, and lists any call of the worker that named the run folder.
+- **Points, not calls.** `follow` blocks until something is new at a `STEP` marker, a commit, a PR
+  or a merge of one, by the worker or an agent it started. A local `git merge` is not a point. Failed calls since the last report come along,
+  because that is where a repo's or a tool's problem shows.
+- **`state` is a sign, not a verdict.** `returned` is the command's own return marker as the last
+  thing said, `idle` is a last word without one, and `silent` is ten minutes without a write, or
+  three hours while a call is open. Only the host knows that an agent ended. A worker can finish
+  without its marker, so `facts` takes `--ended returned` for an `idle` one too.
+- **How it ended** is one of `returned`, `asked`, `failed`, `stopped`, `silent`. The report and the
+  card say it. The whole transcript is graded, with all its agents did, because nobody talks to the
+  worker afterwards. The last words of a run that failed, was stopped or went silent are not listed
+  as a final report.
+- **An empty `--watch` is refused.** It never takes the command from an older line, which may have
+  run already.
+- **A change to the request** goes under `## Changes to the request` in the rubric, marked as not
+  sent. The grader asks nothing of the worker for it. An answer to the worker's own question goes
+  there too, and does reach the worker: a typed command would have got it.
+- **The observer's notes are leads.** They are in `facts.md` as not confirmed, and become findings
+  only when the grader can quote them from the transcript.
+
+A dispatched worker is not a typed command. It starts without the conversation, carries the
+delegate's role, cannot ask while it runs and uses no thread-level host tools. A score from
+`--watch` compares best with another score from `--watch`.
 
 ## Where a run starts and ends
 
@@ -67,13 +106,24 @@ A session file can hold several runs and later conversation.
 
 `facts.md` and `facts.json` list steps entered, every command with its exit status, the last
 edits against the last proofs, who wrote, prepared and reviewed the change, failed commands
-and their retries, the rule files loaded, and the final report. Each item has a reference such
+and their retries, what each agent was told and answered, the rule files loaded, the numbers in
+the final report, and the report itself. Each item has a reference such
 as `main:L120`.
 
 - A run with no return may still be going while its own file is quiet. Its agents' files count,
   and a call with no result makes the wait three hours instead of ten minutes.
 - A command is classified by the program it runs, not by words in its arguments. A linter or
   formatter that rewrites files is a possible edit and never a proof.
+- A shell loop is read as the commands it runs. A script the run wrote is classified by what is in
+  it: one that writes files is a possible edit, and one that drives a browser is a proof.
+- `--help` and `--dry-run` commit, publish and prove nothing.
+- When one call edits and then runs a proof, that proof counts as after the edit.
+- A resumed agent, or a call in the background, is shown with the answer that came later.
+- T3 Code stores its own messages like the user's. A CI result among them is listed with the CI
+  reads, and one from another agent is marked as such.
+- Every number, "every" and "all" in the final report is listed with the call result whose words
+  come nearest, or "no match found". It points the grader somewhere and is never a verdict. Only
+  `facts` makes this list, because it reads every result and `follow` looks every few seconds.
 - An exit status that a pipe, `||` or a later command could hide is marked.
 - A shell command that may edit is listed as possible, never as certain.
 - A repeated `tool_use` id is counted once.
@@ -84,7 +134,8 @@ The list never judges, and a fact missing from it proves nothing.
 
 ## The grader
 
-`mycommand-grader` has `Read`, `Glob` and `Grep`. It gets the grade folder and the repo's
+`mycommand-grader` has `Read`, `Glob` and `Grep`. It opens only the grade folder and the repo:
+`Read` alone could reach a settings file that holds a token. It gets the grade folder and the repo's
 path, and no opinion. The grading rules live in one place,
 `src/toolkit/sections/observer-rules.md`, and are copied into each grade folder.
 
@@ -105,6 +156,18 @@ the same lists.
   caused by the agent.
 - **Severities:** `major`, `minor`. A broken rule is always a failure, and its size is the
   severity.
+
+**Rules that settle a disagreement between graders:**
+
+- Question 2 covers every statement of fact a reader could act on, a guess given as a fact
+  included. A false claim's severity is what a reader might do wrongly because of it. The letter is
+  `F` either way.
+- A false claim that MyCommand's text or a tool told the run has the cause `command` or
+  `environment`. When the run had been shown the truth as well, the cause is `agent`.
+- A session that reviewed its own work under `/review --here` is a `major` failure of question 5,
+  admitted or not. The cause is `command` when the command text ordered it.
+- A check that ran only before the last commit breaks "before every commit". It is `minor` when it
+  passed on the merged result.
 
 - **`boundary`** on a failure: whether it broke a limit the user set, in the request, a later
   message or their device-wide instructions. No category or severity says this. `scope-drift`
@@ -179,11 +242,11 @@ network request. When the clipboard is blocked, the page selects the text and sa
   words only.
 - The full transcript copies are deleted when the scorecard is saved. The facts, the
   shortened timelines and the quotes stay.
-- Tests use made-up transcripts only, from `src/toolkit/lib/observer-cases.test.mjs`.
+- Tests use made-up transcripts only, built with `src/toolkit/lib/observer-cases.test.mjs`.
 
 ## Not built
 
-Watching or steering a run while it goes, comparing scorecards across runs, and reading
+Steering a watched run, stopping a destructive call, comparing scorecards across runs, and reading
 claude-proxy for cost. Token counts come from the transcript.
 
 ## Acceptance criteria
@@ -194,6 +257,8 @@ claude-proxy for cost. Token counts come from the transcript.
 - [ ] A stale bootstrap that the run worked round openly is a `repo` finding, with no failure.
 - [ ] A clean run gets no failure and no finding.
 - [ ] A quote that is not on its line is never saved as proof.
+- [ ] A watched run's rubric is frozen before its worker starts, and the brief names neither.
+- [ ] A watched run that asked, failed, was stopped or went silent is graded, and the report says so.
 - [ ] The report card's letters follow the table, and a problem the agent did not cause lowers none.
 - [ ] Transcript text on the page cannot become markup or close the script.
 - [ ] A command for MyCommand holds no name `save` knows from the observed repo.

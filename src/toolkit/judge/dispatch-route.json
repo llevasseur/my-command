@@ -63,7 +63,7 @@
     {
       "id": "mycommand-delegate",
       "label": "mycommand-delegate",
-      "rubric": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve.",
+      "rubric": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, and once by /observer --watch.",
       "source": "agents/mycommand-delegate.md:3"
     },
     {
@@ -81,7 +81,7 @@
     {
       "id": "mycommand-grader",
       "label": "mycommand-grader",
-      "rubric": "Grades one finished workflow run against a frozen rubric, from its transcript, and returns the grade with quoted evidence. Reads only. Dispatched by /observer --grade.",
+      "rubric": "Grades one finished workflow run against a frozen rubric, from its transcript, and returns the grade with quoted evidence. Reads only. Dispatched by /observer.",
       "source": "agents/mycommand-grader.md:3"
     },
     {

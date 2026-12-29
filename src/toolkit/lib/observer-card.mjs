@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { gradeCard, INCOMPLETE, notTheAgent, REDONE_LABEL, RULES, rows } from './observer-grades.mjs';
 import { redact } from './observer-transcript.mjs';
+import { ENDINGS } from './observer-watch.mjs';
 import { run } from './proc.mjs';
 
 export const MYCOMMAND = 'my-command';
@@ -372,6 +373,7 @@ export function renderCard(card, beside = {}) {
 <header><div class="grade ${tone(overall.letter)}" role="img" aria-label="Overall grade: ${esc(overall.letter)}">${unfinished ? '?' : esc(overall.letter)}</div><div>
 <h1>${esc(plain(card.outcome) || 'No outcome was recorded')}</h1>
 <p class="mute"><code>${esc(asked.length > 200 ? `${asked.slice(0, 200)}…` : asked)}</code><br>${esc(where)}</p>
+${para(card.watched && card.watched.ended !== 'returned' ? (ENDINGS[card.watched.ended] ?? '') : '', 'mute')}
 <p class="mute">${unfinished ? `<strong>${esc(INCOMPLETE)}.</strong> ` : ''}${esc(overall.reason)}</p></div></header>
 
 <h2>Report card</h2>

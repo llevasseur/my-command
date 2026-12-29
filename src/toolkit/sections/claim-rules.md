@@ -17,7 +17,7 @@ A plan, an offer, an opinion, and a line that says something was not done or not
 ## What counts as evidence
 
 - A call and its recorded result. A `MESSAGE` is evidence of what the user said.
-- **What an agent reported is evidence only that it reported it.** That covers an `Agent` result, a `BRIEF` and a `NOTICE`. A line about what a reviewer found can rest on it. A line about what the code does cannot.
+- **What an agent reported is evidence only that it reported it.** That covers an `Agent` result, a `BRIEF`, a `NOTICE` and a message from another agent. A line about what a reviewer found can rest on it. A line about what the code does cannot.
 - A commit message, a PR title or a PR body is never evidence.
 - An edit shows what the code says. It does not show that the code works.
 - A check that ran before a later change to what it checked does not back a claim about the final state.

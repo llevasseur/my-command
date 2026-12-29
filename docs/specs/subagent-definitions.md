@@ -36,7 +36,7 @@ drift. Nine shapes cover the thirteen sites:
 
 | Definition | Shape | Dispatched by |
 |---|---|---|
-| `mycommand-delegate` | Run one whole MyCommand workflow command end to end, on its own branch, in its own worktree | `/work`, `/manage`, `/improve` |
+| `mycommand-delegate` | Run one whole MyCommand workflow command end to end, on its own branch, in its own worktree | `/work`, `/manage`, `/improve`, `/observer --watch` |
 | `mycommand-finisher` | Finish a branch that already carries the work — `/clean` then `/pr`, one shared context, a worktree it does not own | `/task --sub` (and `/god` through it) |
 | `mycommand-reviewer` | Review one PR independently and return findings only | `/review` (and `/god` through it) |
 | `mycommand-doc-auditor` | Audit one document against the code it describes, or evaluate one for density | `/docs`, `/truncate` |

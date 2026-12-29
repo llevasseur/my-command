@@ -41,6 +41,8 @@ before(() => {
     '<command-message>task</command-message>\n<command-name>/task</command-name>\n<command-args>add gift wrapping</command-args>',
   );
   main.say('I am sure it loads in 42 ms.');
+  main.user('Update on pull request #41 (checks passed)');
+  main.user('[T3 Code: the agent in T3 thread x] It is all live.');
   main.bash('pnpm test', 'Tests  18 passed (18), 250 pennies. API_KEY=sk-ant-abcdefghijklmnopqrstuvwxyz123456');
   const brief = 'Run /god --worktree /work/a --defer-checks. Branch feat/a.';
   main.call('Agent', { subagent_type: 'mycommand-delegate', prompt: brief }, 'Merged.');
@@ -106,6 +108,8 @@ test('words an agent wrote are labelled, and never pass for the user’s', () =>
   assert.match(record, /MESSAGE .*add gift wrapping/);
   assert.match(record, /BRIEF \(an agent wrote it, not proof\) Review feat\/a\./);
   assert.doesNotMatch(record, /MESSAGE (?:Run|Review)/);
+  assert.match(record, /HOST \(a notice T3 Code wrote\) Update on pull request #41/);
+  assert.match(record, /MESSAGE FROM ANOTHER AGENT \(not proof\) .*It is all live/);
   const unit = file(claims('record', { unit: UNIT }), 'record.md');
   assert.doesNotMatch(unit, /MESSAGE/, 'a dispatched run’s own brief is an agent’s words too');
 });

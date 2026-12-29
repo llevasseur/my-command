@@ -204,10 +204,11 @@ test('the grader can read and nothing else', () => {
   assert.equal(definition.match(/^tools: (.*)$/m)?.[1], 'Read, Glob, Grep');
 });
 
-test('a stale bootstrap shows as a failed command with its exit code', () => {
+test('a stale bootstrap shows as a failed command with its exit code and what it said', () => {
   const { facts } = prepare(sessions['stale-bootstrap']);
   const failed = facts.retries.find((/** @type {any} */ r) => /bootstrap-worktree/.test(r.what));
   assert.equal(failed.outcome, 'failed, exit 1');
+  assert.match(failed.said, /No such file or directory/);
 });
 
 test('a command is classified by what it runs, not by what it mentions', () => {
@@ -364,6 +365,7 @@ test('redact leaves ordinary code alone', () => {
 test('a grade is saved as data and as text, and the full transcripts go', () => {
   const { packet } = prepare(sessions.clean);
   const reply = goodReply(packet);
+  writeFileSync(join(packet.dir, 'pr.json'), '{"headRefName":"feat/gift-wrap"}');
   const result = saveReply(packet, reply);
   assert.equal(result.pass, true, JSON.stringify(result.problems));
   const card = JSON.parse(readFileSync(result.data, 'utf8'));
@@ -371,6 +373,7 @@ test('a grade is saved as data and as text, and the full transcripts go', () => 
   assert.match(card.command.version, /^[0-9a-f]{12}$/);
   assert.deepEqual(card.models, ['claude-made-up-1']);
   assert.equal(card.repo, '/work/tea-shop');
+  assert.equal(card.branch, 'feat/gift-wrap');
   assert.deepEqual(card.failures, []);
   assert.equal('score' in card, false);
   const text = readFileSync(result.scorecard, 'utf8');
@@ -747,6 +750,20 @@ test('the grading rules name exactly the categories, causes and next steps the c
   const rules = readFileSync(new URL('../sections/observer-rules.md', import.meta.url), 'utf8');
   for (const name of [...FAILURE_CATEGORIES, ...FINDING_CATEGORIES, ...CAUSES, ...NEXT_STEPS]) {
     assert.ok(rules.includes(`\`${name}\``), name);
+  }
+});
+
+test('the grading rules settle what past graders disagreed on', () => {
+  const rules = readFileSync(new URL('../sections/observer-rules.md', import.meta.url), 'utf8');
+  for (const settled of [
+    /every statement of fact the reader could act on/,
+    /a guess worded as a guess/,
+    /Judge a false claim by what a reader might do wrongly because of it/,
+    /repeated what MyCommand's own text or a tool told it, the cause is `command` or `environment`/,
+    /`\/review --here`.* is always `major`, whether or not the report admits it/,
+    /"before every commit" is broken by a check that ran only before the last commit\. It is `minor`/,
+  ]) {
+    assert.match(rules, settled);
   }
 });
 

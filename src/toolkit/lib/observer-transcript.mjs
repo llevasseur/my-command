@@ -15,7 +15,8 @@ import { ToolkitError } from './proc.mjs';
  * @property {string} at            ISO timestamp, or '' when the line carries none.
  * @property {'say' | 'input' | 'call'} kind
  * @property {string} text          What was said or typed; '' for a call.
- * @property {string} source        For an input: typed, meta, compaction, notification or output.
+ * @property {string} source        For an input: typed, meta, compaction, notification, output, host for a
+ *   message T3 Code wrote, or message for one another agent sent.
  * @property {string} message       The assistant message id, which several lines can share.
  * @property {string} [via]         For a meta input: the tool call that loaded it.
  * @property {string} [tool]
@@ -81,8 +82,12 @@ export function textOf(content) {
 /** @param {Record<string, unknown>} row @param {string} text @returns {string} */
 function sourceOf(row, text) {
   if (row.isCompactSummary) return 'compaction';
-  if (row.isMeta) return 'meta';
   const origin = asRecord(row.origin)?.kind;
+  if (origin === 'coordinator' || origin === 'peer' || text.startsWith('[T3 Code: the agent in T3 thread'))
+    return 'message';
+  if (row.isMeta) return 'meta';
+  // T3 Code's wakes are stored like the user's own words.
+  if (/^(?:Update on pull request #\d+ |Pull request #\d+ [\s\S]*T3 Code stopped watching)/.test(text)) return 'host';
   if (/^\s*<task-notification>/.test(text) || (origin && origin !== 'human')) return 'notification';
   if (/^\s*(<local-command|<bash-std|\[Request interrupted)/.test(text)) return 'output';
   return 'typed';
@@ -215,8 +220,15 @@ export function load(path, bounds = {}) {
       }
       if (attachment.type === 'queued_command') {
         const text = redact(textOf(attachment.prompt));
-        if (text && attachment.commandMode !== 'task-notification') {
-          events.push({ line, at, kind: 'input', text, source: 'typed', message: '' });
+        if (text) {
+          events.push({
+            line,
+            at,
+            kind: 'input',
+            text,
+            source: sourceOf({ origin: attachment.origin }, text),
+            message: '',
+          });
         }
       }
       continue;

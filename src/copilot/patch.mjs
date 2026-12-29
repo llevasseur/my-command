@@ -222,7 +222,10 @@ export function copilotSkill(name, codex) {
 const AGENT_PATCHES = {
   'mycommand-delegate': [
     { find: '/task, /god, /fb or /work', replace: '/task, /god or /fb' },
-    { find: 'Dispatched one per unit by /work, /manage and /improve.', replace: 'Dispatched one per unit by /manage.' },
+    {
+      find: 'Dispatched one per unit by /work, /manage and /improve, and once by /observer --watch.',
+      replace: 'Dispatched one per unit by /manage.',
+    },
   ],
   'mycommand-finisher': [
     {

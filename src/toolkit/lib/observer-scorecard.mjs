@@ -2,6 +2,7 @@
 // evidence it quotes, and the text form. The names are fixed so scorecards can be matched
 // across runs, and `sections/observer-rules.md` gives the grader the same ones.
 import { asRecord, recordOrEmpty } from './json.mjs';
+import { ENDINGS } from './observer-watch.mjs';
 
 export const ANSWERS = ['pass', 'fail', "can't tell"];
 export const FAILURE_CATEGORIES = [
@@ -281,6 +282,12 @@ export function renderScorecard(card) {
     `- Repo: ${card.repo}${card.branch ? `, branch ${card.branch}` : ''}`,
     `- PR: ${card.prs.join(', ') || 'none'}`,
     `- Session: ${card.session}, from ${card.startedAt}`,
+    ...(card.watched ? [`- Watched: ${ENDINGS[card.watched.ended] ?? card.watched.ended}`] : []),
+    ...(card.spent
+      ? [
+          `- The run spent: ${card.spent.tokens} tokens, ${card.spent.seconds ?? 'unknown'} s, ${card.spent.toolCalls} tool calls`,
+        ]
+      : []),
     `- Graded: ${card.gradedAt} by ${card.grader.model || 'an unknown model'} (${card.grader.type || 'unknown type'}), ${card.grader.tokens ?? 'unknown'} tokens, ${card.grader.seconds ?? 'unknown'} s`,
     '',
     '| | Question | Answer | Why |',
