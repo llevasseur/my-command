@@ -14,9 +14,11 @@ import * as app from './verbs/app.mjs';
 import * as artifact from './verbs/artifact.mjs';
 import * as browser from './verbs/browser.mjs';
 import * as bundle from './verbs/bundle.mjs';
+import * as claims from './verbs/claims.mjs';
 import * as cleanup from './verbs/cleanup.mjs';
 import * as commit from './verbs/commit.mjs';
 import * as concepts from './verbs/concepts.mjs';
+import * as deployCheck from './verbs/deploy-check.mjs';
 import * as doctor from './verbs/doctor.mjs';
 import * as identity from './verbs/identity.mjs';
 import * as jevRecord from './verbs/jev-record.mjs';
@@ -73,6 +75,8 @@ const VERBS = {
   identity,
   concepts,
   observer,
+  claims,
+  'deploy-check': deployCheck,
   stash,
   artifact,
   doctor,

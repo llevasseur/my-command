@@ -1,10 +1,10 @@
 ---
 type: feature
 title: god
-description: Carry a plain-language task all the way to merged — /task, an independent /review, /mc on conflict, wait for CI, merge the PR into main, pull main. No human in the loop.
+description: Carry a plain-language task all the way to merged — /task, an independent /review, /mc on conflict, wait for CI, merge the PR into main, pull main, then check its own report and the deploy. No human in the loop.
 tags: [command, workflow, git, merge]
 timestamp: 2026-07-24
-updated: 2026-12-23
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -15,7 +15,8 @@ dirty: true
 `/task`'s pipeline plus the last mile. `/task` takes the criteria to an open
 PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its
 merge target — `main` by default, any branch under `--into` — and pulls that
-branch into the local checkout. Designed to run unattended —
+branch into the local checkout. Before it reports, a separate agent checks the report's
+claims and a script reads the deploy. Designed to run unattended —
 invoking it is standing permission to merge this run's own PR.
 
 ## Flags / Parameters
@@ -43,6 +44,7 @@ Set unconditionally on the `/task` invocation:
 - `--sub` — `/task` runs `/clean` + `/pr` inline by default; `god` always asks for
   the subagent form, which keeps that stage's context off an unattended run. The
   finisher subagent runs those two commands and nothing else. Passing `--sub` / `-s` yourself is accepted and redundant.
+- `--defer-checks` — on `/task`, `/review` and `/fb`, because `god` checks its own report at the end.
 
 Owned by `god`:
 
@@ -60,6 +62,9 @@ Owned by `god`:
 - `--fix <n>` — auto-repair rounds spent on red CI before giving up. Default `1`;
   `0` disables repair.
 - `--no-review` — skip the independent review.
+- `--defer-checks` — skip the claim check and the deploy check, and return as soon as the PR is
+  merged and the target pulled. The report gives the merge commit and says both are not checked
+  yet. Set by a command that checks them itself, such as `/manage`; not typed.
 - `--draft` / `-d` — **rejected**; a draft PR cannot be merged.
 - Everything after the flags is the **task criteria**, passed to `/task` verbatim.
 
@@ -120,6 +125,22 @@ when a required check runs the tests, because GitHub merges at once without one.
 merges once CI is green, and the closing report names it as **merged red** with
 its tier and round count. That is what lets `/manage` list red merges for a human.
 
+**The report is checked before it is sent.** `god` drafts it to a file, and a fresh read-only agent
+compares it with a record of what the run's calls returned. Each claim the record does not back is
+checked, removed or reworded, in one round. When the merged code turns out to be wrong, the report
+says so and gives a `/god` command to copy, which must reproduce the problem before it changes
+anything. `god` never starts it. When the check cannot run, the report says the claims were not
+checked.
+
+**The deploy is read from GitHub.** `my-command-tools deploy-check` waits until five minutes after
+the merge and reports the deploy as passed, failed with the failed step, replaced by a newer one
+that contains the commit, still running, or not checked. Nothing is called live without that
+answer. A queued PR, a repo with no deploy workflow, and a branch that does not deploy take one
+line. Neither check blocks or undoes the merge. See [Checking a run's claims and deploy](../specs/run-checks.md).
+
+A T3 Code worktree still stands at the end. T3 does not remove it with the thread, so the report
+gives its path and says to remove it by hand.
+
 Four situations stop the run rather than being driven through: an unresolvable
 `/mc` conflict, CI still red after the repair budget, a diverged local merge
 target, and a PR that isn't this run's. Nothing is ever merged with `--admin`, the
@@ -132,4 +153,4 @@ remote half is the second place that can fire.
 - Command source: `src/commands/god.md`
 - Wraps: [task](task.md) — which itself chains [clean](clean.md) and [pr](pr.md)
 - Chains: [review](review.md) for the independent review, [mc](mc.md) for conflicts, [fb](fb.md) for CI repair
-- Spec: [Adding a command](../specs/adding-a-command.md)
+- Specs: [Adding a command](../specs/adding-a-command.md), [Checking a run's claims and deploy](../specs/run-checks.md)

@@ -24,7 +24,8 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 - `--mc-worktree` — inside T3 Code, use `my-command-tools worktree begin` instead of a T3 worktree. Ignored outside T3 Code.
 - `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`). Run `my-command-tools section task-spec` and follow it.
 - `--draft` / `-d` — open the PR as a draft (passed to `/my-command:pr`). Step 3 still removes the worktree.
-- `--sub` / `-s` — run Step 3's `/my-command:clean` + `/my-command:pr` in one fresh subagent instead of inline. Without it this command spawns no subagents of its own.
+- `--sub` / `-s` — run Step 3's `/my-command:clean` + `/my-command:pr` in one fresh subagent instead of inline. Without it, this command's only subagents are Step 2.6's verifier and Step 3's claim checker.
+- `--defer-checks` — skip Step 3's claim check, because the caller checks this run's report later. Passed by `/my-command:god`, `/my-command:manage`, `/my-command:work` and `/my-command:dev`, directly or through `/my-command:fb` and `/my-command:review`; not typed.
 - `--no-verify` — skip Step 2.6. The step also skips itself where there is no app or the diff serves nothing.
 - `--no-implement` — skip Step 2; every other step runs over the work the branch already carries. The criteria become what Step 2.6's verifier should prove, and are optional (without them it infers intent from the diff and PR body). Step 3's `hasWork` check still guards an empty branch, and Step 2.6 may still commit repairs. Usually reached through `/my-command:fb --no-implement`, since verifying an existing branch needs `/my-command:fb --target`'s checkout. With `--no-verify` too the run is just `/my-command:clean` + `/my-command:pr`; say so in the report. Teardown ownership is unchanged: `/my-command:fb` owns it for `--target`, nobody for `--here`.
 - `--add` / `-a` — weave user-available commands into this run, each with a guiding prompt. Run `my-command-tools section task-add` and follow it.
@@ -201,7 +202,7 @@ Repo-wide smoke scenarios are off by default; persisted browser specs are out of
 
 First confirm there is something to ship: `my-command-tools state`, with `--base <ref>` when this run did not branch off the default (the `--base` used, or under `--here` the commit the branch started at).
 
-- **`hasWork: false`** (no `commits` since the base and no `changes.tracked`; untracked strays do not count): run neither `/my-command:clean` nor `/my-command:pr` and do not push. Go to teardown (2), then say the criteria were already satisfied, what established that, and that no PR was opened. Under `--here`, leave any older unpushed commits alone and mention them.
+- **`hasWork: false`** (no `commits` since the base and no `changes.tracked`; untracked strays do not count): run neither `/my-command:clean` nor `/my-command:pr` and do not push. Go to the claim check, then the teardown, then say the criteria were already satisfied, what established that, and that no PR was opened. Under `--here`, leave any older unpushed commits alone and mention them.
 - **`hasWork: true`:** carry on.
 
 ### The one full sweep
@@ -234,9 +235,32 @@ Run `/my-command:clean` then `/my-command:pr` on this branch. `--sub` changes on
 A Step 0 command scheduled here runs in the same place as the pair.
 
 1. **Clean, then PR.** Run `/my-command:clean` and commit any edits it makes, then `/my-command:pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <branch>` whenever this run branched off something other than the default (the `--base` it was given, or the spec branch under `stacked`), and any title or context I supplied. Under `--sub`, tell the subagent not to tear down the worktree.
-2. **Teardown,** after `/my-command:pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`; if you entered it, first `ExitWorktree({action: "keep"})`. Remove it even for a draft PR. Skip teardown for a T3-adopted worktree (T3 removes it with the thread), for `--here`, and for `--worktree <path>` (the caller's), and report the path as still standing.
-   - `worktree end` checks that `HEAD` matches `origin/<branch>`. If it refuses, push and re-run. Never `--force`, and never `ExitWorktree({action: "remove", discard_changes: true})`.
-   - <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include -->
+
+### Check the report's claims
+
+**Skip this with `--defer-checks`,** and say in the report that its claims are not checked yet. Otherwise it runs once `/my-command:pr` has returned, and on the no-change path, before the teardown: the branch can still be fixed.
+
+Draft the closing report and save it with `Write` as `~/.my-command/claims/<repo>-<PR number, or the branch with - for />.md`. There is no deploy to check, because nothing has merged.
+
+<!-- include-block: shared/claim-check.md -->
+**A report's claims are checked once, by an agent that took no part.** It did not write, prepare or review the change, and it reads a record of what the run's calls returned.
+
+1. `my-command-tools claims record` makes a private folder and prints its `dir` and a `brief`. Give it `--report <draft file>` for this run, which it removes from the claims folder once recorded, or `--unit <agent id>` for a run this session dispatched.
+2. Dispatch one fresh `Agent` with `subagent_type: "mycommand-grader"` and that `brief` word for word. Add no opinion, summary or hint.
+3. For each item under `unsupported`, run the check that settles it, take the claim out, or reword it to what the record shows. A guess is marked as a guess. This is the only round: afterwards the report gains nothing but the results of those checks.
+4. **`codeWrong: true` says the change itself is wrong.** Open the quoted evidence first. When it holds, the report says so near the top, in plain words.
+5. `my-command-tools claims end --dir <dir>` deletes the folder.
+
+The report says how many claims were checked and how many were corrected. **When the check cannot run** (no `Agent` tool, no `mycommand-grader` installed, a verb that refuses, no JSON in the reply), it says the claims were not checked, and why. The check never blocks or undoes a merge.
+<!-- /include-block -->
+
+**Here wrong code is fixed, once,** because the PR is still open. Fix it on this branch, run the tests that cover it, send a change the app serves back through Step 2.6, commit, and run `/my-command:pr` again. Then report what was wrong and what fixed it. If it is still wrong, say so and leave the PR open.
+
+### Teardown
+
+`worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`; if you entered it, first `ExitWorktree({action: "keep"})`. Remove it even for a draft PR. Skip teardown for a T3-adopted worktree, for `--here`, and for `--worktree <path>` (the caller's), and report the path as still standing. T3 does not remove its worktree when the thread is deleted: say it is still there and has to be removed by hand.
+- `worktree end` checks that `HEAD` matches `origin/<branch>`. If it refuses, push and re-run. Never `--force`, and never `ExitWorktree({action: "remove", discard_changes: true})`.
+- <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include -->
 
 ## Step 4 — Close the run in a text-only turn
 

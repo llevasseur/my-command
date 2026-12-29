@@ -125,6 +125,31 @@ window.MC_GUIDE_TOOLS = {
     ],
     "walkthrough": null
   },
+  "claims": {
+    "summary": "The script half of the claim check a run makes on its own final report: put the draft beside a record of what the run's calls did, so an agent that took no part can say which claims the record does not back.",
+    "synopsis": "claims record --report <file> [--session <id|path>]\nclaims record --unit <agent id | text in its brief>\nclaims end --dir <folder>",
+    "flags": [
+      [
+        "--report",
+        "The draft report. The run is found by the call that wrote this file, in this session or one of its agents. A draft kept in ~/.my-command/claims/ is removed once the folder holds it."
+      ],
+      [
+        "--session",
+        "Read this run instead, up to its return."
+      ],
+      [
+        "--unit",
+        "Check a run this session dispatched: its final message is the draft. Takes the agent's id, or text that only its brief holds."
+      ]
+    ],
+    "fields": [],
+    "help": "claims record --report <file> [--session <id|path>]\nclaims record --unit <agent id | text in its brief>\nclaims end --dir <folder>\n\nThe script half of the claim check /god makes before it reports. Everything is written under\n~/.my-command/claims/, or $MY_COMMAND_CLAIMS_ROOT.\n\nrecord  Make a folder with the numbered draft, a record of what the run's calls did and\n        returned, the full calls, and the rules for checking. No model takes part, secrets are\n        masked, and what an agent said along the way is left out. A brief, a notice and an\n        agent's result are copied, labelled as no proof. Prints `dir` and the `brief` to\n        hand the checking agent.\n  --report    The draft report. The run is found by the call that wrote this file, in this\n              session or one of its agents. A draft kept in ~/.my-command/claims/ is removed\n              once the folder holds it.\n  --session   Read this run instead, up to its return.\n  --unit      Check a run this session dispatched: its final message is the draft. Takes the\n              agent's id, or text that only its brief holds.\nend     Delete the folder `record` made.",
+    "usedBy": [
+      "god",
+      "task"
+    ],
+    "walkthrough": null
+  },
   "cleanup": {
     "summary": "Delete a merged branch, locally and on the remote, from the merge method.",
     "synopsis": "cleanup --branch <name> [--remote <name>] [--keep-local] [--keep-remote]",
@@ -198,6 +223,28 @@ window.MC_GUIDE_TOOLS = {
       "lookup",
       "teach",
       "work"
+    ],
+    "walkthrough": null
+  },
+  "deploy-check": {
+    "summary": "Whether the deploy a merged PR started has finished, read from GitHub.",
+    "synopsis": "deploy-check --pr <number> [--limit <seconds>] [--workflow <file>]",
+    "flags": [
+      [
+        "--limit",
+        "Seconds after the merge to stop waiting. Default 300. 0 reads once."
+      ],
+      [
+        "--workflow",
+        "Treat this workflow file as the deploy, where no name says so."
+      ]
+    ],
+    "fields": [
+      "failedStep"
+    ],
+    "help": "deploy-check --pr <number> [--limit <seconds>] [--workflow <file>]\n\nFind the GitHub Actions runs a merged PR's merge commit started, wait for the ones that\ndeploy, and print one `status`:\n\n  passed     Every deploy finished and succeeded. `live` is true.\n  failed     A deploy failed. `failedStep` names the job and step.\n  replaced   A newer deploy that contains this commit took over. `by` names it, and `live` is\n             true only when it succeeded.\n  running    Not finished at the limit, or waiting for a person's approval.\n  none       Nothing to wait for. `reason` says why: not merged yet, no workflow deploys, or\n             this commit started no deploy.\n  unknown    GitHub could not be read, so the deploy was not checked.\n\nA run deploys when its workflow, a job or a step is named for it. `matched` lists those names.\n\n  --limit      Seconds after the merge to stop waiting. Default 300. 0 reads once.\n  --workflow   Treat this workflow file as the deploy, where no name says so.",
+    "usedBy": [
+      "god"
     ],
     "walkthrough": null
   },
@@ -576,6 +623,7 @@ window.MC_GUIDE_TOOLS = {
     "help": "section <name> | section --list\n\nPrint a section a command keeps out of its own text, as plain Markdown. Follow it as\npart of the command that named it.\n\n  --list   Name every section instead.\n  --json   Print {name, path, text} instead of the text alone.",
     "usedBy": [
       "correct",
+      "dev",
       "fb",
       "god",
       "improve",
@@ -953,7 +1001,9 @@ window.MC_GUIDE_AGENTS = {
     ],
     "role": "You judge a workflow run that has ended. You had no part in it. You can read files and nothing else: you cannot edit, write, or run a command, so what you find changes nothing.",
     "dispatchedBy": [
-      "observer"
+      "god",
+      "observer",
+      "task"
     ]
   },
   "mycommand-griller": {

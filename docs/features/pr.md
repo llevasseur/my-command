@@ -4,7 +4,7 @@ title: pr
 description: Create or update the PR for the current branch with a concise bulleted description, written straight to GitHub.
 tags: [command, git, github]
 timestamp: 2026-07-15
-updated: 2026-10-27
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -59,16 +59,13 @@ inventories, "what I checked" — each of which earns one terse bullet or none, 
 in the run's closing turn instead. The test for any line is whether a reviewer who never
 saw the request would act differently for having read it.
 
-Three things hold the rule up rather than one. The `unslop` skill runs over the body file
-before publishing, conditional on it being installed device-locally at
-`~/.claude/skills/unslop` — it is a skill, so its absence from `ls ~/.claude/commands/`
-proves nothing, and a run that genuinely cannot find it says so in its report. A numeric
-self-check runs immediately before the `my-command-tools pr` call — word count, em dashes,
-bold runs, non-bullet lines — with the four numbers stated in the report, mirroring
-`/task` Step 2.5's anti-slop lint. And the verb itself measures what it is handed:
-`my-command-tools pr` computes the word count and bullet count from the `--body-file` and
-returns `bodyWarnings` when the body is over budget or carries no bullets. That last one
-warns and never blocks, and it is the only one a model cannot skim past.
+Two things hold the rule up. A numeric self-check runs immediately before the
+`my-command-tools pr` call — word count, em dashes, bold runs, non-bullet lines — with the
+four numbers stated in the report, mirroring `/task` Step 2.5's anti-slop lint. And the verb
+itself measures what it is handed: `my-command-tools pr` computes the word count and bullet
+count from the `--body-file` and returns `bodyWarnings` when the body is over budget or
+carries no bullets. That one warns and never blocks, and it is the only one a model
+cannot skim past.
 
 ### Assets in the description are never dropped
 

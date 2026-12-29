@@ -50,6 +50,8 @@ A behaviour a delegate has a flag for is asked for with that flag, never describ
 - **`fb`** — only `--target`, filled from the goal. Every forwarded flag is dropped and listed.
 - **`work` / `work:god`** — `--here`, `--base`, `--draft`, `--add`, plus the planned `--area`. `--sub` is dropped. `--into` is dropped for `work` and kept for `work:god`. **`--draft` with `work:god` is a Step 1 stop**, as with `god`; suggest a plain `work` unit.
 
+**Every unit gets `--defer-checks`,** added here and shown in the plan: no unit waits on its own claim check or deploy, and Step 5 runs both beside the waves.
+
 **`--base` sets only the root of the branch plan:** the base for units that wait on nothing. A stacked unit is cut from the branch of the unit it depends on, so it has the interface it consumes. Under `--delegate god` a stacked unit is cut from the run's merge target instead, because `/my-command:god` merges and deletes the dependency's branch before the stacked unit is dispatched, and the merge target already carries the dependency.
 
 **`--into` is uniform and never inherited down a stack.** Every `god` unit carries the run's one `--into`. `/my-command:god` keeps cut point and merge target independent, a stacked unit already holds its dependency's commits, and by its merge step the dependency's branch is deleted. Cut points fan out; merge targets all match. Two units showing different merge targets is a planning bug.
@@ -125,7 +127,7 @@ A unit dispatched without `--worktree` sets up its own workspace.
 A unit's prompt, naming the resolved delegate:
 
 ```
-Run /<delegate> --worktree <path> <this unit's forwarded flags> <this unit's criteria>.
+Run /<delegate> --worktree <path> --defer-checks <this unit's forwarded flags> <this unit's criteria>.
 Branch: <type>/<kebab-summary>, cut from <base>. Own <paths>; do not touch <paths>.
 Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 ```
@@ -135,7 +137,7 @@ The flags are exactly the set the plan printed. `--base` carries this unit's bas
 An `fb` unit's workspace is made with `--existing` on `worktree begin`, since its branch exists:
 
 ```
-Run /my-command:fb --target <existing branch> --worktree <path> <this unit's criteria>.
+Run /my-command:fb --target <existing branch> --worktree <path> --defer-checks <this unit's criteria>.
 Own <paths>; do not touch <paths>.
 Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
 ```
@@ -143,7 +145,7 @@ Work through absolute paths under that worktree. Do not create a worktree and do
 A `work` unit gets no workspace from here: its branches are unknown until `/my-command:work` reads the ledger, so `/my-command:work` makes each one at its own dispatch step.
 
 ```
-Run /my-command:work --area <this unit's area> <this unit's surviving forwarded flags> <any extra context from the goal>.
+Run /my-command:work --area <this unit's area> --defer-checks <this unit's surviving forwarded flags> <any extra context from the goal>.
 Own that area alone; never select an idea filed under <the other units' areas>.
 ```
 
@@ -159,6 +161,8 @@ Wait for the whole wave and read every result. One failed unit never cancels its
 - Retry at most once, and only when a retry could change the cause (a flaky gate, a transient network call).
 - A unit whose retry fails is reported failed. Never re-decompose it, reroute it, or re-plan the wave.
 
+**Checks never hold a wave.** Before the first dispatch, run `my-command-tools section unit-checks` and follow it. It checks each unit's claims and deploy beside the next wave, holds the units that depend on a broken one, and dispatches one fix for it. That fix is not a re-plan.
+
 Then record each Step 3 edge as a Jira `Blocks` link where both units carry an issue key: `/my-command:ticket link <blocker key> blocks <blocked key>`, called here, never through `--add`. Mint no key, invent no edge, skip keyless edges silently, and let no failed link stop the run.
 
 Then dispatch the next wave.
@@ -171,7 +175,8 @@ A subagent's report is never the outcome; end with one summary naming, per unit:
 - the branch, and its base when not the root base;
 - the PR (for a `work` unit, one line per idea with its slug);
 - the verify verdict and tier the unit reported, or that verify was skipped;
-- the outcome: shipped, merged, failed with its cause, or not dispatched.
+- its claims and its deploy, as the `unit-checks` section reports them, with any fix and its PR;
+- the outcome: shipped, merged, failed with its cause, held with the reason, or not dispatched.
 
 Then one line for the run: units, how many landed, what is left for a human. Name every unit that merged with a red verify verdict, with its PR. Name every dropped flag and its units.
 

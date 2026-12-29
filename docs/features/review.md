@@ -4,7 +4,7 @@ title: review
 description: Independently review an open PR against the codebase, check each finding, then apply the valid ones via fb.
 tags: [command, workflow, git]
 timestamp: 2026-07-22
-updated: 2026-12-23
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -35,6 +35,8 @@ and `/pr` — updating the same PR.
 - `--worktree <path>` — the PR's branch is already checked out at `<path>` and the invoking
   run owns it. A fresh reviewer still does the review; nothing is created or torn down.
   Set by [god](god.md), not typed.
+- `--defer-checks` — added to the `/fb` line, so the command that invoked this one makes the
+  [claim check](../specs/run-checks.md). Set by [god](god.md), not typed.
 - Anything left after flags is extra review context/focus passed to the reviewer.
 
 ## Behavior

@@ -120,7 +120,7 @@ branch via `/god --into <integration branch>`.
 ### Phase 3 — Build
 
 `/dev` hands **only the ticket set** to `/manage` — one unit per ticket, each unit
-being `/wayfinder --unattended execute NN` — so the map keeps naming the branches
+being `/wayfinder --unattended --defer-checks execute NN` — so the map keeps naming the branches
 and `/manage` only schedules them into waves.
 
 **Waves are the default:** as many tickets in parallel as the file-scope lanes
@@ -130,6 +130,11 @@ the merge. Each ticket lands on the campaign base branch via
 `/god --base wayfinder/<slug> --into wayfinder/<slug>` — the campaign base named
 twice, as cut point and as merge target. `/dev` then invokes
 `/wayfinder complete NN` for each landed ticket.
+
+`--defer-checks` lets the next wave start when a ticket merges. `/manage` checks each ticket's
+claims beside the waves, holds the tickets that depend on a broken one, and dispatches one fix into
+the campaign branch. `/dev`'s own report reuses those results and checks only the lines it adds. See
+[Checking a run's claims and deploy](../specs/run-checks.md).
 
 A campaign of fewer than three tickets skips `/manage` entirely, since `/manage`
 documents that a goal decomposing into fewer than three units is not worth an
@@ -148,6 +153,9 @@ When a ticket fails and `/manage`'s own single retry also fails, `/dev` spends
 re-plans it, and re-dispatches it. The bound exists so the orchestrator terminates
 — `/manage` documents that an orchestrator which re-plans until everything
 succeeds does not.
+
+A ticket `/manage` still holds at the end counts as failed too. The round goes to the ticket whose
+check failed, and the held one is dispatched after it.
 
 If that round also fails, `/dev` **falls back**: `/wayfinder close` still runs so
 there is a campaign PR to review, but `/dev` does **not** merge it to the

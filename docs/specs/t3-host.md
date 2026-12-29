@@ -4,7 +4,7 @@ title: Running inside T3 Code
 description: How the commands behave when T3 Code hosts the agent — PR linking, PR waits, dispatch, whose worktree a run works in, /cp as a thread launcher, and the t3-preview tier /verify hands its verifier.
 tags: [process, host, t3, worktree, verify]
 timestamp: 2026-12-08
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 
 # Running inside T3 Code
@@ -64,7 +64,8 @@ app's panels follow, and T3 cannot rebind a running thread to any other. MyComma
 bootstrap, the `shotsDir` and the run contract by adopting that checkout rather than making its
 own. `--mc-worktree` restores MyCommand's own flow, and branches that already exist always use it,
 because a handoff only cuts new ones. Teardown leaves a T3 worktree in place: the thread is still
-bound to it, and removing it would strand the thread.
+bound to it, and removing it would strand the thread. T3 does not remove it when the thread is
+deleted either, so the run reports its path as still there, to be removed by hand.
 
 ## `/verify`: hand off the browser, or replace the loop
 

@@ -145,8 +145,10 @@ Under `--dry-run` / `-n`, print the charted campaign — **naming the resolved `
 **One unit per ticket, and each unit is one `/wayfinder` invocation:**
 
 ```text
-/wayfinder --unattended execute NN
+/wayfinder --unattended --defer-checks execute NN
 ```
+
+`--defer-checks` lets the next wave start as soon as a ticket merges. `/manage` checks each ticket's claims beside the waves, holds the tickets that depend on a broken one, and dispatches one fix into `wayfinder/<slug>`.
 
 `--unattended` is **typed into every unit's invocation**, because it is never inherited — not from this command, not from the map, not from the campaign's start operation. That is what routes ticket execution to `/god` and authorises the ticket merge.
 
@@ -179,6 +181,8 @@ That is what deletes the ticket's plan, appends what was *actually built* to the
 3. **Re-dispatch it** — one more `/wayfinder --unattended execute NN`.
 
 **One round, and no more.** `/manage` documents why: an orchestrator that re-plans until everything succeeds does not terminate, and the second re-plan is where a run stops being able to say what it did.
+
+A ticket `/manage` still holds at the end counts as failed too: spend its round on the ticket whose check failed, then dispatch the held one.
 
 **If that round also fails, FALL BACK.** The campaign does not vanish and it does not merge:
 
@@ -241,7 +245,7 @@ A subagent can itself spawn a subagent and then continue it with `SendMessage`, 
 - **A decision made and not recorded is the failure mode of this command**, more than a failed ticket is. A failed ticket is visible in the report; an unrecorded decision is invisible until someone hits it.
 - **Never merge a red PR, never force-push, never reach for `--admin`.** A campaign multiplies whatever it authorises.
 - <!-- include: shared/approval-own-call.md -->**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&&` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.<!-- /include -->
-- Report the campaign slug, the map path, every ticket and its outcome, the `needs-human` decisions, and the campaign PR. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+- Report the campaign slug, the map path, every ticket and its outcome, the `needs-human` decisions, and the campaign PR. Reuse the claim and deploy results `/manage` and each `/god` already gave, in their wording. Then run `my-command-tools section unit-checks` and follow step 2 of its *At the end* part, over only the lines this run adds. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Step 8 — Close the run in a text-only turn
 
