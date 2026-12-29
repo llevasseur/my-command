@@ -64,7 +64,7 @@ Owned by `god`:
 - `--no-review` — skip the independent review.
 - `--defer-checks` — skip the claim check and the deploy check, and return as soon as the PR is
   merged and the target pulled. The report gives the merge commit and says both are not checked
-  yet. The worktree step still runs, and leaves a checkout that belongs to the caller. Set by a command that checks them itself, such as `/manage`; not typed.
+  yet. The worktree step still runs, and leaves a checkout passed with `--worktree`. Set by a command that checks them itself, such as `/manage`; not typed.
 - `--draft` / `-d` — **rejected**; a draft PR cannot be merged.
 - Everything after the flags is the **task criteria**, passed to `/task` verbatim.
 
@@ -148,10 +148,13 @@ worktree is on the merged PR's final commit.
 The report says the worktree was removed, or which case kept it:
 
 - Nothing merged: the PR is queued, the run stopped, or there was no change.
-- The checkout belongs to the caller: it came in with `--worktree`, or another command started this
-  run.
+- It came in with `--worktree`. The command that made it, such as `/manage`, removes it.
 - It has uncommitted changes or a later commit, or its PR could not be read. `god` never forces it.
 - There was none left to remove, as with `--here` in the main checkout.
+
+It goes even when another command such as `/dev` started the run. That command carries on from the
+main checkout. In a test, a Claude Code session whose folder was deleted had one shell call refused
+and then worked as before.
 
 For a T3 Code worktree the report adds that another message in the same thread can bring the folder
 and the branch back. This was seen once, on PR #236. T3 Code appears to recreate them because the
