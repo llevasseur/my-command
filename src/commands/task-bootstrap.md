@@ -1,11 +1,13 @@
 ---
-description: Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a "Worktree Setup" doc section) that /task's Step 1.5 discovers and /verify reads. One-time per repo; keeps /task device- and project-agnostic.
+description: Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a "Worktree Setup" doc section) that /task's Step 1.5 discovers and /verify reads, plus a feature map of how to drive and prove its main features. One-time per repo; keeps /task device- and project-agnostic.
 argument-hint: "[--here|-h] [--base <branch>] [--draft|-d] [notes about the stack]"
 ---
 
 Set up a **repo-local worktree bootstrap** so a fresh `git worktree` behaves like the main checkout — and so the device-wide `/task` command never has to hardcode this repo's paths. `/task` Step 1.5 looks for exactly this: a `scripts/bootstrap-worktree.sh` (or a "Worktree Setup" section in `AGENTS.md`/`CLAUDE.md`).
 
-Run it **once per repo** — or to update an existing bootstrap when the stack changes.
+It also writes a **feature map**, `docs/verify/features/`: how a verifier reaches, drives and proves each main feature in the running app.
+
+Run it **once per repo** — or to update an existing bootstrap when the stack changes. **On a repo that already has a bootstrap, add only what is missing** and leave the rest as it is.
 
 The `<command-args>` block above: parse leading flags off the front; anything else is free-text **notes about the stack** that seed the interview.
 
@@ -34,6 +36,7 @@ Don't pass `--bootstrap` — the bootstrap you're creating doesn't exist yet, so
 
 Read the repo so you ask only about what you can't infer:
 
+- **What is already here:** an existing bootstrap script, each contract flag it answers, a "Worktree Setup" section, and the files in `docs/verify/features/`. Later steps ask about and write only the missing pieces. Change an existing piece only when it fails or the stack moved, and say so.
 - **Package manager + install:** lockfile decides it — `pnpm-lock.yaml`→`pnpm install`, `package-lock.json`→`npm ci`, `yarn.lock`→`yarn install`, `bun.lockb`→`bun install`. Non-JS stacks: `Cargo.toml`, `go.mod`, `pyproject.toml`/`poetry.lock`, `Gemfile`, etc.
 - **Monorepo layout:** `workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`.
 - **Gitignored env files:** find `.env` / `.env.*`, then test each with `git check-ignore` — only the **gitignored** ones are symlink candidates (tracked env like `.env.example` stays put).
@@ -61,7 +64,8 @@ four facts. Ask for them in one round; skip whatever Step 2 already settled.
 
 - **Boot** — the command that starts the app. `pnpm dev`, `make serve`, whatever it is.
 - **Health** — a URL that answers once the app is up, path included.
-- **Login** — a seeded dev account, in the repo's own shape. Optional. Say plainly when asking:
+- **Login** — a seeded dev account, in the repo's own shape. Optional: leave it out when the repo
+  has no account that is safe to commit, and let the map's sign-in file say how to get a session. Say plainly when asking:
   it is used only against a localhost URL the verification run itself booted, and never against
   any other host.
 - **Routes** — a map of source glob to route. `src/settings/**` → `/settings`. Several entries
@@ -72,9 +76,16 @@ four facts. Ask for them in one round; skip whatever Step 2 already settled.
   and an API-only change is then verified by that suite and photographed from its report rather
   than probed with ad hoc `curl`. Detect it first: a `test:api`, `test:e2e` or similar script, or
   a report directory the test config names.
+- **Features to map** — propose the 3 to 5 main features, from the routes and the navigation, and
+  have me confirm them. An app with one page has one feature. Step 6.5 writes the map.
+
+**A boot command that starts several servers prints the main one's address first.** `app start`
+takes the first address in the log and accepts any HTTP status as healthy, so a healthy boot
+proves neither the database nor the other servers. Say in the map what does prove them.
 
 Nothing to boot — a library, a CLI, a docs repo — is a real answer. Record it, emit no contract,
-and `/verify` skips. Never invent a boot command to fill the field.
+and `/verify` skips. Step 6.5 then skips the map too. Never invent a boot command to fill the
+field.
 
 **The browser driver is not a fifth fact, so never ask for one.** A verification run reads it
 off `my-command-tools doctor` as a device fact and reaches its browser tier through a global
@@ -269,6 +280,74 @@ cd "$WORKTREE_ROOT"
 - **Dry-run the logic without a slow real install:** shim the package manager onto `PATH` (a stub that just echoes its args), run the script, and confirm — env symlinks point at the main checkout, missing files are skipped, a re-run keeps existing files, target selection works, and it refuses to run from the main checkout.
 - Optionally offer a real run to confirm install + codegen actually succeed.
 
+## Step 6.5 — Map the main features
+
+`/verify` and `/task` Step 2.6 hand these files to the verifier, so each one has to work as written.
+
+**Skip the map, and say why in the report and the PR,** when there is no app to boot, when the app does not come up after a repair, or when the app has a UI and this device has no browser to drive it (`my-command-tools doctor` reports no `playwright.installed`, and no T3 Code preview tools are loaded). A file nobody followed is never committed.
+
+**With a map already there,** leave its files alone and add only the features it lacks.
+
+1. **Start the app for real.** Run `bash scripts/bootstrap-worktree.sh` in this worktree (not under `--here`). Set up throwaway local data, because driving the pages writes to it, then `my-command-tools app start` with any exports in the same call. Use made-up local values. Never read or edit a `.env` file, and never commit a secret.
+2. **Draft the index and one file per confirmed feature** from the code, in the shape below.
+3. **Follow each file in the running app** and correct it. Use the browser session name `my-command-tools browser session --round 1` prints, or T3 Code's preview tools; an app with no UI is followed with `curl`. Check every viewport the file names, phone width included where people use the feature on a phone.
+4. **Follow each file a second time, literally, on fresh data,** doing only what it says. The first pass misses steps you filled in from memory. Repeat until a pass corrects nothing. If the boot command changes later, start the app and follow the files again.
+5. **Say what was not checked.** What cannot be exercised locally, such as a real third-party sign-in, goes under **Gotchas** as **Not checked**, with the reason. Never guess it.
+6. **Clean up on every path:** `my-command-tools app stop`, close the browser session by name, and remove the throwaway data.
+7. **Point agents at it.** Add one line to `AGENTS.md` (or `CLAUDE.md`, whichever the repo uses): before verifying a change, read `docs/verify/features/README.md` and the matching file, and update that file in the same PR when the feature changes.
+
+`docs/verify/features/README.md`, the index:
+
+```markdown
+# Feature map
+
+How to reach, drive and prove each feature in the running app. Read the matching file before you verify a change, and update it in the same PR when the feature changes.
+
+| Feature | File | Start at |
+| --- | --- | --- |
+| Clients | [clients.md](clients.md) | `/clients` |
+
+Each file has the same five parts: **What it is**, **Reach it**, **Drive it**, **Proof**, **Gotchas**.
+
+## Start the app
+
+<throwaway data, the exports it needs, the start command, what proves every server is up, and the cleanup>
+
+## Conventions
+
+- Locators are written as Playwright's `role=button[name="Save"]`, from the page's own accessible names.
+- Phone width is 390 x 844. Desktop is 1280 x 800.
+```
+
+`docs/verify/features/<feature>.md`, one per feature:
+
+```markdown
+# Clients
+
+## What it is
+
+<one or two sentences, then its pages, API routes and source paths, which is what a change is matched against>
+
+## Reach it
+
+<how a person gets there, from the navigation or a link>
+
+## Drive it
+
+<numbered steps with stable locators or routes, and the viewport sizes that matter>
+
+## Proof
+
+<the visible result that shows each step worked>
+
+## Gotchas
+
+- <a trap, and the way round it>
+- **Not checked:** <what, and why>
+```
+
+Keep each file near 50 lines. Shared setup lives in the index and nowhere else.
+
 ## Step 7 — Changelog, then /clean and /pr
 
 - If the repo tracks a changelog, add an entry.
@@ -279,7 +358,7 @@ cd "$WORKTREE_ROOT"
 
 ## Notes
 
-- One-time per repo. If a bootstrap already exists, **update** it rather than scaffolding a new one — inspect it first.
+- One-time per repo. If a bootstrap already exists, **update** it rather than scaffolding a new one — inspect it first. Running this again is how an older repo gets a feature map.
 - Keep this command device- and project-agnostic: everything project-specific comes from detection + the interview, never hardcoded here.
 - Report the branch up front and the PR number/URL at the end. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 

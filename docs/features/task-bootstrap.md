@@ -1,10 +1,10 @@
 ---
 type: feature
 title: task-bootstrap
-description: One-time per repo — interview the stack and generate that repo's own scripts/bootstrap-worktree.sh and/or "Worktree Setup" doc section, which task's Step 1.5 discovers.
+description: One-time per repo — interview the stack and generate that repo's own scripts/bootstrap-worktree.sh and/or "Worktree Setup" doc section, which task's Step 1.5 discovers, plus a feature map of how to drive and prove its main features.
 tags: [command, workflow, setup]
 timestamp: 2026-07-15
-updated: 2026-09-11
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -15,7 +15,8 @@ dirty: true
 A one-time-per-repo setup command: it interviews the repo's stack and generates a
 `scripts/bootstrap-worktree.sh` and/or a "Worktree Setup" doc section so
 [task](task.md) can bootstrap fresh worktrees (env symlinks, install, lazy codegen)
-reliably.
+reliably. It also writes a feature map, `docs/verify/features/`, that tells a verifier how
+to reach, drive and prove the app's main features.
 
 ## Flags / Parameters
 
@@ -43,7 +44,37 @@ root, regenerate derived code from the worktree's *own* schema rather than
 symlinking artifacts in, and refuse to run from the main checkout. It is committed,
 never gitignored — only tracked files reach fresh worktrees. It is verified with
 `bash -n`, `shellcheck` where available, and a package-manager-shim dry run before
-shipping. An existing bootstrap is updated, not re-scaffolded.
+shipping. An existing bootstrap is updated, not re-scaffolded: a second run adds only the
+missing pieces, which is how an older repo gets a feature map.
+
+## The feature map
+
+Step 6.5 writes `docs/verify/features/`: an index (`README.md`) and one file per main
+feature. [verify](verify.md) and [task](task.md) hand the matching files to the verifier, so
+it does not work each feature out again.
+
+The index holds a table of features with the route each starts at, the shared **Start the
+app** setup, and the conventions for locators and viewport sizes. Each feature file has five
+parts:
+
+| Part | Says |
+| --- | --- |
+| What it is | The feature, with its pages, API routes and source paths. A change is matched against these. |
+| Reach it | How a person gets there. |
+| Drive it | Numbered steps with stable locators or routes, and the viewports that matter. |
+| Proof | The visible result that shows it works. |
+| Gotchas | Known traps, and what was **Not checked**, with the reason. |
+
+- **It starts with the 3 to 5 main features,** proposed from the routes and navigation and
+  confirmed in the run contract round. An app with one page gets one file.
+- **Every file is followed twice in the running app.** The second pass is literal and on fresh
+  data, because a first draft has steps its author filled in from memory. A file nobody
+  followed is not committed.
+- **It uses throwaway local data** and made-up values. It never reads a `.env` file.
+- **It is skipped, and the report says so,** when there is no app to run, when the app does not
+  come up, or when the device has no browser for an app with a UI.
+- One line in `AGENTS.md` tells agents to read the matching file before verifying, and to
+  update it in the same PR when the feature changes.
 
 ## The Jira contract
 
@@ -127,6 +158,7 @@ chore/worktree-bootstrap`.
 ## Related
 
 - Command source: `src/commands/task-bootstrap.md`
-- Consumed by: [task](task.md) during worktree bootstrap
+- Consumed by: [task](task.md) during worktree bootstrap, and when it verifies
+- Consumed by: [verify](verify.md) — reads the run contract and the feature map
 - Consumed by: [ticket](ticket.md) — reads the Jira contract this command writes
 - Spec: [Adding a command](../specs/adding-a-command.md)

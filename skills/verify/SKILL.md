@@ -25,6 +25,20 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    contract and no repository configuration, and runs beside a booted application. Nothing to
    boot and no changed page, or a diff matching no route, changing no page and serving nothing,
    reports `skipped`.
+   - **A repository with `docs/verify/features/README.md` has a feature map:** an index, plus
+     one file per main feature that says how to reach it, drive it, and prove it works. Read the
+     index before booting, then pick every file whose feature the change touches: match changed
+     files against the source paths under each file's **What it is**, and changed routes against
+     the index's **Start at** column. Boot the way the index's *Start the app* section says, with
+     its exports in the same shell call as `my-command-tools app start`, its setup run only
+     against services on this machine, and its cleanup run after `app stop` on every path. Give
+     the verification agent the absolute paths of the index and the picked files, not their text;
+     when no file matches, give it the index alone and say so in the report. The criteria decide
+     the verdict, and the map only says how to get there. A map step the app no longer matches
+     comes back as a `map: <file> | <what differs>` line: when this branch caused the difference,
+     correct the file, commit it, and have the agent follow it once more; when it did not, name it
+     in the report and leave the file alone. Without a map nothing changes: only when the app was
+     booted, add at most one line to the report suggesting `$task-bootstrap`.
 3. Boot the application through the repository helper, which selects an ephemeral port, waits on
    the health probe, and records the process id, when the diff reaches what it serves; a diff of
    static pages alone boots nothing but the static server. Never start a server by hand. An unhealthy boot
@@ -35,7 +49,7 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    the next run rather than by nobody. Then read that round's session name from the same helper —
    it is derived from the branch and the round number, so a later sweep recognises it — and spawn
    the verification agent once, handing it the intent, the changed files, the contract or
-   the detected boot, the static page URLs as routes to open, the screenshot directory (asking
+   the detected boot, the feature map paths step 2 picked, the static page URLs as routes to open, the screenshot directory (asking
    the screenshot helper's `dir` action for it when no worktree reported one), that session name with its closing command, and the round ceiling. When
    the screenshot helper reports a baseline — the newest earlier run's shots — hand it over too,
    stated as for comparison only: the agent describes what changed in its observation lines,
@@ -64,7 +78,8 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
      that saved no screenshots are unchanged, and the observations stay one line
      each — logs, markup, stack traces and image bytes are still never pasted into a reply.
 5. Repair in this run's own context, which holds the intent; the agent never edits code. Green
-   ends the loop. Unverified and skipped end it too — neither improves by repeating. Red is
+   ends the loop. Unverified and skipped end it too — neither improves by repeating. The one
+   exception is a map file this branch made wrong: correct it and spend one round on it. Red is
    fixed, committed on this branch, and re-checked by messaging the same live agent against the
    same booted server. Stop at the ceiling and record the round count.
 6. Stop the application through the repository helper on every path — green, red, skipped,
@@ -75,7 +90,8 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    the run's screenshot directory, which the helper copies in before recording, and report the
    verdict, tier, round count,
    the `exercised` line or what stood in the way, whether the intent was given or inferred,
-   whether the contract or detection was used, and the evidence path.
+   whether the contract or detection was used, the map files used with any `map:` line, and the
+   evidence path.
    - That record is what makes the screenshots publishable: the pull-request workflow publishes
      them when it says a browser tier took them, or says HTTP and carries a read-back for at
      least one image, captioned as rendered from recorded HTTP exchanges and not loaded in a
