@@ -1,5 +1,6 @@
-// The evidence a claim check reads: what a run's calls did and what they returned. What an
-// agent said, commit messages and PR bodies included, is a claim and is left out.
+// The evidence a claim check reads: what a run's calls did and what they returned. What the run
+// and its agents said along the way is a claim and is left out. A brief, a notice and an agent's
+// result stay in, each labelled as no proof.
 import { describe, extract, outcomeOf, short } from './observer-facts.mjs';
 
 /**
@@ -16,10 +17,22 @@ const RESULT_SIZES = [700, 450, 300, 200, 120, 70];
 const isEvidence = (e) =>
   e.kind === 'call' || (e.kind === 'input' && (e.source === 'typed' || e.source === 'notification'));
 
-/** @param {Agent} agent @returns {Agent} */
-export const evidenceOnly = (agent) => ({
+/** What to call each input. An agent's words must not pass for the user's. @type {Record<string, string>} */
+const LABELS = {
+  typed: 'MESSAGE',
+  brief: 'BRIEF (an agent wrote it, not proof)',
+  notification: "NOTICE (an agent's words in it are not proof)",
+};
+
+/** @param {Agent} agent @param {boolean} fromUser whether a person typed its messages @returns {Agent} */
+export const evidenceOnly = (agent, fromUser) => ({
   ...agent,
-  transcript: { ...agent.transcript, events: agent.transcript.events.filter(isEvidence) },
+  transcript: {
+    ...agent.transcript,
+    events: agent.transcript.events
+      .filter(isEvidence)
+      .map((e) => (e.source === 'typed' && !fromUser ? { ...e, source: 'brief' } : e)),
+  },
 });
 
 /**
@@ -34,7 +47,7 @@ function entries(agent, max, at, acts) {
   for (const e of agent.transcript.events) {
     const time = e.at.slice(11, 19);
     if (e.kind === 'input') {
-      out.push(`L${e.line} ${time} ${e.source === 'typed' ? 'MESSAGE' : 'NOTICE'} ${short(e.text, max * 2)}`);
+      out.push(`L${e.line} ${time} ${LABELS[e.source]} ${short(e.text, max * 2)}`);
       continue;
     }
     const tool = e.tool ?? '';

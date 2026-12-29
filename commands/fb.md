@@ -59,7 +59,7 @@ Run `/my-command:task --here <feedback request>` on the **current branch**.
 
 - Either path ends by delegating to `/my-command:task`, so `/my-command:task`'s own rules apply.
 - If the feedback request is too vague to act on, ask me one focused clarifying question before setting anything up. Under `--no-implement` an empty request is not vague — it means the verifier infers intent from the diff and the PR body.
-- Report the branch name up front and the PR number/URL at the end (from `/my-command:task`/`/my-command:pr`). `/my-command:task` has checked its report's claims: pass its statements on without making them stronger, and take anything added here from a command's output. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+- Report the branch name up front and the PR number/URL at the end (from `/my-command:task`/`/my-command:pr`). `/my-command:task` has checked its report's claims, except under `--defer-checks`, when the report says they are not checked yet. Pass its statements on without making them stronger, and take anything added here from a command's output. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
 
 ## Close the run in a text-only turn
 

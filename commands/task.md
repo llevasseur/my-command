@@ -24,7 +24,7 @@ Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-
 - `--mc-worktree` — inside T3 Code, use `my-command-tools worktree begin` instead of a T3 worktree. Ignored outside T3 Code.
 - `--spec <dir>` — build from a spec folder the team's spec tooling wrote (e.g. `specs/001-language-preference`). Run `my-command-tools section task-spec` and follow it.
 - `--draft` / `-d` — open the PR as a draft (passed to `/my-command:pr`). Step 3 still removes the worktree.
-- `--sub` / `-s` — run Step 3's `/my-command:clean` + `/my-command:pr` in one fresh subagent instead of inline. Without it this command spawns no subagents of its own.
+- `--sub` / `-s` — run Step 3's `/my-command:clean` + `/my-command:pr` in one fresh subagent instead of inline. Without it, this command's only subagents are Step 2.6's verifier and Step 3's claim checker.
 - `--defer-checks` — skip Step 3's claim check, because the caller checks this run's report later. Passed by `/my-command:god`, `/my-command:manage`, `/my-command:work` and `/my-command:dev`, directly or through `/my-command:fb` and `/my-command:review`; not typed.
 - `--no-verify` — skip Step 2.6. The step also skips itself where there is no app or the diff serves nothing.
 - `--no-implement` — skip Step 2; every other step runs over the work the branch already carries. The criteria become what Step 2.6's verifier should prove, and are optional (without them it infers intent from the diff and PR body). Step 3's `hasWork` check still guards an empty branch, and Step 2.6 may still commit repairs. Usually reached through `/my-command:fb --no-implement`, since verifying an existing branch needs `/my-command:fb --target`'s checkout. With `--no-verify` too the run is just `/my-command:clean` + `/my-command:pr`; say so in the report. Teardown ownership is unchanged: `/my-command:fb` owns it for `--target`, nobody for `--here`.
@@ -245,7 +245,7 @@ Draft the closing report and save it with `Write` as `~/.my-command/claims/<repo
 <!-- include-block: shared/claim-check.md -->
 **A report's claims are checked once, by an agent that took no part.** It did not write, prepare or review the change, and it reads a record of what the run's calls returned.
 
-1. `my-command-tools claims record` makes a private folder and prints its `dir` and a `brief`. Give it `--report <draft file>` for this run, or `--unit <agent id>` for a run this session dispatched.
+1. `my-command-tools claims record` makes a private folder and prints its `dir` and a `brief`. Give it `--report <draft file>` for this run, which it removes from the claims folder once recorded, or `--unit <agent id>` for a run this session dispatched.
 2. Dispatch one fresh `Agent` with `subagent_type: "mycommand-grader"` and that `brief` word for word. Add no opinion, summary or hint.
 3. For each item under `unsupported`, run the check that settles it, take the claim out, or reword it to what the record shows. A guess is marked as a guess. This is the only round: afterwards the report gains nothing but the results of those checks.
 4. **`codeWrong: true` says the change itself is wrong.** Open the quoted evidence first. When it holds, the report says so near the top, in plain words.

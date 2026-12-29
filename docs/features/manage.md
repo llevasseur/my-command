@@ -308,7 +308,8 @@ checks, so no wave waits.
 When a check shows that a unit's code is wrong, or its deploy fails, `manage` holds only the units
 that depend on it and have not started. It dispatches one fix unit, which reproduces the problem
 first. The merged fix goes into each open dependent branch through [mc](mc.md), and then the held
-units start. A claim that is only unsupported holds nothing and is corrected in the report. The
+units start. When the broken unit's PR is still open, the fix goes on its branch and the held units
+are cut from there. A claim that is only unsupported holds nothing and is corrected in the report. The
 rules are in [Checking a run's claims and deploy](../specs/run-checks.md).
 
 ### Error isolation, and a bounded replan

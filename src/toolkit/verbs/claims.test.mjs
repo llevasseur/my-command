@@ -49,6 +49,7 @@ before(() => {
   main.call('Agent', { subagent_type: 'mycommand-delegate', prompt: stackedBrief }, 'Merged.');
   const stackedCall = main.lastCall;
   main.call('Write', { file_path: draft, content: 'the draft' }, 'File created.');
+  main.call('Write', { file_path: join(root, 'claims', 'tea-shop-42.md'), content: 'the draft' }, 'File created.');
 
   const unit = new Transcript(SESSION, UNIT);
   unit.user(brief);
@@ -98,6 +99,25 @@ test('a draft is put beside what the run did, without what anyone said', () => {
   assert.doesNotMatch(record + file(made, 'full-main.md'), /sk-ant-abcdefghij/, 'secrets are masked');
   assert.match(file(made, 'grading-rules.md'), /^# How to check the draft/);
   assert.match(made.brief, /Read README\.md, grading-rules\.md, draft\.md and record\.md/);
+});
+
+test('words an agent wrote are labelled, and never pass for the user’s', () => {
+  const record = file(claims('record', { report: draft }), 'record.md');
+  assert.match(record, /MESSAGE .*add gift wrapping/);
+  assert.match(record, /BRIEF \(an agent wrote it, not proof\) Review feat\/a\./);
+  assert.doesNotMatch(record, /MESSAGE (?:Run|Review)/);
+  const unit = file(claims('record', { unit: UNIT }), 'record.md');
+  assert.doesNotMatch(unit, /MESSAGE/, 'a dispatched run’s own brief is an agent’s words too');
+});
+
+test('a draft in the claims folder is removed once recorded, and any other is kept', () => {
+  const kept = join(root, 'claims', 'tea-shop-42.md');
+  mkdirSync(join(root, 'claims'), { recursive: true });
+  writeFileSync(kept, 'The whole suite passed.');
+  assert.match(file(claims('record', { report: kept }), 'draft.md'), /1 \| The whole suite passed\./);
+  assert.ok(!existsSync(kept));
+  claims('record', { report: draft });
+  assert.ok(existsSync(draft));
 });
 
 test('each number says where the same digits turned up, or that they did not', () => {

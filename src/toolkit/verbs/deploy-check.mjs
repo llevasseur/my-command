@@ -27,7 +27,9 @@ A run deploys when its workflow, a job or a step is named for it. \`matched\` li
   --limit      Seconds after the merge to stop waiting. Default 300. 0 reads once.
   --workflow   Treat this workflow file as the deploy, where no name says so.`;
 
-const DEPLOY = /(?<![a-z])(?:re)?(?:deploy(?:s|ed|ing|ments?)?|publish|rollout)(?![a-z])/i;
+/** Publishing test results, a report or an artifact is not a deploy. */
+const DEPLOY =
+  /(?<![a-z])(?:re)?(?:deploy(?:s|ed|ing|ments?)?|publish(?![\w ()-]*(?<![a-z])(?:tests?|results?|reports?|coverage|artifacts?)(?![a-z]))|rollout)(?![a-z])/i;
 const LIMIT_S = 300;
 const POLL_MS = 10_000;
 /** How long GitHub may take to start a run after a merge, or after the run it follows. */
@@ -42,7 +44,8 @@ const START_MS = 45_000;
  * @property {string | null} alsoFailed  What failed in a run whose deploy succeeded.
  *
  * @typedef {object} Source  Where the facts come from, so a test can answer instead of GitHub.
- * @property {() => Row[] | null} runs
+ *   Each throws `Unread` when GitHub does not answer, so a failed request never reads as a fact.
+ * @property {() => Row[]} runs
  * @property {(run: Row) => Row[]} jobs
  * @property {(run: Row) => Row[]} newer
  * @property {(sha: string) => boolean} contains
@@ -51,6 +54,9 @@ const START_MS = 45_000;
  *
  * @typedef {{workflows: Map<string, string> | null, only: string, mergedAt: number}} About
  */
+
+/** GitHub did not answer. The message says for what. */
+export class Unread extends Error {}
 
 const text = (/** @type {unknown} */ v) => String(v ?? '');
 const rows = (/** @type {unknown} */ v) => (Array.isArray(v) ? v.map(recordOrEmpty) : []);
@@ -101,11 +107,18 @@ const brief = (/** @type {Row} */ run) => ({ workflow: run.name, url: run.html_u
  * @param {Source} from @param {About} about
  */
 export function read(from, about) {
+  try {
+    return reading(from, about);
+  } catch (error) {
+    if (!(error instanceof Unread)) throw error;
+    return { wait: true, status: 'unknown', live: false, reason: `GitHub did not answer for ${error.message}` };
+  }
+}
+
+/** @param {Source} from @param {About} about */
+function reading(from, about) {
   const { workflows, only } = about;
   const all = from.runs();
-  if (!all) {
-    return { wait: true, status: 'unknown', live: false, reason: 'GitHub did not list the runs of this commit' };
-  }
   const judge = (/** @type {Row} */ run) => verdictOf(run, run.status === 'completed' ? from.jobs(run) : [], only);
   const started = all.filter((r) => !text(r.event).startsWith('pull_request'));
   const judged = started.flatMap((run) => {
@@ -223,20 +236,24 @@ export async function run(ctx) {
     return { ...merged, status: 'none', live: false, reason: 'no GitHub Actions workflow here deploys' };
   }
 
-  const api = (/** @type {string} */ path) => asRecord(ghJson(cwd, ['api', `repos/{owner}/{repo}/${path}`]));
+  const api = (/** @type {string} */ path, /** @type {string} */ what) => {
+    const got = asRecord(ghJson(cwd, ['api', `repos/{owner}/{repo}/${path}`]));
+    if (!got) throw new Unread(what);
+    return got;
+  };
   const onBranch = `branch=${encodeURIComponent(merged.branch)}&per_page=20`;
   /** @type {Map<string, boolean>} */
   const contains = new Map([[sha, true]]);
   /** @type {Source} */
   const github = {
-    runs: () => {
-      const got = api(`actions/runs?head_sha=${sha}&per_page=100`);
-      return got && rows(got.workflow_runs);
-    },
-    jobs: (r) => rows(api(`actions/runs/${r.id}/jobs?per_page=100`)?.jobs),
-    newer: (r) => rows(api(`actions/workflows/${r.workflow_id}/runs?${onBranch}`)?.workflow_runs),
+    runs: () => rows(api(`actions/runs?head_sha=${sha}&per_page=100`, 'the runs of this commit').workflow_runs),
+    jobs: (r) => rows(api(`actions/runs/${r.id}/jobs?per_page=100`, `the jobs of ${r.name}`).jobs),
+    newer: (r) =>
+      rows(api(`actions/workflows/${r.workflow_id}/runs?${onBranch}`, `newer runs of ${r.name}`).workflow_runs),
     contains: (head) => {
-      if (!contains.has(head)) contains.set(head, api(`compare/${sha}...${head}`)?.status === 'ahead');
+      if (!contains.has(head)) {
+        contains.set(head, api(`compare/${sha}...${head}`, `whether ${head} contains this commit`).status === 'ahead');
+      }
       return contains.get(head) ?? false;
     },
     now: Date.now,

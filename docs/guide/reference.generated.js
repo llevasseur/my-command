@@ -131,7 +131,7 @@ window.MC_GUIDE_TOOLS = {
     "flags": [
       [
         "--report",
-        "The draft report. The run is found by the call that wrote this file, in this session or one of its agents."
+        "The draft report. The run is found by the call that wrote this file, in this session or one of its agents. A draft kept in ~/.my-command/claims/ is removed once the folder holds it."
       ],
       [
         "--session",
@@ -143,7 +143,7 @@ window.MC_GUIDE_TOOLS = {
       ]
     ],
     "fields": [],
-    "help": "claims record --report <file> [--session <id|path>]\nclaims record --unit <agent id | text in its brief>\nclaims end --dir <folder>\n\nThe script half of the claim check /god makes before it reports. Everything is written under\n~/.my-command/claims/, or $MY_COMMAND_CLAIMS_ROOT.\n\nrecord  Make a folder with the numbered draft, a record of what the run's calls did and\n        returned, the full calls, and the rules for checking. No model takes part, secrets are\n        masked, and nothing an agent said is copied. Prints `dir` and the `brief` to hand the\n        checking agent.\n  --report     The draft report. The run is found by the call that wrote this file, in this\n              session or one of its agents.\n  --session   Read this run instead, up to its return.\n  --unit      Check a run this session dispatched: its final message is the draft. Takes the\n              agent's id, or text that only its brief holds.\nend     Delete the folder `record` made.",
+    "help": "claims record --report <file> [--session <id|path>]\nclaims record --unit <agent id | text in its brief>\nclaims end --dir <folder>\n\nThe script half of the claim check /god makes before it reports. Everything is written under\n~/.my-command/claims/, or $MY_COMMAND_CLAIMS_ROOT.\n\nrecord  Make a folder with the numbered draft, a record of what the run's calls did and\n        returned, the full calls, and the rules for checking. No model takes part, secrets are\n        masked, and what an agent said along the way is left out. A brief, a notice and an\n        agent's result are copied, labelled as no proof. Prints `dir` and the `brief` to\n        hand the checking agent.\n  --report    The draft report. The run is found by the call that wrote this file, in this\n              session or one of its agents. A draft kept in ~/.my-command/claims/ is removed\n              once the folder holds it.\n  --session   Read this run instead, up to its return.\n  --unit      Check a run this session dispatched: its final message is the draft. Takes the\n              agent's id, or text that only its brief holds.\nend     Delete the folder `record` made.",
     "usedBy": [
       "god",
       "task"

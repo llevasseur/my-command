@@ -587,7 +587,9 @@ writes nothing while a quote cannot be found. `observer card` turns the saved sc
 `claims record --report <file>` finds the run whose call wrote that draft, in this session or one
 of its agents, and writes a folder under `~/.my-command/claims/`: `draft.md` with numbered lines,
 `record.md` with each call and its shortened result, `full-<agent>.md` with the whole calls, and
-the rules. Nothing an agent said is copied, and secrets are masked. It prints the `brief` for the
+the rules. What an agent said along the way is left out. Its briefs, notices and results are
+copied, labelled as no proof, and secrets are masked. A draft kept in `~/.my-command/claims/` is
+removed once recorded. It prints the `brief` for the
 checking agent. `--unit <agent id>` checks a run this session dispatched and uses its final message
 as the draft. A text that only that run's brief holds works too, and a text that several hold is
 refused with their ids. `--session` reads another session's run. `claims end --dir <folder>`

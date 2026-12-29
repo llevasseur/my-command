@@ -39,7 +39,7 @@ The end goal is always an open PR.
 - `--draft` / `-d` — open the resulting PR as a draft (passed through to `/pr`). Does
   not preserve the worktree; teardown still runs.
 - `--sub` / `-s` — run the `/clean` + `/pr` stage in one fresh subagent. Off by
-  default: `task` spawns no subagent of its own unless asked.
+  default: the only subagents are then Step 2.6's verifier and Step 3's claim checker.
 - `--no-verify` — skip Step 2.6's check against the running app.
 - `--defer-checks` — skip the claim check, because the caller checks this run's report later.
   Passed by `/god`, `/manage`, `/work` and `/dev`, directly or through `/fb` and `/review`; not typed.

@@ -3,7 +3,7 @@
 // which claims the record does not back.
 //
 // `observer` grades a finished run and refuses a live one. This reads a run that is about to
-// report, and leaves out everything an agent said.
+// report, and leaves out what it said along the way.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -24,10 +24,12 @@ The script half of the claim check /god makes before it reports. Everything is w
 
 record  Make a folder with the numbered draft, a record of what the run's calls did and
         returned, the full calls, and the rules for checking. No model takes part, secrets are
-        masked, and nothing an agent said is copied. Prints \`dir\` and the \`brief\` to hand the
-        checking agent.
-  --report     The draft report. The run is found by the call that wrote this file, in this
-              session or one of its agents.
+        masked, and what an agent said along the way is left out. A brief, a notice and an
+        agent's result are copied, labelled as no proof. Prints \`dir\` and the \`brief\` to
+        hand the checking agent.
+  --report    The draft report. The run is found by the call that wrote this file, in this
+              session or one of its agents. A draft kept in ~/.my-command/claims/ is removed
+              once the folder holds it.
   --session   Read this run instead, up to its return.
   --unit      Check a run this session dispatched: its final message is the draft. Takes the
               agent's id, or text that only its brief holds.
@@ -146,7 +148,7 @@ function record(ctx) {
       startedAt: '',
       transcript: load(a.path, { untilTime: endTime }),
     })),
-  ].map(evidenceOnly);
+  ].map((agent, i) => evidenceOnly(agent, i === 0 && !file.isAgent));
 
   const asked = [start?.text ?? '', start?.args ?? ''].filter((t, i) => t && !(i && start?.text.includes(t)));
   const dir = join(root(), `check-${file.id.slice(0, 12)}-${Date.now().toString(36)}`);
@@ -159,6 +161,8 @@ function record(ctx) {
   writeFileSync(join(dir, 'draft.md'), renderDraft(draft, numbersIn(draft, agents, draftPath)));
   writeFileSync(join(dir, 'record.md'), text);
   for (const f of full) writeFileSync(join(dir, `full-${f.key}.md`), f.text);
+  // A draft left behind would refuse the next run's `Write` to the same name.
+  if (draftPath && realpathSync(dirname(draftPath)) === realpathSync(root())) rmSync(draftPath);
 
   return {
     dir,

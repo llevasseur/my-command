@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { follow, read, verdictOf } from './deploy-check.mjs';
+import { follow, read, Unread, verdictOf } from './deploy-check.mjs';
 
 /** @typedef {import('./deploy-check.mjs').Source} Source */
 /** @typedef {Record<string, unknown>} Row */
@@ -27,7 +27,7 @@ const job = (conclusion, step = 'Upload') => ({ name: 'ship', conclusion, steps:
 
 /**
  * A made-up GitHub whose clock moves only when the verb sleeps.
- * @param {(seconds: number) => Row[] | null} runs @param {Partial<Source> & {start?: number}} [over]
+ * @param {(seconds: number) => Row[]} runs @param {Partial<Source> & {start?: number}} [over]
  */
 function github(runs, over = {}) {
   let now = MERGED + (over.start ?? 100) * 1000;
@@ -96,8 +96,38 @@ test('a pull request’s own run is not the deploy of the merge', () => {
   assert.equal(got.status, 'none');
 });
 
-test('GitHub not answering is unknown, never passed', () => {
-  assert.equal(read(github(() => null).from, about).status, 'unknown');
+test('any request GitHub does not answer makes the reading unknown, and it is tried again', async () => {
+  const down = () => {
+    throw new Unread('it');
+  };
+  const cancelled = () => [deployRun({ conclusion: 'cancelled' })];
+  const newer = () => [deployRun({ id: 2, head_sha: 'next', created_at: at(60) })];
+  const hubs = [
+    github(down),
+    github(() => [deployRun()], { jobs: down }),
+    github(cancelled, { newer: down }),
+    github(cancelled, { newer, contains: down }),
+  ];
+  for (const hub of hubs) {
+    const got = reading(hub.from);
+    assert.deepEqual([got.status, got.live, got.wait], ['unknown', false, true]);
+  }
+  let calls = 0;
+  const once = () => {
+    calls += 1;
+    return calls === 1 ? down() : [job('success')];
+  };
+  assert.equal((await follow(github(() => [deployRun()], { jobs: once }).from, about, 300_000)).status, 'passed');
+});
+
+test('publishing test results or a report is not a deploy, and publishing a package is', () => {
+  const run = deployRun({ name: 'CI', path: '.github/workflows/ci.yml' });
+  const named = (/** @type {string} */ step) => verdictOf(run, [job('success', step)], '')?.state ?? null;
+  for (const step of ['Publish test results', 'Publish Unit Test Results', 'publish-coverage', 'Publish the report']) {
+    assert.equal(named(step), null, step);
+  }
+  assert.equal(named('Publish to npm'), 'passed');
+  assert.equal(named('Deploy test site'), 'passed');
 });
 
 test('a test that fails before the deploy job means nothing deployed', () => {

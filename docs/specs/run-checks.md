@@ -39,8 +39,9 @@ without making it stronger, and take anything they add from a command's output.
 
 1. `my-command-tools claims record` reads the run's transcript and writes a private folder: the
    draft with numbered lines, a record of each call and its result, the full calls, and the
-   rules. A script makes the record. It leaves out everything an agent said, because a summary
-   is not evidence, and it masks secrets.
+   rules. A script makes the record. It leaves out what the run and its agents said along the
+   way, because a summary is not evidence, and it masks secrets. A brief, a notice and an
+   agent's result stay in, labelled as no proof.
 2. A fresh `mycommand-grader` reads that folder and replies with the claims the record does not
    back, each with the nearest evidence. The definition has only `Read`, `Glob` and `Grep`.
 3. The run settles, removes or rewords each one. There is one round.
@@ -80,7 +81,8 @@ made an hour later has nothing left to wait for.
 
 The verb finds a deploy by name, in the workflow, its jobs or its steps. `matched` lists what it
 took for one, and `--workflow <file>` names one that no name gives away. It reads only GitHub
-Actions. A deploy that another service starts from a push reports `none`.
+Actions. A deploy that another service starts from a push reports `none`. A request GitHub does not answer
+makes the reading `unknown`, and it is tried again until the limit.
 
 No run changes a secret or a repository setting, or re-runs a deploy, to fix a failure.
 
@@ -98,7 +100,8 @@ follow the `unit-checks` section:
 4. One fix unit goes out beside the next wave. It reproduces the problem first and changes
    nothing when it cannot. A failed deploy gets one only when the code caused it.
 5. The merged fix goes into each open dependent branch with `/mc`, in dependency order, and
-   never while that branch's own unit is working. Then the held units start.
+   never while that branch's own unit is working. Then the held units start. A fix on a PR that is
+   still open merges nothing, so they start from that branch once it is pushed.
 6. One attempt per broken unit. When it fails, the dependents stay held and the report says why.
 
 The checkers share a turn with the next wave instead of using a background agent, so the whole

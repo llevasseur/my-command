@@ -37,7 +37,7 @@ Parse `--target <branch>` / `-t <branch>`, `--worktree <path>`, `--no-implement`
 - With `--defer-checks`, add it to the `$task` call, which then leaves the claim
   check to the workflow that dispatched this run.
 
-Never create a missing target branch. The `$task` workflow owns implementation, verification, commits, `$clean`, `$pr`, and safe worktree teardown. Report the branch before work and the PR number and URL at completion. `$task` has checked its report's claims: pass its statements on without making them stronger, and take anything added here from a command's output.
+Never create a missing target branch. The `$task` workflow owns implementation, verification, commits, `$clean`, `$pr`, and safe worktree teardown. Report the branch before work and the PR number and URL at completion. `$task` has checked its report's claims, except with `--defer-checks`, when the report says they are not checked yet. Pass its statements on without making them stronger, and take anything added here from a command's output.
 
 ## Closing turn
 

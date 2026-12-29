@@ -7,12 +7,12 @@ A unit run with `--defer-checks` returns once its PR is merged and pulled, or is
 
 1. On collecting a wave, run `my-command-tools claims record --unit <agent id>` for each unit that changed something, with the id its `Agent` call gave. Without the id, pass text that only its brief holds, such as its worktree path. A `/work` unit also lists the units it did not check itself: record those too.
 2. **Send the checkers' `Agent` calls in the same turn as the next wave's units.** They do not count against `--parallel`.
-3. Before composing each wave, read each merged unit whose deploy has no final result yet: `my-command-tools deploy-check --pr <number> --limit 0`. It reads once and waits for nothing. Leave a `running` one for the next wave.
+3. Before composing each wave, read each merged unit whose deploy has no final result yet: `my-command-tools deploy-check --pr <number> --limit 0`. It reads once and waits for nothing. Leave a `running` one for the next wave. **Read what it took for the deploy:** when `matched` names something else, that deploy is not checked.
 
 <!-- include-block: shared/claim-check.md -->
 **A report's claims are checked once, by an agent that took no part.** It did not write, prepare or review the change, and it reads a record of what the run's calls returned.
 
-1. `my-command-tools claims record` makes a private folder and prints its `dir` and a `brief`. Give it `--report <draft file>` for this run, or `--unit <agent id>` for a run this session dispatched.
+1. `my-command-tools claims record` makes a private folder and prints its `dir` and a `brief`. Give it `--report <draft file>` for this run, which it removes from the claims folder once recorded, or `--unit <agent id>` for a run this session dispatched.
 2. Dispatch one fresh `Agent` with `subagent_type: "mycommand-grader"` and that `brief` word for word. Add no opinion, summary or hint.
 3. For each item under `unsupported`, run the check that settles it, take the claim out, or reword it to what the record shows. A guess is marked as a guess. This is the only round: afterwards the report gains nothing but the results of those checks.
 4. **`codeWrong: true` says the change itself is wrong.** Open the quoted evidence first. When it holds, the report says so near the top, in plain words.
@@ -25,7 +25,7 @@ Here the report is the unit's. A claim that is only unsupported holds nothing: c
 
 #### When a check fails
 
-A unit is **broken** when a `codeWrong` claim holds, or its deploy `failed`.
+A unit is **broken** when a `codeWrong` claim holds, or its deploy `failed`. A `failedStep` that is not the deploy, such as a notification sent after it, does not break the unit: report what failed, and that the deploy itself is not confirmed.
 
 1. **Hold every unit not yet started that depends on it**, directly or through another unit. Leave running units alone. Never hold an independent one.
 2. **Dispatch one fix unit** beside the next wave, on its own branch and worktree cut from the merge target, with the same `--into`:
@@ -40,8 +40,8 @@ A unit is **broken** when a `codeWrong` claim holds, or its deploy `failed`.
 3. **Bring the merged fix up the chain, in dependency order.** Never write to a branch while its own unit still works on it: take it when that unit returns.
    - A dependent branch with an open PR → `/mc -t <branch>`, then wait for that PR's checks.
    - Units that already merged on top of the broken code → one `my-command-tools verify --cwd <main checkout>` on the fixed merge target covers them all.
-4. **Release the held units once the fix has merged**, cut from the fixed merge target.
-5. **One fix attempt per broken unit.** When the fix does not merge, `/mc` needs a human, or the checks fail on the fixed target, keep the dependents held and report why.
+4. **Release the held units once the fix has landed.** After a merged fix, cut them from the fixed merge target. After a fix on an open PR, nothing merges: release them once that branch is pushed, cut from it as a stacked unit is.
+5. **One fix attempt per broken unit.** When the fix does not land, `/mc` needs a human, or the checks fail on the fixed target, keep the dependents held and report why.
 
 #### At the end
 
