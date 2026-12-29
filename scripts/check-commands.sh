@@ -797,8 +797,7 @@ else
     echo "::error::scripts/install-personal.sh no longer links agents/ into the Claude agents directory; the dev install would name definitions it never placed."
     fail=1
   fi
-  # The plugin needs no 'agents' key, because Claude Code finds agents/ by itself. The key takes
-  # .md files only, and a folder path makes Claude Code reject the whole plugin, commands included.
+  # The manifest's 'agents' key takes .md files only; a folder path rejects the whole plugin.
   if ! bad_agents="$(node -e '
     const manifest = JSON.parse(require("node:fs").readFileSync(".claude-plugin/plugin.json", "utf8"));
     const bad = [manifest.agents ?? []].flat().filter((p) => typeof p !== "string" || !p.endsWith(".md"));

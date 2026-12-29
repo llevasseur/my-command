@@ -87,8 +87,7 @@ jobs:
   # ================================================
   # Plugin manifest
   # ================================================
-  # Claude Code drops the whole plugin when its manifest is invalid. The validator needs
-  # no login. The version is pinned so a new release cannot fail an unrelated PR.
+  # The validator needs no login. Pinned so a new release cannot fail an unrelated PR.
   plugin:
     name: Plugin manifest is valid
     runs-on: ubuntu-latest
