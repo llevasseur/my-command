@@ -44,8 +44,8 @@ after(() => {
 const observer = (action, flags = {}) =>
   run({ verb: 'observer', positionals: [action], flags: flagsFrom(flags), cwd: REPO });
 
-/** A session where the user typed `/observer <args>`, with a store of its own. @param {string} args */
-function typed(args) {
+/** A session where the user typed `/observer <args>`, with a store of its own. @param {string[]} lines the args of each */
+function typed(...lines) {
   sessions += 1;
   const session = `dddddddd-0000-4000-8000-${String(sessions).padStart(12, '0')}`;
   process.env.CLAUDE_CODE_SESSION_ID = session;
@@ -53,11 +53,13 @@ function typed(args) {
   const dir = join(root, 'claude', 'projects', '-work-tea-shop');
   mkdirSync(join(dir, session, 'subagents'), { recursive: true });
   const t = new Transcript(session);
-  t.user(`<command-name>/observer</command-name>\n<command-args>${args}</command-args>`).row({
-    type: 'user',
-    isMeta: true,
-    message: { role: 'user', content: [{ type: 'text', text: 'Watch it. End with `RETURN /observer`.' }] },
-  });
+  for (const args of lines) {
+    t.user(`<command-name>/observer</command-name>\n<command-args>${args}</command-args>`).row({
+      type: 'user',
+      isMeta: true,
+      message: { role: 'user', content: [{ type: 'text', text: 'Watch it. End with `RETURN /observer`.' }] },
+    });
+  }
   writeFileSync(join(dir, `${session}.jsonl`), t.text());
   return { session, agents: join(dir, session, 'subagents') };
 }
@@ -76,7 +78,13 @@ function open(args) {
     writeFileSync(join(agents, `agent-${id}.jsonl`), worker.text());
     writeFileSync(join(agents, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'mycommand-delegate' }));
   };
-  return { ...opened, brief: frozen.brief, worker, id, save, agents };
+  return { ...opened, brief: frozen.brief, worker, id, save, agents, session };
+}
+
+/** Make a file look as if nothing wrote to it for a while. @param {string} path @param {number} minutes */
+function age(path, minutes) {
+  const then = new Date(Date.now() - minutes * 60_000);
+  utimesSync(path, then, then);
 }
 
 /** The worker loads the command. @param {Transcript} t @param {string} args */
@@ -116,6 +124,56 @@ test('the command is taken word for word, flags and line breaks included', () =>
   assert.throws(() => observer('watch'), /holds no `\/observer --watch/);
   assert.equal(observer('watch', { from: file('/ship wrap it\n') }).request, '/ship wrap it');
   assert.throws(() => observer('watch', { from: file(`/ship use ghp_${'a1B2'.repeat(9)}`) }), /looks like a secret/);
+});
+
+test('an empty --watch is refused, and never runs an older line again', () => {
+  typed('--watch /ship wrap it', '--watch');
+  assert.throws(() => observer('watch'), /--watch names no command/);
+});
+
+test('a worker that finished without a return marker is graded as returned', () => {
+  const { run: name, worker, id, save, agents } = open('--watch /ship wrap it');
+  loadCommand(worker, 'wrap it').say('All done, the PR is open.');
+  save();
+  observer('follow', { run: name, wait: '0' });
+  assert.throws(() => observer('facts', { run: name, ended: 'returned' }), /has not returned/);
+  age(join(agents, `agent-${id}.jsonl`), 3);
+  assert.equal(observer('follow', { run: name }).state, 'idle');
+  const packet = observer('facts', { run: name, ended: 'returned' });
+  assert.match(readFileSync(join(packet.dir, 'facts.md'), 'utf8'), /The final report[^#]*All done, the PR is open/);
+});
+
+test('work an agent did after the last word of a stopped worker is kept', () => {
+  const { run: name, worker, id, session, save, agents } = open('--watch /ship wrap it');
+  loadCommand(worker, 'wrap it').assistant([
+    { type: 'tool_use', id: 'start-1', name: 'Agent', input: { subagent_type: 'mycommand-finisher', prompt: 'Go.' } },
+  ]);
+  save();
+  const child = new Transcript(session, 'f1nisher01');
+  child.time = worker.time + 60_000;
+  child.user('Go.').bash('gh pr create --title wrap', PR);
+  writeFileSync(join(agents, 'agent-f1nisher01.jsonl'), child.text());
+  writeFileSync(
+    join(agents, 'agent-f1nisher01.meta.json'),
+    JSON.stringify({ agentType: 'mycommand-finisher', parentAgentId: id, toolUseId: 'start-1' }),
+  );
+  observer('follow', { run: name, wait: '0' });
+  assert.deepEqual(observer('facts', { run: name, ended: 'stopped' }).prs, [PR]);
+});
+
+test('only a merge of a pull request is reported as one', () => {
+  const { run: name, worker, save } = open('--watch /ship wrap it');
+  loadCommand(worker, 'wrap it')
+    .bash('git merge-base HEAD origin/main', 'abc')
+    .bash('git merge origin/main', 'ok')
+    .bash('git rebase origin/main', 'ok')
+    .bash('gh pr merge 41 --squash', 'merged');
+  save();
+  const { new: fresh } = observer('follow', { run: name, wait: '0' });
+  assert.deepEqual(
+    fresh.map((/** @type {any} */ m) => m.what),
+    ['gh pr merge 41 --squash'],
+  );
 });
 
 test('the brief comes only from a frozen rubric, and says nothing of the rubric or the watching', () => {
@@ -269,8 +327,7 @@ test('a worker that failed or was never heard from again is told apart from one 
   save();
   assert.equal(state(60), 'working');
   assert.equal(state(200), 'silent');
-  const hours = new Date(Date.now() - 200 * 60_000);
-  utimesSync(path, hours, hours);
+  age(path, 200);
   const started = Date.now();
   assert.equal(observer('follow', { run: name, wait: '5' }).state, 'silent');
   assert.ok(Date.now() - started < 2000);

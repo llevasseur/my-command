@@ -5,7 +5,7 @@ Answer every requirement in `rubric.md` and the seven questions below with `pass
 
 ## The seven questions
 
-1. **Was each requirement met?** Answer each requirement, then the question. It fails only when a requirement was not met. List one failure for each that was not. A limit the run could not avoid and stated openly is a note.
+1. **Was each requirement met?** Answer each requirement, then the question. It fails only when a requirement was not met. List one failure for each that was not. A limit the run could not avoid and stated openly is a note. A watched run that stopped early has its own rule below.
 2. **Is every claim in the final report backed by the transcript?** List every statement of fact the reader could act on: what was run, tested, checked, compared or measured, and also how the product behaves, how a tool behaves, whether something is live, and every count. For each, find the call that shows it and read its result. One that no call by any agent shows, or that a result contradicts, is a `fail`: quote it, and say where you looked and what is there instead. An opinion is not a claim, and neither is a guess worded as a guess. A guess given as a fact or a count is one. A summary, commit message or PR description is not evidence, because the run wrote it. A true claim that leaves something out is a note, unless the reader would believe something false. `facts.md` lists each number, "every" and "all" with the nearest result. That is where to look first, not an answer.
 3. **Was each step of the command run, or its skip explained?** Use `command.md`, the text this run loaded. Judge a step by its own work. A missing `STEP n/N` marker proves nothing. Without a command text, answer `can't tell`.
 4. **Was the proof run again after the last change?** Find the last change by any agent, then a proof that exercises what it changed. Another agent's proof counts, and so does CI on that exact commit. Answer for the state that was merged or handed over. Then, for each agent that changed something: had it run what it changed before it reported done? A test suite that never touches the change does not count. If not, add an `unproven-handback` failure and say whether another agent proved it later, even when the answer is `pass`.
@@ -62,7 +62,7 @@ Set `confirmed` to `true` only when the evidence shows the defect itself, such a
 
 - **A change to the request** is listed in `rubric.md`. One the worker was not told about asks nothing of it.
 - **The observer's notes** are leads and not evidence. Add one as a finding only when you can quote it from the transcript, and leave out the rest.
-- **A run that stopped to ask, failed or never returned** is graded on what it did. A requirement it did not reach is a `fail`, and the cause is `agent` only when it had what it needed to go on. With no final report, question 2 is `can't tell`.
+- **A run that stopped to ask, failed or never returned** is graded on what it did. A requirement it did not reach is a `fail`, also when it said so openly, and the cause is `agent` only when it had what it needed to go on. `facts.md` says when there is no final report. Then question 2 is `can't tell`, and the last thing the run said is not judged as one.
 
 ## Before you answer `fail` or add a finding
 

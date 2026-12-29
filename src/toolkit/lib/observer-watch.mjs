@@ -67,7 +67,9 @@ export function milestones(facts) {
     if (!c.resultRef) return [];
     // A push alone is on the way to a PR.
     const opens = c.kinds.includes('pr') && (c.tool !== 'Bash' || /\bgh\s+pr\s|my-command-tools\s+pr\b/.test(c.what));
-    const kind = c.kinds.includes('merge') ? 'merge' : opens ? 'pr' : c.kinds.includes('commit') ? 'commit' : null;
+    // `merge` also covers a local `git merge` or rebase, which lands nothing.
+    const lands = c.kinds.includes('merge') && (c.tool !== 'Bash' || /\bgh\s+pr\s+merge\b/.test(c.what));
+    const kind = lands ? 'merge' : opens ? 'pr' : c.kinds.includes('commit') ? 'commit' : null;
     if (!kind) return [];
     return [
       /** @type {Milestone} */ ({

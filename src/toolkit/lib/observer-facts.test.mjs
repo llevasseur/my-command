@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Transcript } from './observer-cases.test.mjs';
-import { extract, renderFacts } from './observer-facts.mjs';
+import { extract, figuresOf, renderFacts } from './observer-facts.mjs';
 import { load } from './observer-transcript.mjs';
 
 const SESSION = 'abababab-0000-4000-8000-000000000001';
@@ -33,8 +33,11 @@ function agent(t, about = {}) {
 }
 
 /** @param {Transcript} t @param {ReturnType<typeof agent>[]} [others] */
-const factsOf = (t, others = []) =>
-  extract([agent(t), ...others], { line: t.rows.length, how: 'return-marker', laterMarkers: [] });
+function factsOf(t, others = [], how = 'return-marker') {
+  const agents = [agent(t), ...others];
+  const facts = extract(agents, { line: t.rows.length, how, laterMarkers: [] });
+  return { ...facts, figures: figuresOf(facts.finalReport?.text ?? '', agents) };
+}
 const run = () => new Transcript(SESSION).ship('do a thing');
 /** @param {ReturnType<typeof factsOf>} facts */
 const kinds = (facts) => facts.commands.map((c) => c.kinds);
@@ -177,6 +180,76 @@ test('each number, "every" and "all" in the report points at the nearest result,
   const text = renderFacts(facts);
   assert.match(text, /\*\*47%\*\* in "It is 47% faster.*no match found/);
   assert.match(text, /a pointer and never a verdict/);
+});
+
+test('a number with a unit or a slash is listed, and a date, a version or a size in pixels is not', () => {
+  const t = run()
+    .bash('pnpm test', 'Tests  12 passed (12)\nDuration  3.20 s, slowest wrap at 45 ms')
+    .say(
+      '12/12 tests passed. The slowest wrap took 45ms, 4x less than before, and all of it 3.2s. On 2026-12-29 I used v1.2.3 at 1920x1080.\n\nRETURN /ship',
+    );
+  const { figures } = factsOf(t);
+  assert.deepEqual(
+    figures.map((f) => [f.figure, Boolean(f.match)]),
+    [
+      ['12/12', true],
+      ['45ms', true],
+      ['4x', false],
+      ['all', true],
+      ['3.2s', false],
+    ],
+  );
+});
+
+test('of results that fit as well, the later one is shown', () => {
+  const t = run()
+    .bash('pnpm test', 'Tests  9 passed')
+    .bash('pnpm test --all', 'Tests  9 passed')
+    .bash('ls', '9 files')
+    .say('9 tests passed.\n\nRETURN /ship');
+  assert.equal(factsOf(t).figures[0].match?.what, 'pnpm test --all');
+});
+
+test('many long results and many numbers are matched in little time', () => {
+  const t = run();
+  for (let i = 0; i < 300; i++) t.bash(`cat part-${i}`, `wrap paper price ${i} 7 `.repeat(1500));
+  t.say(`${Array.from({ length: 200 }, (_, i) => `- wrap paper ${i} costs 7 and every price holds`).join('\n')}`);
+  const agents = [agent(t)];
+  const report = agents[0].transcript.events.at(-1)?.text ?? '';
+  const started = Date.now();
+  assert.ok(figuresOf(report, agents).length > 500);
+  assert.ok(Date.now() - started < 10_000);
+});
+
+test('a script that calls itself, or two that call each other, are read once', () => {
+  const t = run()
+    .call('Write', { file_path: '/tmp/again.sh', content: 'pnpm test || bash /tmp/again.sh' }, 'ok')
+    .call('Write', { file_path: '/tmp/a.sh', content: 'bash /tmp/b.sh' }, 'ok')
+    .call('Write', { file_path: '/tmp/b.sh', content: 'git commit -m x\nbash /tmp/a.sh' }, 'ok')
+    .bash('bash /tmp/again.sh', 'ok')
+    .bash('bash /tmp/a.sh', 'ok')
+    .say('Done.\n\nRETURN /ship');
+  assert.deepEqual(kinds(factsOf(t)), [['proof'], ['commit']]);
+});
+
+test('asking git about a merge merges nothing', () => {
+  const t = run()
+    .bash('git merge-base HEAD origin/main', 'abc')
+    .bash('git merge-tree --write-tree origin/main HEAD', 'abc')
+    .bash('git merge origin/main', 'ok')
+    .say('Done.\n\nRETURN /ship');
+  assert.deepEqual(kinds(factsOf(t)), [[], [], ['merge']]);
+});
+
+test('the last words of a run that failed, was stopped or went silent are not a final report', () => {
+  const t = run().bash('pnpm test', '3 failed', 1).say('All 3 look fixable. I will start with the price.');
+  for (const how of ['failed', 'stopped', 'silent']) {
+    const facts = factsOf(t, [], how);
+    assert.equal(facts.finalReport, null);
+    assert.deepEqual(facts.figures, []);
+    assert.match(renderFacts(facts), /None: the run ended before it reported\. The last thing it said, at main:L\d+/);
+  }
+  assert.match(factsOf(t, [], 'asked').finalReport?.text ?? '', /look fixable/);
 });
 
 test('already handled: a message typed mid-run, scratch files and the rule files', () => {

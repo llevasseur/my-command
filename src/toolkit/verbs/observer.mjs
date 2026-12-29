@@ -22,7 +22,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
 import { recordOrEmpty } from '../lib/json.mjs';
 import { leak, privateNames, renderCard } from '../lib/observer-card.mjs';
-import { extract, renderFacts, renderFull, renderTimeline, short } from '../lib/observer-facts.mjs';
+import { extract, figuresOf, renderFacts, renderFull, renderTimeline, short } from '../lib/observer-facts.mjs';
 import { gradeCard } from '../lib/observer-grades.mjs';
 import {
   check,
@@ -398,11 +398,14 @@ function typedInvocation() {
   if (!session) throw new UsageError('this session is unknown: pass --from <file> with the command in it');
   const file = locate(session);
   const run = findRuns(load(file.path), file.path, file.isAgent)
-    .filter((r) => r.command === 'observer' && afterWatch(r.args))
+    .filter((r) => r.command === 'observer')
     .pop();
-  if (!run)
+  if (!run || !/(?:^|\s)--watch(?:\s|$)/.test(run.args))
     throw new ToolkitError('this session holds no `/observer --watch <command>`: pass --from <file> with the command');
-  return { invocation: afterWatch(run.args), session: file.id };
+  // Never an older line: the command it holds may already have run.
+  const invocation = afterWatch(run.args);
+  if (!invocation) throw new UsageError('--watch names no command: give it one, such as `/task <criteria>`');
+  return { invocation, session: file.id };
 }
 
 /** @param {import('../cli.mjs').Ctx} ctx */
@@ -674,7 +677,8 @@ function facts(ctx) {
       throw new UsageError(`say how the watched run ended: --ended <${Object.keys(ENDINGS).join('|')}>`);
     }
     const { state } = look(dir, file);
-    if (ended === 'returned' && state !== 'returned') {
+    // A worker can finish without its `RETURN` line. `idle` is that, once its last word has stood a while.
+    if (ended === 'returned' && state !== 'returned' && state !== 'idle') {
       throw new ToolkitError('the worker has not returned: keep following it, or give another --ended', { state });
     }
     record(dir, { ended });
@@ -697,9 +701,11 @@ function facts(ctx) {
     prs: cut.prs.filter((p) => p.line >= start.line),
   };
   const endTime = session.events[session.events.length - 1]?.at ?? '';
-  const { agents } = agentsIn(file, session, endTime);
+  // A watched run is taken whole: an agent it started can outlive the worker's own last word.
+  const { agents } = agentsIn(file, session, run.watched && !until ? '' : endTime);
 
-  const f = extract(agents, end);
+  const facts = extract(agents, end);
+  const f = { ...facts, figures: facts.finalReport ? figuresOf(facts.finalReport.text, agents) : [] };
   const watched = run.watched ? watchedOf(dir, ended, start, agents) : null;
   const taken = readdirSync(dir).flatMap((n) => (/^grade-\d+$/.test(n) ? [Number(n.slice(6))] : []));
   const n = Math.max(0, ...taken) + 1;

@@ -264,20 +264,20 @@ Freeze it with `my-command-tools observer freeze --run &lt;run&gt;`. It adds the
 
 Only with `--watch`. **Three roles, kept apart:** this session watches, the worker works, and the grader comes later. This session does none of the work and gives the worker no advice, reminder or correction. That makes the run a clean baseline of the command.
 
-1. **Start the worker** with one background `Agent`, `subagent_type: "mycommand-delegate"`. The prompt is the `brief` that `freeze` returned, whole and unchanged, with nothing added. Never tell the worker about the rubric, the run folder or the grading.
+1. **Start the worker** with one background `Agent`, `subagent_type: "mycommand-delegate"`. The prompt is the `brief` that `freeze` returned, whole and unchanged, with nothing added. Never tell the worker about the rubric, the run folder or the grading. **When no worker starts** (the `Agent` call fails, and `my-command-tools observer follow --run &lt;run&gt; --wait 0` finds no agent with the brief), there is nothing to grade: stop here, make no scorecard, and report why, with the run folder's path.
 2. **Follow it:** send `my-command-tools observer follow --run &lt;run&gt;` as a foreground call with `timeout: 600000`, again and again. Each call blocks until the worker enters a step, commits, opens a PR or merges, and returns only what is `new`. Say each new point in one line. Do not read the worker's transcript, branch or PR in between.
 3. **Write down what comes up**, with `Write` to a scratch file and then `my-command-tools observer note --run &lt;run&gt; --kind &lt;kind&gt; --from &lt;file&gt;`:
    - `change`: I changed the request. Save my words, and tell me that the worker was not told. To have it done, stop this run or start another one after it.
    - `problem`: a failed call in `failed` that looks like a fault in the repo, MyCommand or the machine. It is a lead for the grader, who confirms it or leaves it out. Report none as fact.
 4. **Act on `state`, and on the worker's own closing message:**
    - `working` → follow again.
-   - `returned`, and its message says it is done or could not go on → it ended: `returned`.
+   - `returned` or `idle`, and its message says it is done or could not go on → it ended: `returned`. A missing `RETURN` line changes nothing here.
    - `returned` or `idle`, and its message asks me something → show me the question. Save my answer first, with `--kind answer`, then send it to the same worker with `SendMessage`, word for word, and follow again. This is not steering: a typed command would have asked me too. Where no answer can be collected, it ended: `asked`.
-   - The `Agent` call reports an error, or the worker is gone → `failed`.
+   - The worker had started, and its `Agent` call reports an error or it is gone → `failed`.
    - `idle` with no closing message yet → follow again. It may wait on work in the background.
    - `silent` → the worker wrote nothing for ten minutes, or for three hours while `waitingOn` a call. Ask me whether to wait on, or to stop it with `TaskStop` (`stopped`). Where no answer can be collected, it ended: `silent`. Leave the worker alone, and say in the report that it may still be going, with its id.
 
-However it ended, go on to Step 3 by yourself.
+However a worker that started ended, go on to Step 3 by yourself.
 
 ## Step 3 — Extract the facts
 

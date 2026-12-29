@@ -59,6 +59,7 @@ command.
   word. With nobody to answer, the run is graded as it stands.
 - **The worker fails, is stopped or goes silent:** what it did is graded, and the report leads with
   how it ended. A silent worker is left alone, because it may still be going.
+- **No worker ever starts:** there is nothing to grade, so the session says why and stops.
 - **The session notices a problem** in the repo, MyCommand or the machine: it leaves a note, and
   only the grader can confirm it.
 

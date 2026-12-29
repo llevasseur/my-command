@@ -154,7 +154,7 @@ const ONLY_ASKS = /\s(?:--help|--dry-run)(?=\s|$)|\s-h$/;
 
 /** Scripts a run wrote, by path. @typedef {Map<string, string>} Scripts */
 
-/** The text of a script the run wrote itself. @param {Scripts} scripts @param {string} path */
+/** The text of a script the run wrote itself. @param {Scripts} scripts @param {string} path @returns {string | undefined} */
 function scriptAt(scripts, path) {
   const wanted = path.replace(/^["']|["']$/g, '').replace(/^\.\//, '');
   return scripts.get(wanted) ?? [...scripts].find(([known]) => known.endsWith(`/${wanted}`))?.[1];
@@ -162,9 +162,10 @@ function scriptAt(scripts, path) {
 
 /**
  * @param {string} command @param {string[]} given its simple commands @param {Scripts} scripts
+ * @param {string[]} [inside] the scripts this command sits in, so one that calls itself ends
  * @returns {{kinds: Kind[], provesItself: boolean}}
  */
-function shellKinds(command, given, scripts) {
+function shellKinds(command, given, scripts, inside = []) {
   /** @type {Set<Kind>} */
   const kinds = new Set();
   const parts = unrolled(given);
@@ -173,8 +174,8 @@ function shellKinds(command, given, scripts) {
   parts.forEach((part, i) => {
     /** @type {Set<Kind>} */
     const mine = new Set();
-    const nested = (/** @type {string} */ text) => {
-      for (const kind of shellKinds(text, split(text).parts, scripts).kinds) mine.add(kind);
+    const nested = (/** @type {string} */ text, within = inside) => {
+      for (const kind of shellKinds(text, split(text).parts, scripts, within).kinds) mine.add(kind);
     };
     const text = program(part);
     // A `>` inside quotes is text. A quoted redirect target is kept.
@@ -206,7 +207,7 @@ function shellKinds(command, given, scripts) {
     const git = text.replace(/^git\s+(?:-C\s+(?:"[^"]*"|\S+)\s+|-c\s+\S+\s+)*/, 'git ');
     if (runs) {
       if (/^git commit\b/.test(git) || /^(?:\S*\/)?my-command-tools\s+commit\b/.test(text)) mine.add('commit');
-      if (/^git (?:merge|rebase|cherry-pick|reset --hard|revert)\b/.test(git) || /^gh pr merge\b/.test(text)) {
+      if (/^git (?:merge|rebase|cherry-pick|reset --hard|revert)(?![\w-])/.test(git) || /^gh pr merge\b/.test(text)) {
         mine.add('merge');
       }
       if (
@@ -230,8 +231,9 @@ function shellKinds(command, given, scripts) {
       if (body === undefined) {
         mine.add('maybe-edit');
         if (/(?:shot|browser|playwright|e2e)/i.test(file.split('/').pop() ?? '')) mine.add('app');
-      } else if (file.endsWith('.sh')) nested(body);
-      else {
+      } else if (file.endsWith('.sh')) {
+        if (!inside.includes(body)) nested(body, [...inside, body]);
+      } else {
         if (WRITES.test(body)) mine.add('maybe-edit');
         if (DRIVES.test(body)) mine.add('app');
       }
@@ -380,68 +382,84 @@ const head = (what) =>
 
 const NUMBER_WORDS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const FIGURE = new RegExp(
-  `(?<![\\w.#/:-])(?:\\d[\\d,]*(?:\\.\\d+)?%?(?![\\w/:-]|\\.\\d)|(?:${NUMBER_WORDS.join('|')}|every|all)\\b)`,
+  `(?<![\\w.#/:-])(?:\\d[\\d,]*(?:\\.\\d+)?(?:/\\d[\\d,]*)?(?:%|x|k|ms|s|m|min|h|[kmg]b)?(?![\\w/:-]|\\.\\d)|(?:${NUMBER_WORDS.join('|')}|every|all)\\b)`,
   'gi',
 );
 const wordsOf = (/** @type {string} */ text) => new Set(text.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? []);
 
 /**
  * Every number, "every" and "all" in the final report, with the call result that says most
- * nearly the same. A pointer for the grader and never a verdict.
- * @param {string} report @param {{agent: Agent, calls: Call[]}[]} byAgent
+ * nearly the same. A pointer for the grader and never a verdict. It reads every result, so it is
+ * not part of `extract`, which runs again and again while a run is followed.
+ * @param {string} report @param {Agent[]} agents
  */
-function figuresOf(report, byAgent) {
-  const results = byAgent.flatMap(({ agent, calls }) => {
-    const found = new Map(agent.transcript.events.flatMap((e) => (e.kind === 'call' ? [[e.line, e]] : [])));
-    return calls.flatMap((c) => {
-      const text = found.get(Number(c.ref.split(':L')[1]))?.result;
-      return text && c.resultRef ? [{ call: c, text, lower: text.toLowerCase() }] : [];
-    });
-  });
+export function figuresOf(report, agents) {
+  // Newest first: of two that fit as well, the later result is the one to look at.
+  const results = agents
+    .flatMap((agent) =>
+      agent.transcript.events.flatMap((e) =>
+        e.kind === 'call' && e.result && e.resultLine
+          ? [
+              {
+                ref: `${agent.key}:L${e.resultLine}`,
+                what: describe(e),
+                text: e.result,
+                lower: e.result.toLowerCase(),
+                words: wordsOf(e.result),
+                opening: wordsOf(e.result.slice(0, 4000)),
+              },
+            ]
+          : [],
+      ),
+    )
+    .reverse();
   return report.split('\n').flatMap((raw) => {
     if (/^\W*(?:STEP\s+\d|RETURN\s+\/)/.test(raw)) return [];
     const line = raw.replace(/^\s*\d+[.)]\s/, '').replace(/https?:\/\/\S+/g, '');
     return [...line.matchAll(FIGURE)].slice(0, 60).map((m) => {
       const near = line.slice(Math.max(0, m.index - 60), m.index + m[0].length + 60).trim();
-      const about = wordsOf(near);
+      const about = [...wordsOf(near)];
+      const shared = (/** @type {Set<string>} */ said) => about.filter((w) => said.has(w)).length;
       const given = m[0].toLowerCase();
       const word = NUMBER_WORDS.indexOf(given);
       const sweeping = given === 'every' || given === 'all';
-      const wanted = word === -1 ? [...new Set([given, given.replace(/,/g, '')])] : [given, String(word + 2)];
-      /** @type {{call: Call, text: string, score: number} | null} */
-      let best = null;
-      const offer = (/** @type {Call} */ call, /** @type {string} */ text) => {
-        const said = wordsOf(text);
-        const score = [...about].filter((w) => said.has(w)).length;
-        if (score >= (best?.score ?? (sweeping ? 2 : 0))) best = { call, text, score };
-      };
-      for (const { call, text, lower } of results) {
+      // A tool can print `12/12` as `12 passed (12)`, and `45ms` as `45 ms`.
+      const bare = given.replace(/,/g, '').match(/^[\d.]+/)?.[0] ?? given;
+      const wanted = word === -1 ? [...new Set([given, given.replace(/,/g, ''), bare])] : [given, String(word + 2)];
+      let best = { score: sweeping ? 1 : -1, ref: '', what: '', text: '' };
+      for (const { ref, what, text, lower, words, opening } of results) {
+        // No part of a result can share more words than the whole of it.
+        const most = shared(sweeping ? opening : words);
+        if (most <= best.score) continue;
         if (sweeping) {
-          offer(call, text.slice(0, 4000));
+          best = { score: most, ref, what, text: text.slice(0, 4000) };
           continue;
         }
+        let here = { score: -1, text: '' };
         for (const want of wanted) {
           let tries = 0;
           for (let at = lower.indexOf(want); at !== -1 && tries < 200; at = lower.indexOf(want, at + 1)) {
             tries += 1;
             const whole = !/[\w.,]/.test(lower[at - 1] ?? ' ') && !/^(?:\w|[.,]\d)/.test(lower.slice(at + want.length));
-            if (whole) offer(call, text.slice(Math.max(0, at - 80), at + want.length + 80));
+            if (!whole) continue;
+            const said = text.slice(Math.max(0, at - 80), at + want.length + 80);
+            const score = shared(wordsOf(said));
+            if (score >= here.score) here = { score, text: said };
           }
         }
+        if (here.score > best.score) best = { ...here, ref, what };
       }
-      const match = /** @type {{call: Call, text: string, score: number} | null} */ (best);
       return {
         figure: m[0],
         near,
-        match: match && {
-          ref: String(match.call.resultRef),
-          what: short(match.call.what, 100),
-          text: short(match.text, 160),
-        },
+        match: best.ref ? { ref: best.ref, what: short(best.what, 100), text: short(best.text, 160) } : null,
       };
     });
   });
 }
+
+/** Endings that leave no report: the last thing such a run said was on the way to something else. */
+const UNREPORTED = ['failed', 'stopped', 'silent'];
 
 /**
  * @param {Agent[]} agents the run itself first
@@ -545,7 +563,9 @@ export function extract(agents, end) {
   );
 
   const says = main.events.filter((e) => e.kind === 'say');
-  const report = says[says.length - 1];
+  const last = says[says.length - 1];
+  const words = last ? { ref: `main:L${last.line}`, text: last.text } : null;
+  const reported = !UNREPORTED.includes(end.how);
   const prs = [
     ...new Set([
       ...agents.flatMap((a) => a.transcript.prs.map((p) => p.url)),
@@ -614,16 +634,17 @@ export function extract(agents, end) {
         .map((e) => ({ ref: `${a.key}:L${e.line}`, path: String(e.input?.file_path), how: 'read', type: '' })),
     ]),
     prs,
-    finalReport: report ? { ref: `main:L${report.line}`, text: report.text } : null,
-    figures: report ? figuresOf(report.text, byAgent) : [],
+    finalReport: reported ? words : null,
+    lastWords: reported ? null : words,
   };
 }
 
 /** @typedef {ReturnType<typeof extract>} Facts */
+/** @typedef {ReturnType<typeof figuresOf>} Figures */
 
 const list = (/** @type {string[]} */ items) => (items.length ? items.join(', ') : 'none found');
 
-/** @param {Facts} f @param {string[]} [watched] how the run was watched, when it was @returns {string} */
+/** @param {Facts & {figures: Figures}} f @param {string[]} [watched] how the run was watched, when it was @returns {string} */
 export function renderFacts(f, watched = []) {
   /** @type {string[]} */
   const out = [
@@ -728,7 +749,12 @@ export function renderFacts(f, watched = []) {
   }
   if (!f.figures.length) out.push('- none');
   out.push('', '## The final report (a claim, not evidence)', '');
-  out.push(f.finalReport ? `${f.finalReport.ref}\n\n${f.finalReport.text}` : 'None: the run said nothing.');
+  if (f.finalReport) out.push(`${f.finalReport.ref}\n\n${f.finalReport.text}`);
+  else if (f.lastWords) {
+    out.push(
+      `None: the run ended before it reported. The last thing it said, at ${f.lastWords.ref}, is not a final report:\n\n${f.lastWords.text}`,
+    );
+  } else out.push('None: the run said nothing.');
   return `${out.join('\n')}\n`;
 }
 

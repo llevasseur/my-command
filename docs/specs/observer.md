@@ -67,13 +67,18 @@ is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
   after the freeze. `facts` then checks that the brief and the command it loaded are the ones the
   user typed, and lists any call of the worker that named the run folder.
 - **Points, not calls.** `follow` blocks until something is new at a `STEP` marker, a commit, a PR
-  or a merge, by the worker or an agent it started. Failed calls since the last report come along,
+  or a merge of one, by the worker or an agent it started. A local `git merge` is not a point. Failed calls since the last report come along,
   because that is where a repo's or a tool's problem shows.
 - **`state` is a sign, not a verdict.** `returned` is the command's own return marker as the last
   thing said, `idle` is a last word without one, and `silent` is ten minutes without a write, or
-  three hours while a call is open. Only the host knows that an agent ended.
+  three hours while a call is open. Only the host knows that an agent ended. A worker can finish
+  without its marker, so `facts` takes `--ended returned` for an `idle` one too.
 - **How it ended** is one of `returned`, `asked`, `failed`, `stopped`, `silent`. The report and the
-  card say it. The whole transcript is graded, because nobody talks to the worker afterwards.
+  card say it. The whole transcript is graded, with all its agents did, because nobody talks to the
+  worker afterwards. The last words of a run that failed, was stopped or went silent are not listed
+  as a final report.
+- **An empty `--watch` is refused.** It never takes the command from an older line, which may have
+  run already.
 - **A change to the request** goes under `## Changes to the request` in the rubric, marked as not
   sent. The grader asks nothing of the worker for it. An answer to the worker's own question goes
   there too, and does reach the worker: a typed command would have got it.
@@ -117,7 +122,8 @@ as `main:L120`.
 - T3 Code stores its own messages like the user's. A CI result among them is listed with the CI
   reads, and one from another agent is marked as such.
 - Every number, "every" and "all" in the final report is listed with the call result whose words
-  come nearest, or "no match found". It points the grader somewhere and is never a verdict.
+  come nearest, or "no match found". It points the grader somewhere and is never a verdict. Only
+  `facts` makes this list, because it reads every result and `follow` looks every few seconds.
 - An exit status that a pipe, `||` or a later command could hide is marked.
 - A shell command that may edit is listed as possible, never as certain.
 - A repeated `tool_use` id is counted once.
