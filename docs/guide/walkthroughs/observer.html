@@ -467,7 +467,7 @@ const EDGES = [
   {"id":"e_grader","from":"observer","to":"grader","label":"Agent: grade"},
   {"id":"e_save","from":"observer","to":"save","label":"observer save"},
   {"id":"e_card","from":"observer","to":"card","label":"observer card"},
-  {"id":"e_history","from":"observer","to":"history","label":"observer report, mine"},
+  {"id":"e_history","from":"observer","to":"history","label":"report, mine"},
 ];
 const STEPS = [
   {"t":"Your command is taken word for word","b":"The verb reads the command after <code>/observer</code> from this session’s own transcript, flags included, and opens a run folder. Nothing has started yet. The command is an example.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"}],"ui":{"user":"/observer /task add a header row to the CSV export","status":"STEP 1/7"},"code":{"f":"md","m":["## Step 1 — Find the run, or open one","**A command:** run"]},"claim":{"kind":"code","ref":"src/commands/observer.md:40"}},
