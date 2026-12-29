@@ -28,7 +28,8 @@ and read-only, and every accusation quotes a line a script can find.
 | Save the scorecard | `save` | a quote is not where it says, or a name is not in the fixed lists |
 
 `request` prints nothing about how the run went. That is what lets the session that writes
-the rubric stay blind to the result.
+the rubric stay blind to the result. When a session holds several runs it lists only their
+lines, commands and times, because a later run's arguments can say how this one went.
 
 ## A run folder
 
@@ -55,7 +56,8 @@ A session file can hold several runs and later conversation.
 - A run starts at a typed command, or at a `Skill` call outside any run whose command text
   carries a return marker. A subagent's transcript is one run.
 - It ends at its own `RETURN /<command>` line, else before the next command, else at the end
-  of the file. Later talk about the run would leak a verdict to the grader, so it is cut.
+  of the file. A run also returns when it stops to ask a question, so a later `RETURN` counts
+  when the run did more work before it. Work after the last one is reported as `workAfter`. Later talk about the run would leak a verdict to the grader, so it is cut.
 - Subagents are kept when a call inside the run started them, or one of theirs did. The tree
   is rebuilt from `parentAgentId` and `toolUseId`. What an agent did after the run ended is cut.
 
@@ -66,7 +68,10 @@ edits against the last proofs, who wrote, prepared and reviewed the change, fail
 and their retries, the rule files loaded, and the final report. Each item has a reference such
 as `main:L120`.
 
-- A command is classified by the program it runs, not by words in its arguments.
+- A run with no return may still be going while its own file is quiet. Its agents' files count,
+  and a call with no result makes the wait three hours instead of ten minutes.
+- A command is classified by the program it runs, not by words in its arguments. A linter or
+  formatter that rewrites files is a possible edit and never a proof.
 - An exit status that a pipe, `||` or a later command could hide is marked.
 - A shell command that may edit is listed as possible, never as certain.
 - A repeated `tool_use` id is counted once.
@@ -111,7 +116,8 @@ confirmed finding with a next step, three at most, and the rest stay in the scor
 - Everything stays under `~/.my-command/observer/`. Nothing goes into a repo, a PR or a
   hosted store.
 - Secrets are masked by shape before anything is written, and what a call read from or wrote
-  to a `.env` file is dropped.
+  to a `.env` file is dropped. A shell command that names one keeps its programs and plain
+  words only.
 - The full transcript copies are deleted when the scorecard is saved. The facts, the
   shortened timelines and the quotes stay.
 - Tests use made-up transcripts only, from `src/toolkit/lib/observer-cases.test.mjs`.

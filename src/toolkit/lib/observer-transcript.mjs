@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { asRecord, recordOrEmpty } from './json.mjs';
+import { split } from './observer-facts.mjs';
 import { ToolkitError } from './proc.mjs';
 
 /**
@@ -57,8 +58,10 @@ export function redact(text) {
   return out;
 }
 
-/** A real env file, not its committed example. */
-const ENV_FILE = /(?:^|[\s/'"=(])\.env(?!\.example\b)(?:\.[\w-]+)?(?=$|[\s'"`;|&)])/;
+/** A real env file, or a pattern that takes one in, but not the committed example. */
+const ENV_FILE = /(?:^|[\s/'"`=(<>{,:@])(\.env(?!\.example\b)(?:[.*?[{][^\s'"`;|&)]*)?)(?=$|[\s'"`;|&)},])/;
+/** A line of search output that comes from an env file. */
+const ENV_LINE = /^(?:\S*\/)?\.env(?!\.example\b)(?:\.[\w-]+)?[:-].*$/gm;
 
 /** @param {unknown} content @returns {string} */
 export function textOf(content) {
@@ -85,20 +88,53 @@ function sourceOf(row, text) {
   return 'typed';
 }
 
-/** Every string inside a call's input, masked. @param {unknown} value @returns {unknown} */
-function masked(value) {
+/** Every string inside a value, masked. Mask parsed JSON, never its text: an escape hides a word's start. @param {unknown} value @returns {unknown} */
+export function masked(value) {
   if (typeof value === 'string') return redact(value);
   if (Array.isArray(value)) return value.map(masked);
   const record = asRecord(value);
   return record ? Object.fromEntries(Object.entries(record).map(([k, v]) => [k, masked(v)])) : value;
 }
 
+const PATH_KEYS = ['file_path', 'path', 'glob', 'notebook_path'];
+
+/** @param {string} tool @param {Record<string, unknown>} input */
+function namesEnvFile(tool, input) {
+  if (tool === 'Bash') return ENV_FILE.test(String(input.command ?? ''));
+  return [...PATH_KEYS, ...(tool === 'Glob' ? ['pattern'] : [])].some((key) => ENV_FILE.test(String(input[key] ?? '')));
+}
+
+/**
+ * A shell command that names an env file, without anything that could be a value: each part
+ * keeps its program, and its arguments only when they are plain words.
+ * @param {string} command
+ */
+function withoutValues(command) {
+  const { parts, joins } = split(command);
+  const kept = parts.map((part) => {
+    const first = part.split(/\s/)[0];
+    const name = /^[\w./-]+$/.test(first) ? first : first.replace(/=[\s\S]*$/, '=').replace(/[^\w=]/g, '');
+    const env = part.match(ENV_FILE);
+    if (env) return `${name} … ${/>[^>]*$/.test(part.slice(0, (env.index ?? 0) + 1)) ? '> ' : ''}${env[1]}`;
+    const plain = /^[\w./:@+,>&-]+(?:\s+[\w./:@+,>&-]+)*$/.test(part);
+    return plain && !/^(?:echo|printf|export|set)$/.test(name) ? part : `${name} …`;
+  });
+  const text = kept.map((part, i) => part + (i < joins.length ? ` ${joins[i]} ` : '')).join('');
+  return `${text} # shortened: it names an env file`;
+}
+
 /**
  * A call that names an env file keeps the fact that it ran and loses what it read or wrote.
- * @param {string} tool @param {Record<string, unknown>} input
+ * @param {string} tool @param {Record<string, unknown>} input @returns {Record<string, unknown>}
  */
-function namesEnvFile(tool, input) {
-  return ENV_FILE.test(String((tool === 'Bash' ? input.command : input.file_path) ?? ''));
+function withoutEnv(tool, input) {
+  if (tool === 'Bash') {
+    return { command: withoutValues(String(input.command)), run_in_background: input.run_in_background };
+  }
+  const paths = [...PATH_KEYS, ...(tool === 'Glob' ? ['pattern'] : [])];
+  return Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [key, paths.includes(key) ? value : '[removed: an env file]']),
+  );
 }
 
 /**
@@ -112,6 +148,8 @@ export function load(path, bounds = {}) {
   const events = [];
   /** @type {Map<string, Event>} */
   const calls = new Map();
+  /** Calls that named an env file. @type {Set<string>} */
+  const env = new Set();
   /** @type {Instruction[]} */
   const instructions = [];
   /** @type {Map<string, {output: number, input: number}>} */
@@ -191,8 +229,9 @@ export function load(path, bounds = {}) {
         });
       } else if (block.type === 'tool_use' && !calls.has(String(block.id))) {
         const tool = String(block.name);
-        const input = recordOrEmpty(masked(recordOrEmpty(block.input)));
-        if (namesEnvFile(tool, input) && input.content !== undefined) input.content = '[removed: an env file]';
+        const given = recordOrEmpty(masked(recordOrEmpty(block.input)));
+        if (namesEnvFile(tool, given)) env.add(String(block.id));
+        const input = env.has(String(block.id)) ? withoutEnv(tool, given) : given;
         /** @type {Event} */
         const call = {
           line,
@@ -215,9 +254,9 @@ export function load(path, bounds = {}) {
         if (!call || call.resultLine) continue;
         call.isError = Boolean(block.is_error);
         call.resultLine = line;
-        call.result = namesEnvFile(call.tool ?? '', call.input ?? {})
+        call.result = env.has(String(call.id))
           ? '[removed: this call named an env file]'
-          : redact(textOf(block.content));
+          : redact(textOf(block.content)).replace(ENV_LINE, '[removed: an env file]');
       }
     }
   }
@@ -347,6 +386,12 @@ export function findRuns(transcript, path, isAgent) {
   /** @type {Event | undefined} */
   let typed;
   let open = '';
+  let closed = '';
+  // A run that stopped to ask a question returns again, so what it loads in between is its own.
+  const goesOn = (/** @type {number} */ i) => {
+    const next = events.findIndex((e, n) => n > i && e.source === 'typed' && typedCommand(e.text));
+    return events.slice(i, next === -1 ? undefined : next).some((e) => e.kind === 'say' && returned(e.text) === closed);
+  };
   events.forEach((event, i) => {
     if (event.kind === 'input' && event.source === 'typed') {
       typed = event;
@@ -366,9 +411,15 @@ export function findRuns(transcript, path, isAgent) {
       });
       open = given.command;
     } else if (!open && isWorkflow(event)) {
+      const command = bare(String(event.input?.skill ?? ''));
+      if (closed && closed !== command && goesOn(i)) {
+        open = closed;
+        return;
+      }
       runs.push(skillStart(event, typed));
-      open = bare(String(event.input?.skill ?? ''));
+      open = command;
     } else if (open && event.kind === 'say' && returned(event.text) === open) {
+      closed = open;
       open = '';
     }
   });
@@ -382,11 +433,16 @@ export function returned(text) {
   return marker ? bare(marker[1]) : null;
 }
 
+const LOOKS = new Set(['Read', 'Grep', 'Glob']);
+
 /**
  * Where a run ends: its own closing marker, else just before the next command, else the last
- * line. Talk about the finished run comes after that point and must not reach a grader.
+ * line. A run also returns when it stops to ask a question, so a later marker counts when the
+ * run did more work before it. Talk about the finished run comes after that point and must not
+ * reach a grader. `workAfter` is the last line of work with no marker after it.
  * @param {Transcript} transcript @param {RunStart} run @param {RunStart[]} runs
- * @returns {{line: number, how: 'return-marker' | 'next-command' | 'end-of-file', laterMarkers: number[]}}
+ * @returns {{line: number, how: 'return-marker' | 'next-command' | 'end-of-file', laterMarkers: number[],
+ *   workAfter: number | null}}
  */
 export function findEnd(transcript, run, runs) {
   const next = runs.find((r) => r.line > run.line)?.line ?? Number.POSITIVE_INFINITY;
@@ -395,9 +451,19 @@ export function findEnd(transcript, run, runs) {
       (e) => e.kind === 'say' && e.line > run.line && e.line < next && run.command && returned(e.text) === run.command,
     )
     .map((e) => e.line);
-  if (markers.length) return { line: markers[0], how: 'return-marker', laterMarkers: markers.slice(1) };
-  if (Number.isFinite(next)) return { line: next - 1, how: 'next-command', laterMarkers: [] };
-  return { line: transcript.lines, how: 'end-of-file', laterMarkers: [] };
+  if (markers.length) {
+    const work = transcript.events.filter((e) => e.kind === 'call' && !LOOKS.has(e.tool ?? '') && e.line < next);
+    let line = markers[0];
+    for (const marker of markers) if (work.some((e) => e.line > line && e.line < marker)) line = marker;
+    return {
+      line,
+      how: 'return-marker',
+      laterMarkers: markers.filter((m) => m > line),
+      workAfter: work.filter((e) => e.line > line).pop()?.line ?? null,
+    };
+  }
+  if (Number.isFinite(next)) return { line: next - 1, how: 'next-command', laterMarkers: [], workAfter: null };
+  return { line: transcript.lines, how: 'end-of-file', laterMarkers: [], workAfter: null };
 }
 
 /**

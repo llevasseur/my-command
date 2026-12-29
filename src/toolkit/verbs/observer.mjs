@@ -21,7 +21,7 @@ import { bool, str } from '../lib/flags.mjs';
 import { recordOrEmpty } from '../lib/json.mjs';
 import { extract, renderFacts, renderFull, renderTimeline, short } from '../lib/observer-facts.mjs';
 import { check, parseReply, QUESTIONS, renderScorecard, requirementIds } from '../lib/observer-scorecard.mjs';
-import { agentsOf, findEnd, findRuns, load, locate, redact } from '../lib/observer-transcript.mjs';
+import { agentsOf, findEnd, findRuns, load, locate, masked, redact } from '../lib/observer-transcript.mjs';
 import { ToolkitError, UsageError } from '../lib/proc.mjs';
 import { SECTIONS_DIR } from './section.mjs';
 
@@ -34,8 +34,8 @@ The script half of /observer --grade. Everything is written under
 ~/.my-command/observer/runs/<run>/, or $MY_COMMAND_OBSERVER_ROOT/runs/<run>/.
 
 request  Find one command run in a Claude Code transcript and save its request and command
-         text. Reports the request only, never how the run went. The last run in the session
-         is taken; the others are listed under \`others\`.
+         text. Reports the request only, never how the run went. A session with several runs
+         and no --at lists them under \`pick\`, by line, command and time, and saves nothing.
   --session   A session id, an agent id, the start of either, or a .jsonl path.
   --at        Take the run whose request is on this line.
   --rubric    Use this existing run folder: a name under runs/, or a path. Refused when its
@@ -45,7 +45,8 @@ freeze   Add the fixed questions to rubric.md and record its hash, with the requ
   --delegated   Write rubric.md from the reply of the agent this session gave request.jsonl to.
 facts    Extract the run, without a model, into grade-<n>/: facts, timelines, full transcripts,
          rules and rubric. Refused until the rubric is frozen, and when a frozen file changed.
-  --until     End the run at this line instead of its RETURN marker.
+  --until     End the run at this line instead of its last RETURN marker. \`workAfter\` is the
+              line of later work that no marker closed.
 save     Check a grader's reply and write scorecard.json and scorecard.md. A quote that is not
          where it says is a problem; with any problem nothing is written and \`pass\` is false.
          The reply is read from the transcript of the agent this session gave the folder to.
@@ -54,6 +55,8 @@ save     Check a grader's reply and write scorecard.json and scorecard.md. A quo
   --accept    Save anyway: unproved answers become "can't tell", unproved failures are dropped.`;
 
 const RECENT_MS = 10 * 60 * 1000;
+/** A command or an agent can be quiet this long and still be running. */
+const WAITING_MS = 3 * 60 * 60 * 1000;
 const CHANGES = '## Changes to the request';
 
 const sha = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
@@ -152,6 +155,39 @@ function recorded(dir) {
   return readJson(join(dir, 'run.json'));
 }
 
+/** The uuids a rubric folder's request.jsonl holds. @param {string} dir */
+function requestIds(dir) {
+  const path = join(dir, 'request.jsonl');
+  const saved = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  if (!saved.trim())
+    throw new ToolkitError('this folder has no request.jsonl, so the rubric cannot be tied to a run', { run: dir });
+  return saved.split('\n').flatMap((line) => {
+    try {
+      const uuid = recordOrEmpty(JSON.parse(line)).uuid;
+      return uuid ? [String(uuid)] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * Whether a run may still be going. A run that waits on an agent or a long command writes
+ * nothing to its own transcript, so its agents' files and its unanswered calls count too.
+ * @param {import('../lib/observer-transcript.mjs').Located} file
+ * @param {import('../lib/observer-transcript.mjs').Transcript} transcript
+ * @param {ReturnType<typeof findEnd>} end @param {number} from the run's first line
+ */
+function stillGoing(file, transcript, end, from) {
+  const open = end.how === 'end-of-file' || (end.workAfter !== null && end.workAfter > end.line);
+  if (!open) return false;
+  const calls = new Set(transcript.events.flatMap((e) => (e.kind === 'call' && e.line >= from ? [String(e.id)] : [])));
+  const paths = [file.path, ...agentsOf(file.subagents, calls, file.isAgent ? file.id : '').map((a) => a.path)];
+  const quiet = Date.now() - Math.max(...paths.map((path) => statSync(path).mtimeMs));
+  const waiting = transcript.events.some((e) => e.kind === 'call' && e.line >= from && !e.resultLine);
+  return quiet < (waiting ? WAITING_MS : RECENT_MS);
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx */
 function request(ctx) {
   const given = str(ctx.flags.session);
@@ -160,8 +196,23 @@ function request(ctx) {
   const transcript = load(file.path);
   const runs = findRuns(transcript, file.path, file.isAgent);
   const at = str(ctx.flags.at);
-  const listed = runs.map((r) => ({ line: r.line, command: r.command, args: short(r.args, 120) }));
-  const run = at ? runs.find((r) => r.lines.includes(Number(at))) : runs.filter((r) => r.command !== 'observer').pop();
+  const existing = str(ctx.flags.rubric);
+  const dirGiven = existing ? runDir(existing, '--rubric') : '';
+  if (dirGiven) requireFrozen(dirGiven);
+  const asked = dirGiven ? requestIds(dirGiven) : [];
+  // No arguments here: another run's can say how this one went, and the rubric is not written yet.
+  const listed = runs
+    .filter((r) => r.command !== 'observer')
+    .map((r) => ({
+      line: r.line,
+      command: r.command,
+      at: transcript.events.find((e) => e.line === r.line)?.at ?? '',
+    }));
+  const named = runs.find((r) => asked.includes(r.uuid));
+  if (!at && !named && listed.length > 1) return { pick: listed };
+  const run = at
+    ? runs.find((r) => r.lines.includes(Number(at)))
+    : (named ?? runs.find((r) => r.command !== 'observer'));
   if (!run) {
     throw new ToolkitError(at ? `no command run starts on line ${at}` : 'no command run found in this transcript', {
       runs: listed,
@@ -169,10 +220,9 @@ function request(ctx) {
   }
 
   const end = findEnd(transcript, run, runs);
-  const quiet = Date.now() - statSync(file.path).mtimeMs;
-  if (end.how === 'end-of-file' && quiet < RECENT_MS) {
+  if (stillGoing(file, transcript, end, run.line)) {
     throw new ToolkitError(
-      'this run may still be going: it has not returned, and its transcript changed in the last 10 minutes',
+      'this run may still be going: it has not returned, and it was active a short while ago or waits on a call',
       {
         line: run.line,
         command: run.command,
@@ -181,24 +231,9 @@ function request(ctx) {
   }
 
   const rows = readFileSync(file.path, 'utf8').split('\n');
-  const existing = str(ctx.flags.rubric);
-  const dir = existing
-    ? runDir(existing, '--rubric')
-    : join(runsDir(), `${run.command ?? 'agent'}-${file.id.slice(0, 8)}-L${run.line}`);
-  if (existing) {
-    requireFrozen(dir);
-    const saved = existsSync(join(dir, 'request.jsonl')) ? readFileSync(join(dir, 'request.jsonl'), 'utf8') : '';
-    if (!saved.trim())
-      throw new ToolkitError('this folder has no request.jsonl, so the rubric cannot be tied to a run', { run: dir });
-    const same = saved.split('\n').some((line) => {
-      try {
-        const uuid = recordOrEmpty(JSON.parse(line)).uuid;
-        return Boolean(uuid) && uuid === run.uuid;
-      } catch {
-        return false;
-      }
-    });
-    if (!same) {
+  const dir = dirGiven || join(runsDir(), `${run.command ?? 'agent'}-${file.id.slice(0, 8)}-L${run.line}`);
+  if (dirGiven) {
+    if (!run.uuid || !asked.includes(run.uuid)) {
       throw new ToolkitError('this rubric was written for a different request', {
         run: dir,
         line: run.line,
@@ -208,7 +243,10 @@ function request(ctx) {
   } else {
     mkdirSync(dir, { recursive: true });
     if (!frozenState(dir).frozen) {
-      writeFileSync(join(dir, 'request.jsonl'), `${run.lines.map((l) => redact(rows[l - 1])).join('\n')}\n`);
+      writeFileSync(
+        join(dir, 'request.jsonl'),
+        `${run.lines.map((l) => JSON.stringify(masked(JSON.parse(rows[l - 1])))).join('\n')}\n`,
+      );
       if (run.commandText) writeFileSync(join(dir, `command-${run.command}.md`), `${run.commandText}\n`);
     }
   }
@@ -237,7 +275,6 @@ function request(ctx) {
       .filter((e) => e.kind === 'input' && e.source === 'typed' && e.line < run.line)
       .slice(-5)
       .map((e) => ({ line: e.line, text: short(e.text, 400) })),
-    others: listed.filter((r) => r.line !== run.line),
   };
 }
 
@@ -324,7 +361,9 @@ function facts(ctx) {
   if (!start) throw new ToolkitError('the transcript no longer holds this run', { line: run.line });
   const until = str(ctx.flags.until);
   if (until && !(Number(until) > start.line)) throw new UsageError(`--until must be a line after ${start.line}`);
-  const end = until ? { line: Number(until), how: 'given', laterMarkers: [] } : findEnd(whole, start, runs);
+  const end = until
+    ? { line: Number(until), how: 'given', laterMarkers: [], workAfter: null }
+    : findEnd(whole, start, runs);
 
   const cut = load(file.path, { until: end.line });
   const session = {
@@ -418,7 +457,7 @@ function facts(ctx) {
     grade: n,
     dir: out,
     endedHow: end.how,
-    laterMarkers: end.laterMarkers,
+    workAfter: end.workAfter,
     repo: session.cwd,
     branch: session.branch,
     prs: f.prs,

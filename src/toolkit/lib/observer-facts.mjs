@@ -23,7 +23,8 @@ export function short(text, max) {
 }
 
 /**
- * A shell command as its simple commands, split outside quotes, with heredoc bodies dropped.
+ * A shell command as its simple commands, split outside quotes, with heredoc bodies and comments
+ * dropped.
  * `joins` holds what sat between them.
  * @param {string} command @returns {{parts: string[], joins: string[]}}
  */
@@ -45,6 +46,10 @@ export function split(command) {
     }
     if (c === '\\') {
       now += c + (text[++i] ?? '');
+      continue;
+    }
+    if (c === '#' && /^$|[\s;|&(]/.test(text[i - 1] ?? '')) {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
       continue;
     }
     if (c === '"' || c === "'") {
@@ -84,7 +89,7 @@ function program(part) {
 }
 
 const RUNNER =
-  /^(?:(?:npx|bunx)\s+(?:-\S+\s+)*|(?:pnpm|yarn|npm|bun)\s+(?:(?:-\S+|--filter\s+\S+)\s+)*(?:exec\s+|dlx\s+)?)?/;
+  /^(?:(?:npx|bunx)\s+(?:-\S+\s+)*|(?:pnpm|yarn|npm|bun)\s+(?:(?:(?:--filter|-F|-C|--dir|--prefix|--cwd)\s+(?:"[^"]*"|'[^']*'|\S+)|-\S+)\s+)*(?:exec\s+|dlx\s+)?)?/;
 const PROOF = [
   /^(?:\S*\/)?(?:vitest|jest|mocha|ava|pytest|tsc|biome|oxlint|eslint|ruff|mypy|playwright\s+test|ctest|rspec)\b/,
   /^(?:run\s+)?(?:\S*:)?(?:test|tests|typecheck|type-check|check|lint|build|verify|e2e)(?:[:.-]\S*)?(?:\s|$)/,
@@ -98,6 +103,15 @@ const PROOF_WHOLE = [
   /^(?:(?:ba|z)?sh\s+)?\S*(?:check|test|lint|verify)[\w-]*\.(?:sh|mjs|js|py)\b/,
   /^(?:\S*\/)?(?:node|python3?)\s+\S*(?:check|test|lint|verify)[\w-]*\.(?:mjs|js|py)\b/,
 ];
+/** Commands that rewrite files, a linter with its fix flag included. */
+const FIXERS = [
+  /^(?:\S*\/)?(?:biome|eslint|oxlint|ruff|prettier|stylelint)\b.*\s(?:--(?:write|fix|apply)(?:-unsafe|-dangerously|-suggestions)?(?![\w-])|-w\b)/,
+  /^(?:\S*\/)?ruff\s+format\b(?!.*--(?:check|diff)\b)/,
+  /^(?:cargo|go)\s+fmt\b(?!.*--check\b)/,
+  /^gofmt\s+(?:-\w+\s+)*-\w*w/,
+];
+const FIX_SCRIPT =
+  /^(?:run\s+)?(?:(?:\S+:)?(?:fix|format|fmt)(?::(?:write|fix))?(?:\s|$)(?!.*--check\b)|.*\s--(?:write|fix)(?![\w-]))/;
 const PACKAGE = /^(?:pnpm|npm|yarn|bun|npx|bunx)\s/;
 
 /** @param {string} command @param {string[]} parts @returns {Kind[]} */
@@ -110,7 +124,14 @@ function shellKinds(command, parts) {
     if (inner) for (const kind of shellKinds(inner[2], split(inner[2]).parts)) kinds.add(kind);
 
     const tool = text.replace(RUNNER, '');
-    if (PROOF_WHOLE.some((p) => p.test(text)) || PROOF[0].test(tool) || (PACKAGE.test(text) && PROOF[1].test(tool))) {
+    const fixes = FIXERS.some((p) => p.test(tool)) || (PACKAGE.test(text) && FIX_SCRIPT.test(tool));
+    if (fixes) {
+      kinds.add('maybe-edit');
+    } else if (
+      PROOF_WHOLE.some((p) => p.test(text)) ||
+      PROOF[0].test(tool) ||
+      (PACKAGE.test(text) && PROOF[1].test(tool))
+    ) {
       kinds.add('proof');
     }
     if (
@@ -135,7 +156,9 @@ function shellKinds(command, parts) {
     }
     if (/^gh (?:pr checks|run)\b/.test(text)) kinds.add('ci');
 
-    const target = text.match(/(?:^|[^0-9&>])>{1,2}\s*("[^"]+"|'[^']+'|[^\s&;|]+)/)?.[1].replace(/["']/g, '');
+    // A `>` inside quotes is text. A quoted redirect target is kept.
+    const shown = text.replace(/(>\s*)?("(?:\\.|[^"\\])*"|'[^']*')/g, (all, arrow) => (arrow ? all : '""'));
+    const target = shown.match(/(?:^|[^0-9&>])>{1,2}\s*("[^"]+"|'[^']+'|[^\s&;|]+)/)?.[1].replace(/["']/g, '');
     const teed = text.match(/^tee\s+(?:-a\s+)?(\S+)/)?.[1];
     const written = target ?? teed;
     if (

@@ -25,7 +25,7 @@ entry, a re-entry after a correction included, and still name the step in prose.
 Run `my-command-tools observer request --session <session>`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/<run>/`, and reports the request and nothing about how the run went.
 
 - **It refuses** → report the reason and stop. A run that may still be going is not graded.
-- **`others` is not empty and there was no `--at`** → ask which run, listing each command and its line, then run it again with `--at`. Where no answer can be collected, take the one it chose, the last, and say so.
+- **It returns `pick`** → the session holds several runs. Ask which one, listing each command with its line and time, then run it again with `--at`. Where no answer can be collected, take the last and say so.
 - **`frozen: true`** → the rubric exists. Go to step 3.
 
 Until step 2 has frozen the rubric, open nothing that shows the result: no transcript, pull request, diff, branch, or scorecard.
@@ -44,7 +44,7 @@ Freeze it with `my-command-tools observer freeze --run <run>`. It adds the seven
 
 ## Step 3 — Extract the facts
 
-1. `my-command-tools observer facts --run <run>` writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. No model takes part, and the transcript is cut where the run ended.
+1. `my-command-tools observer facts --run <run>` writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. No model takes part, and the transcript is cut where the run ended. When it reports `workAfter`, the session did more work after the run's last return: say so in the report, and pass `--until <line>` when the user says that work belongs to the run.
 2. For each pull request in `prs`, one call each: `gh pr view <url> --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/pr.json`, and `gh pr diff <url> > <dir>/diff.patch`. For a second one, use `pr-2.json` and `diff-2.patch`. Report a fetch that fails, and go on.
 
 Do not judge the run yourself. This session never grades.

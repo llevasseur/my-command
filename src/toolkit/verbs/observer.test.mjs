@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -235,6 +236,38 @@ test('a command is classified by what it runs, not by what it mentions', () => {
   assert.deepEqual(facts.roles[0].wrote, []);
 });
 
+test('fixers are edits, and comments, folder flags and quoted arrows do not mislead', () => {
+  const t = new Transcript('5555555a-0000-4000-8000-000000000006');
+  /** @type {[string, string[]][]} */
+  const cases = [
+    ['biome check --write .', ['maybe-edit']],
+    ['npx eslint --fix src', ['maybe-edit']],
+    ['pnpm lint:fix', ['maybe-edit']],
+    ['pnpm format', ['maybe-edit']],
+    ['prettier --write .', ['maybe-edit']],
+    ['prettier --check .', []],
+    ['npx eslint --fix-dry-run src', ['proof']],
+    ['pnpm format:check', ['proof']],
+    ["# don't skip this\npnpm test | tail -5", ['proof']],
+    ['pnpm -C app test', ['proof']],
+    ['pnpm --dir app test', ['proof']],
+    ['npm --prefix app test', ['proof']],
+    ['git commit -m "feat: a -> b"', ['commit']],
+    ['gh pr comment 1 --body "x > y"', []],
+    ['grep "a > b" f', []],
+    ['echo x > "src/a b.ts"', ['maybe-edit']],
+  ];
+  t.ship('do a thing');
+  for (const [command] of cases) t.bash(command, 'ok');
+  t.say('Done.\n\nRETURN /ship');
+  const { facts } = prepare(write(t));
+  assert.deepEqual(
+    facts.commands.map((/** @type {any} */ c) => [c.what, c.kinds]),
+    cases,
+  );
+  assert.equal(facts.commands[8].mayHideFailure, 'a pipe');
+});
+
 test('split keeps quotes whole and drops heredoc bodies', () => {
   assert.deepEqual(split('a "x; y" && b | c').parts, ['a "x; y"', 'b', 'c']);
   assert.deepEqual(split("cat <<'EOF'\npnpm test\nEOF\nls").parts, ['cat', 'ls']);
@@ -265,6 +298,39 @@ test('secrets and env files never reach the folder', () => {
   assert.doesNotMatch(all, new RegExp(`${token}|earl-grey|assam|abcdef123456`));
   assert.match(all, /change-me/);
   assert.doesNotMatch(JSON.stringify(asked), new RegExp(token));
+});
+
+test('a secret after a line break or inside quotes is masked in the saved request', () => {
+  const token = `ghp_${'a1B2'.repeat(9)}`;
+  const t = new Transcript('6666666a-0000-4000-8000-000000000007');
+  t.ship(`use these\n${token}\nMY_TOKEN=oolong-leaf\nAPI_KEY="darjeeling-1"`).say('Done.\n\nRETURN /ship');
+  const asked = observer('request', { session: write(t) });
+  const saved = readFileSync(join(asked.dir, 'request.jsonl'), 'utf8');
+  assert.doesNotMatch(saved, new RegExp(`${token}|oolong|darjeeling`));
+  assert.match(JSON.parse(saved).message.content, /use these/);
+});
+
+test('whatever a call wrote to or read from an env file is dropped, by any tool', () => {
+  const t = new Transcript('6666666b-0000-4000-8000-000000000008');
+  t.ship('do a thing')
+    .call('Edit', { file_path: '/work/.env', old_string: 'pw=assam', new_string: 'pw=ceylon' }, 'ok')
+    .bash("echo 'pw=keemun' >> .env", '')
+    .bash('PW=lapsang; echo $PW | tee .env', 'lapsang')
+    .bash('cat > .env.local <<EOF\npw=matcha\nEOF\npnpm test', 'pw=sencha')
+    .bash('cat .env*', 'pw=gunpowder')
+    .call('Grep', { pattern: 'pw', path: '.env', output_mode: 'content' }, '1:pw=rooibos')
+    .call('Grep', { pattern: 'pw', output_mode: 'content' }, 'src/a.ts:1:const pw\n./.env:1:pw=hojicha')
+    .say('Done.\n\nRETURN /ship');
+  const { packet, facts } = prepare(write(t));
+  const all = readdirSync(packet.dir)
+    .map((n) => readFileSync(join(packet.dir, n), 'utf8'))
+    .join('\n');
+  assert.doesNotMatch(all, /assam|ceylon|keemun|lapsang|matcha|sencha|gunpowder|rooibos|hojicha/);
+  assert.match(all, /const pw/);
+  // What ran is still there to judge.
+  assert.match(all, /echo … > \.env/);
+  assert.match(all, /cat … \.env\*/);
+  assert.equal(facts.lastEditAndProof.lastProofs.length, 1);
 });
 
 test('redact leaves ordinary code alone', () => {
@@ -458,22 +524,27 @@ test('a delegated run is graded from its own transcript', () => {
   );
 });
 
-test('one session with two runs: the last by default, the other by line, and no leak between them', () => {
+test('one session with two runs: the user picks one, and nothing leaks between them', () => {
   const t = new Transcript('88888888-0000-4000-8000-000000000008');
   t.ship('first thing').say('First done.');
   t.user('<command-name>/clear</command-name>').user('<local-command-stdout></local-command-stdout>');
   t.ship('second thing').say('Second done.\n\nRETURN /ship');
   const path = write(t);
-  const last = observer('request', { session: path });
-  assert.match(last.request, /second thing/);
-  assert.equal(last.others.length, 1);
-  const first = observer('request', { session: path, at: String(last.others[0].line) });
+  const { pick, ...rest } = observer('request', { session: path });
+  assert.equal(pick.length, 2);
+  assert.deepEqual(rest, {});
+  assert.doesNotMatch(JSON.stringify(pick), /thing/);
+  assert.match(observer('request', { session: path, at: String(pick[1].line) }).request, /second thing/);
+  const first = observer('request', { session: path, at: String(pick[0].line) });
   assert.match(first.request, /first thing/);
+  assert.doesNotMatch(JSON.stringify(first), /second thing/);
   writeFileSync(first.rubric, RUBRIC);
   observer('freeze', { run: first.run });
   const packet = observer('facts', { run: first.run });
   assert.equal(packet.endedHow, 'next-command');
   assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /second thing/);
+  // Its frozen rubric already says which run it is for.
+  assert.equal(observer('request', { session: path, rubric: first.run }).line, pick[0].line);
 });
 
 test('a run that has not returned and is still being written is refused', () => {
@@ -483,6 +554,63 @@ test('a run that has not returned and is still being written is refused', () => 
   assert.throws(() => observer('request', { session: path }), /may still be going/);
   appendFileSync(path, '{"type":"assist');
   assert.throws(() => observer('request', { session: path }), /may still be going/);
+  const quiet = new Date(Date.now() - 20 * 60 * 1000);
+  utimesSync(path, quiet, quiet);
+  assert.equal(observer('request', { session: path }).command, 'ship');
+});
+
+test('a run is still going while an agent of its works or a call has no result', () => {
+  const hour = new Date(Date.now() - 60 * 60 * 1000);
+  const waits = new Transcript('9999999a-0000-4000-8000-00000000000a');
+  waits.ship('a long thing');
+  waits.assistant([{ type: 'tool_use', id: 'open-1', name: 'Bash', input: { command: 'pnpm test' } }]);
+  const waiting = write(waits);
+  utimesSync(waiting, hour, hour);
+  assert.throws(() => observer('request', { session: waiting }), /may still be going/);
+  const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  utimesSync(waiting, day, day);
+  assert.equal(observer('request', { session: waiting }).command, 'ship');
+
+  const t = new Transcript('9999999b-0000-4000-8000-00000000000b');
+  t.ship('a long thing').call('Agent', { subagent_type: 'general-purpose', prompt: 'Work.' }, 'Started.');
+  const path = write(t);
+  utimesSync(path, hour, hour);
+  const dir = join(path.replace(/\.jsonl$/, ''), 'subagents');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'agent-busy00001.jsonl'), new Transcript(t.session, 'busy00001').user('Work.').text());
+  writeFileSync(join(dir, 'agent-busy00001.meta.json'), JSON.stringify({ toolUseId: t.lastCall }));
+  assert.throws(() => observer('request', { session: path }), /may still be going/);
+});
+
+test('a run that returned to ask a question ends at its later return', () => {
+  const t = new Transcript('9999999c-0000-4000-8000-00000000000c');
+  t.ship('a thing').say('Which colour?\n\nRETURN /ship').user('Blue.');
+  t.call('Skill', { skill: 'pr' }, 'Launching skill: pr');
+  t.row({
+    type: 'user',
+    isMeta: true,
+    sourceToolUseID: t.lastCall,
+    message: { role: 'user', content: [{ type: 'text', text: 'Open it. End with `RETURN /pr`.' }] },
+  });
+  t.bash('pnpm test', 'blue passes').say('Done in blue.\n\nRETURN /ship');
+  t.user('That went badly.').say('Sorry.\n\nRETURN /ship');
+  const { packet, facts } = prepare(write(t));
+  assert.equal(packet.workAfter, null);
+  assert.match(facts.finalReport.text, /Done in blue/);
+  assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /went badly/);
+});
+
+test('work after the last return is reported, and --until takes it in', () => {
+  const t = new Transcript('9999999d-0000-4000-8000-00000000000d');
+  t.ship('a thing').say('Which colour?\n\nRETURN /ship').user('Blue.').bash('pnpm test', 'blue passes').say('Done.');
+  const path = write(t);
+  assert.throws(() => observer('request', { session: path }), /may still be going/);
+  const quiet = new Date(Date.now() - 20 * 60 * 1000);
+  utimesSync(path, quiet, quiet);
+  const { asked, packet } = prepare(path);
+  assert.ok(packet.workAfter > 0);
+  const longer = observer('facts', { run: asked.run, until: String(packet.workAfter + 2) });
+  assert.match(readFileSync(join(longer.dir, 'full-main.md'), 'utf8'), /blue passes/);
 });
 
 test('the grading rules name exactly the categories, causes and next steps the check accepts', () => {

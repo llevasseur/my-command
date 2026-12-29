@@ -24,7 +24,7 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 Run `my-command-tools observer request --session <session>`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/<run>/`, and reports the request and nothing about how the run went.
 
 - **It refuses** → report the reason and stop. A run that may still be going is not graded.
-- **`others` is not empty and there was no `--at`** → the session holds several runs. Ask which one, listing each command and its line, then run it again with `--at`. Where no answer can be collected, take the one it chose, the last, and say so.
+- **It returns `pick`** → the session holds several runs. Ask which one, listing each command with its line and time, then run it again with `--at`. Where no answer can be collected, take the last and say so.
 - **`frozen: true`** → the rubric exists. Go to Step 3.
 
 **Until Step 2 has frozen the rubric, open nothing that shows the result:** no transcript, PR, diff, branch or scorecard.
@@ -55,7 +55,7 @@ Freeze it with `my-command-tools observer freeze --run <run>`. It adds the seven
 
 ## Step 3 — Extract the facts
 
-1. `my-command-tools observer facts --run <run>`. No model takes part. It writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. The transcript is cut where the run ended, so later talk about it does not reach the grader.
+1. `my-command-tools observer facts --run <run>`. No model takes part. It writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. The transcript is cut where the run ended, so later talk about it does not reach the grader. When it reports `workAfter`, the session did more work after the run's last return: say so in the report, and pass `--until <line>` when I say that work belongs to the run.
 2. For each PR in `prs`, fetch what the transcript cannot hold, one call each:
 
    ```bash
