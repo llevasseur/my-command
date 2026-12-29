@@ -1,12 +1,11 @@
 {
   "name": "my-command",
-  "description": "Your Wish is My Command — workflow commands for shipping changes and keeping long Claude Code sessions focused.",
+  "description": "Your Wish is My Command — workflow commands for shipping changes and keeping long Claude Code sessions focused. Install with `npx github:llevasseur/my-command` (option 1), which adds the tools, hooks and agents the commands need.",
   "author": {
     "name": "Leevon Levasseur",
     "url": "https://github.com/llevasseur"
   },
   "homepage": "https://github.com/llevasseur/my-command",
   "repository": "https://github.com/llevasseur/my-command",
-  "license": "MIT",
-  "agents": "./agents/"
+  "license": "MIT"
 }
