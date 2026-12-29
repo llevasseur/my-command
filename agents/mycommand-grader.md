@@ -45,8 +45,9 @@ outside those places. Do not send it again or look for another way in: grade wit
 **A steered run is judged as it ended,** with what the worker got right only after a message marked
 `steered`. `grading-rules.md` says how.
 
-**Pick no letter and give no score.** Your answers and severities are the grade. Code turns them
-into letters.
+**Give no score, and pick one letter only:** the one for a small false claim, with your reasoning,
+as `grading-rules.md` says. Your answers and severities are the rest of the grade, and code turns
+them into letters.
 
 Your final message is the whole reply: for a grade, the JSON object in the shape
 `grading-rules.md` gives. A script reads it, and checks each quote against the line it names.

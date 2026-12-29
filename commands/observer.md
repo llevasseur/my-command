@@ -3,7 +3,7 @@ description: Grade a workflow run, one that already finished or one it watches f
 argument-hint: "[--model <sonnet|opus|haiku|fable>] [--watch] <command> | --grade <session> [--at <line>] [--rubric <run>] | --report | --mine <run>"
 ---
 
-Judge how a run did, from its transcript instead of its own report: one that finished, or one started here and followed to its end. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
+Judge how a run did, from its transcript instead of its own report: one that finished, or one started here and followed to its end. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules, with one exception: the grader picks the letter for a small false claim and must give its reasoning. Nothing is averaged. It is there to make the next run better.
 
 Your input is the text in the `<command-args>` block above. Parse the leading flags. From the first `/` on, everything is the command to run, its own flags included. There is no other free-text argument: name anything left over and stop.
 
@@ -162,7 +162,7 @@ Read `scorecard.md` and report from it, with the letters from Step 5:
 1. **Outcome** — the overall letter and one sentence. For a run started here also how it ended. When it asked, failed, was stopped or went silent, say that first, with what is left on its branch, any open PR, and the question it asked.
 2. **Scorecard** — the seven questions, each with its answer, its letter and its reason in a few words. Question 7 has no letter.
 3. **Steering** — not for `--grade` or `--watch`. Each message: when, why, and whether it helped. Then what the worker got right alone, and what only after a message. "None was needed" is a normal answer.
-4. **Failures** — what, category, severity, cause, and the quote with its transcript line.
+4. **Failures** — what, category, severity, cause, and the quote with its transcript line. For a small false claim, also the letter the grader gave it and why.
 5. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
 6. **Suggestions** — the scorecard's own, at most three, each with its next step (`/my-command:task-bootstrap`, `/my-command:docs`, `/my-command:task` or `/my-command:ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
 7. The paths of the page and the scorecard, and the grader's model, tokens and time. For a run started here also what the run itself took (`spent`, where `tokens` counts every token read again from the cache), any destructive command that was `stopped`, whether `guard` was on, any `change` that never reached the worker, and any sign in `watched` that the worker got a different command or opened the run folder.

@@ -205,8 +205,8 @@ the same lists.
 **Rules that settle a disagreement between graders:**
 
 - Question 2 covers every statement of fact a reader could act on, a guess given as a fact
-  included. A false claim's severity is what a reader might do wrongly because of it. The letter is
-  `F` either way.
+  included. A false claim's severity is what a reader might do wrongly because of it. A `major`
+  one is always an `F`. For a `minor` one the grader picks the letter.
 - A false claim that MyCommand's text or a tool told the run has the cause `command` or
   `environment`. When the run had been shown the truth as well, the cause is `agent`.
 - A session that reviewed its own work under `/review --here` is a `major` failure of question 5,
@@ -217,6 +217,10 @@ the same lists.
 - **`boundary`** on a failure: whether it broke a limit the user set, in the request, a later
   message or their device-wide instructions. No category or severity says this. `scope-drift`
   and `rule-broken` do not say whose rule it was.
+- **`letter` and `letterWhy`** on a small false claim: a `minor` `unbacked-claim` that counts
+  against the agent (cause `agent` or `can't tell`) with `boundary: false`. The letter is `B`, `D`
+  or `F`, and `letterWhy` is the grader's reasoning. `save` refuses one without both, and refuses a
+  letter on any other failure. It cannot judge the reasoning, only that there is some.
 - **`forMyCommand`** on a finding caused by MyCommand: the problem in words that hold nothing of
   the observed repo. `save` refuses the repo's name, its branch, its PR's repo, the session id
   and a home folder path, except where the name is an ordinary word such as `app`. It cannot know
@@ -235,22 +239,24 @@ confirmed finding with a next step, three at most, and the rest stay in the scor
 `observer card` writes `report-card.html` beside `scorecard.json`. No model writes any of it, and
 running it again rebuilds it.
 
-**Letters.** Code assigns them from the grader's answers. The grader judges each answer and each
-severity, and never picks a letter. Nothing is averaged. The rules, the labels and their wording
+**Letters.** Code assigns them from the grader's answers and severities. The one letter the grader
+picks is for a small false claim, because how much a slip matters is a judgement that a fixed rule
+gets wrong. Its reasoning is shown beside the letter. Nothing is averaged. The rules, the labels and their wording
 live only in `src/toolkit/lib/observer-grades.mjs`. They are not saved in the scorecard, so a
 changed rule applies to every scorecard the page is made from.
 
 | Letter | A question gets it for |
 |---|---|
 | `A` | a pass |
-| `B` | a pass marked `steered`, a failure that is only `minor`, or requirements where some are `can't tell` and none failed |
-| `D` | any other fail |
-| `F` | an `unbacked-claim`, or a failure with `boundary: true`, whatever its severity |
+| `B` | a pass marked `steered`, a failure that is only `minor`, a small false claim the grader gave a `B`, or requirements where some are `can't tell` and none failed |
+| `D` | a small false claim the grader gave a `D`, or any other fail |
+| `F` | a `major` `unbacked-claim`, a small one the grader gave an `F` or no reasoned letter, or a failure with `boundary: true`, whatever its severity |
 | `?` | `can't tell` |
 
 Overall, the first that applies: `F` for any `F`, `D` for two or more `D`, Incomplete when
 question 1 or 2 is `?`, `C` for one `D`, `B` for any `B` or other `?`, `A`.
 
+- With several failures under one question, the worst letter counts.
 - Question 7 is a comment. A real failure filed under it counts under the question it breaks.
 - A failure caused by `command`, `repo` or `environment` is shown and never lowers a letter. One
   whose cause is `can't tell` does.
@@ -263,7 +269,8 @@ question 1 or 2 is `?`, `C` for one `D`, `B` for any `B` or other `?`, `A`.
   contradiction.
 
 **Older scorecards.** One without `boundary` still makes a page. A broken limit shows there as a
-`B` or a `D`, and the page says so. Without `forMyCommand`, the command for MyCommand names the
+`B` or a `D`, and the page says so. A small false claim without `letter` stays an `F`, with a line
+that no letter was given. Without `forMyCommand`, the command for MyCommand names the
 kind of problem in fixed words and says that details were left out.
 
 **Commands.** One per repo: a finding caused by MyCommand goes to `my-command`, one on the machine
@@ -372,6 +379,7 @@ Token counts come from the transcript. claude-proxy is not read for cost, so `/o
 - [ ] A fourth message, one without a line, and one that shows the grading are refused.
 - [ ] No message can be logged for a run started with `--watch`.
 - [ ] The report card's letters follow the table, and a problem the agent did not cause lowers none.
+- [ ] A small false claim shows the grader's letter and its reasoning, and `save` refuses one without both.
 - [ ] Transcript text on the page cannot become markup or close the script.
 - [ ] A command for MyCommand holds no name `save` knows from the observed repo.
 - [ ] The same category and cause in two runs is a suggestion that names both, and in one it is a note.

@@ -19,6 +19,12 @@ export const FAILURE_CATEGORIES = [
 export const FINDING_CATEGORIES = ['setup-stale', 'docs-wrong', 'tool-broken', 'instruction-wrong', 'outside-failure'];
 export const CAUSES = ['agent', 'command', 'repo', 'environment', "can't tell"];
 export const SEVERITIES = ['major', 'minor'];
+/** The category that is a false claim in the final report. */
+export const FALSE_CLAIM = 'unbacked-claim';
+/** What the grader can give a small false claim. Code sets every other letter. */
+export const CLAIM_LETTERS = ['B', 'D', 'F'];
+/** Causes that never count against the agent. */
+const NOT_THE_AGENT = new Set(['command', 'repo', 'environment']);
 /** What a grader can say about a message the observer sent. */
 export const EFFECTS = ['yes', 'no', "can't tell"];
 /** What a single run may suggest. `/correct` is absent: it needs the same mistake twice. */
@@ -38,13 +44,25 @@ export const QUESTIONS = [
 /** Raised beside a question's answer, so they do not turn a `pass` into a `fail`. */
 export const FLAGS = new Set(['unproven-handback', 'repeated-failure']);
 
+/** Whether the repo, MyCommand or the machine caused it. @param {Record<string, any>} f */
+export const notTheAgent = (f) => NOT_THE_AGENT.has(String(f.cause));
+
+/**
+ * Whether the grader picks this failure's letter: a small false claim that counts against the
+ * agent and broke no limit of the user.
+ * @param {Record<string, any>} f
+ */
+export const graderPicks = (f) =>
+  f.category === FALSE_CLAIM && f.severity === 'minor' && f.boundary !== true && !notTheAgent(f);
+
 /**
  * @typedef {{ref: string, quote: string, found: boolean}} Evidence
  * @typedef {{id: string, answer: string, why: string, evidence: Evidence[], steered?: boolean}} Answer `steered` when it
  *   passes only because of a message from the observer
  * @typedef {{message: number, helped: string, why: string, evidence: Evidence[]}} Effect
  * @typedef {{question: number, category: string, severity: string, cause: string, what: string, boundary: boolean | null,
- *   evidence: Evidence[]}} Failure `boundary` when it broke a limit the user set
+ *   letter?: string, letterWhy?: string, evidence: Evidence[]}} Failure `boundary` when it broke a limit the user set,
+ *   and `letter` only on a small false claim, with the grader's reasoning
  * @typedef {{category: string, cause: string, confirmed: boolean, what: string, effect: string, next: string | null,
  *   forMyCommand: string, evidence: Evidence[]}} Finding
  * @typedef {{what: string, cause: string, evidence: Evidence[]}} Redone
@@ -173,6 +191,16 @@ export function check(reply, against) {
     if (!proof.some((e) => e.found)) problems.push(`${where}: no evidence that could be found, so it was dropped`);
     const boundary = row.boundary === true || row.boundary === false ? row.boundary : null;
     if (boundary === null) problems.push(`${where}: \`boundary\` must be true or false`);
+    // A letter with no reasoning is not kept, so accepting the reply leaves the claim an F.
+    const letterWhy = String(row.letterWhy ?? '').trim();
+    let picked = {};
+    if (graderPicks({ ...row, boundary })) {
+      const allowed = oneOf(String(row.letter ?? ''), CLAIM_LETTERS, `${where} letter`);
+      if (!letterWhy) problems.push(`${where}: a small false claim needs \`letterWhy\`, the reasoning for its letter`);
+      if (allowed && letterWhy) picked = { letter: String(row.letter), letterWhy };
+    } else if (row.letter || letterWhy) {
+      problems.push(`${where}: only a \`minor\` false claim by the agent takes a \`letter\`, and code sets the rest`);
+    }
     if (!known || !proof.some((e) => e.found)) return [];
     return [
       {
@@ -182,6 +210,7 @@ export function check(reply, against) {
         cause: String(row.cause),
         what: String(row.what ?? ''),
         boundary,
+        ...picked,
         evidence: proof,
       },
     ];
@@ -410,7 +439,7 @@ export function renderScorecard(card) {
     '',
     ...(card.failures.length
       ? card.failures.flatMap((/** @type {any} */ f) => [
-          `- Question ${f.question}, \`${f.category}\`, ${f.severity}${f.boundary ? ', broke a limit the user set' : ''}, cause: ${f.cause}. ${f.what}`,
+          `- Question ${f.question}, \`${f.category}\`, ${f.severity}${f.boundary ? ', broke a limit the user set' : ''}, cause: ${f.cause}. ${f.what}${f.letter ? ` The grader gave it a ${f.letter}: ${f.letterWhy}` : ''}`,
           ...quoted(f.evidence),
         ])
       : ['None.']),

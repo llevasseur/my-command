@@ -2,8 +2,8 @@
 // model and no network. Every word on it that came from a transcript or a grader is escaped.
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
-import { gradeCard, INCOMPLETE, LABELS, notTheAgent, REDONE_LABEL, RULES, rows } from './observer-grades.mjs';
-import { fixedAfter, steeringOf } from './observer-scorecard.mjs';
+import { gradeCard, INCOMPLETE, LABELS, REDONE_LABEL, RULES, rows } from './observer-grades.mjs';
+import { fixedAfter, notTheAgent, steeringOf } from './observer-scorecard.mjs';
 import { redact } from './observer-transcript.mjs';
 import { ENDINGS } from './observer-watch.mjs';
 import { run } from './proc.mjs';
@@ -275,7 +275,7 @@ const quotes = (evidence) =>
   );
 /** @param {Record<string, any>} f */
 const failure = (f) =>
-  `${f.severity === 'minor' ? 'Minor' : 'Major'}: ${esc(sentence(f.what))} Cause: ${esc(causeOf(f))}.${quotes(f.evidence)}`;
+  `${f.severity === 'minor' ? 'Minor' : 'Major'}: ${esc(sentence(f.what))} Cause: ${esc(causeOf(f))}.${f.letter ? ` <strong>The grader gave it a ${esc(f.letter)}:</strong> ${esc(sentence(f.letterWhy))}` : ''}${quotes(f.evidence)}`;
 
 /**
  * @param {Record<string, any>} card a scorecard, as saved

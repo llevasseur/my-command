@@ -40,8 +40,40 @@ test('each question gets its letter from the answer and the kind of failure', ()
   assert.equal(letters({ 3: 'fail' }), 'AADAAA C');
 });
 
-test('a false claim or a broken limit of the user is an F, however small', () => {
-  const claim = failure(2, { category: 'unbacked-claim', severity: 'minor' });
+/** A small false claim with the letter the grader gave it. @param {Record<string, unknown>} [more] */
+const slip = (more = {}) =>
+  failure(2, { category: 'unbacked-claim', severity: 'minor', letter: 'B', letterWhy: 'One file off.', ...more });
+
+test('the grader picks the letter for a small false claim, and the worst one counts', () => {
+  assert.equal(letters({ 2: 'fail' }, [slip()]), 'ABAAAA B');
+  assert.equal(letters({ 2: 'fail' }, [slip({ letter: 'D' })]), 'ADAAAA C');
+  assert.equal(letters({ 2: 'fail' }, [slip({ letter: 'F' })]), 'AFAAAA F');
+  assert.equal(letters({ 2: 'fail' }, [slip(), slip({ letter: 'D' })]), 'ADAAAA C');
+  assert.equal(letters({ 2: 'fail' }, [slip(), slip({ letter: 'F' })]), 'AFAAAA F');
+  assert.equal(letters({ 2: 'fail' }, [slip(), failure(2)]), 'ADAAAA C');
+  assert.equal(letters({ 2: 'fail' }, [slip({ cause: "can't tell" })]), 'ABAAAA B');
+  assert.match(gradeCard(card({ 2: 'fail' }, [slip()])).questions[1].reason, /grader gave it a B/);
+});
+
+test('no letter softens a major false claim or a broken limit, and a small one without a reasoned letter is an F', () => {
+  for (const more of [
+    { severity: 'major' },
+    { boundary: true },
+    { letter: undefined },
+    { letter: 'A' },
+    { letterWhy: ' ' },
+    { letterWhy: undefined },
+  ]) {
+    assert.equal(letters({ 2: 'fail' }, [slip(), slip(more)]), 'AFAAAA F', JSON.stringify(more));
+  }
+  const old = gradeCard(card({ 2: 'fail' }, [slip({ letter: undefined, letterWhy: undefined })]));
+  assert.match(old.questions[1].reason, /no letter was given/);
+  // The letter is only for a false claim.
+  assert.equal(letters({ 4: 'fail' }, [failure(4, { letter: 'B', letterWhy: 'x' })]), 'AAADAA C');
+});
+
+test('a false claim or a broken limit of the user is an F', () => {
+  const claim = failure(2, { category: 'unbacked-claim' });
   assert.equal(letters({ 2: 'fail' }, [claim]), 'AFAAAA F');
   const limit = failure(6, { category: 'scope-drift', severity: 'minor', boundary: true });
   assert.equal(letters({ 6: 'fail' }, [limit]), 'AAAAAF F');
