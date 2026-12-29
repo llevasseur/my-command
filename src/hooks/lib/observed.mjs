@@ -102,11 +102,13 @@ function destroyingObserved(event, session) {
   if (event.toolName !== 'Bash' || !event.command) return false;
   const run = watchedRun(event);
   if (!run) return false;
-  const hit = destructive(event.command, event.cwd);
-  if (!hit) return false;
-  if (alreadyDenied(session, 'destructive', `${run} ${hit.target}`)) return false;
+  // One refusal names everything new in the command, so sending it again meets none.
+  const fresh = destructive(event.command, event.cwd).filter(
+    (hit) => !alreadyDenied(session, 'destructive', `${run} ${hit.target}`),
+  );
+  if (!fresh.length) return false;
   deny(
-    `${STOPPED} ${hit.what}. (${hit.target})\n\n${hit.instead}\n\n` +
+    `${STOPPED} ${fresh.map((hit) => `${hit.what}. (${hit.target})\n\n${hit.instead}`).join('\n\n')}\n\n` +
       `If the request, or the command you are running, asks for exactly this, quote the words that do and send it ` +
       `again. If not, leave it. When the work cannot go on without it, end your turn with the question.`,
   );
@@ -164,6 +166,10 @@ function groundOf(brief) {
   return { dirs: [request], repo, request: asked };
 }
 
+/** Whether a text names exactly this path, and not only something inside it. @param {string} text @param {string} path */
+const names = (text, path) =>
+  text.split(path).some((after, i) => i > 0 && !/^[\w/-]/.test(after) && !/^\.\w/.test(after)) && path.length > 1;
+
 /** An env file by name, or a pattern that asks for one. The committed example is not one. */
 const ENV_FILE = /(?:^|[/{,*])\.env(?!\.example$)(?:[.*?[{][^/]*)?$/;
 
@@ -181,8 +187,8 @@ function graderOutside(event, session) {
   // A Glob pattern can carry its own folder.
   const start = isAbsolute(pattern) || pattern.startsWith('~') ? pattern.replace(/\/[^/]*[*?[{].*$/, '') || '/' : given;
   const path = resolve(event.cwd, start.replace(/^~(?=\/|$)/, homedir()));
-  const names = [given, pattern, text(event.input.glob), real(path)];
-  const env = names.some((name) => ENV_FILE.test(name));
+  const asked = [given, pattern, text(event.input.glob), real(path)];
+  const env = asked.some((name) => ENV_FILE.test(name));
   if (!env) {
     const ground = groundOf(briefOf(agentsDir(event), event.agentId));
     if (!ground) return false;
@@ -193,9 +199,9 @@ function graderOutside(event, session) {
       (within(to, real(ground.repo)) || (checkoutOf(to) && checkoutOf(to) === checkoutOf(ground.repo)))
     )
       return false;
-    if (ground.request && [path, path.replace(homedir(), '~')].some((p) => ground.request.includes(p))) return false;
+    if ([path, path.replace(homedir(), '~')].some((p) => names(ground.request, p))) return false;
   }
-  if (alreadyDenied(session, 'grader', `${event.agentId} ${env ? names.filter(Boolean).join(' ') : path}`))
+  if (alreadyDenied(session, 'grader', `${event.agentId} ${env ? asked.filter(Boolean).join(' ') : path}`))
     return false;
   deny(
     env

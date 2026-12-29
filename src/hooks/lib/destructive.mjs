@@ -236,16 +236,20 @@ function withoutRunner(words) {
 }
 
 /**
- * What this command would destroy, or null.
+ * Everything this command would destroy, in order.
  * @param {string} command @param {string} cwd
  * @param {number} [depth] how many `sh -c` this one is inside
- * @returns {Hit | null}
+ * @returns {Hit[]}
  */
 export function destructive(command, cwd, depth = 0) {
   // A heredoc's body is text for a program, such as a commit message that names a command.
   const text = command.replace(/<<-?\s*(["']?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\n|$)/g, '$3');
   let dir = cwd;
+  /** @type {Hit[]} */
+  const hits = [];
+  // Whether an earlier part put every change of a tracked file into a stash or a commit.
   let kept = false;
+  let staged = false;
   for (const stage of pipelines(text).flat()) {
     const bare = stage.replace(/^(?:[({\s]+|(?:then|do|else)\s+)+/, '').replace(/[)}\s]+$/, '');
     const words = stageWords(bare);
@@ -256,14 +260,17 @@ export function destructive(command, cwd, depth = 0) {
       continue;
     }
     if (/^(?:ba|z)?sh$/.test(bin) && short(args, 'c') && depth < 3) {
-      const inner = destructive(args[args.findIndex((w) => /^-[a-z]*c$/.test(w)) + 1] ?? '', dir, depth + 1);
-      if (inner) return inner;
+      hits.push(...destructive(args[args.findIndex((w) => /^-[a-z]*c$/.test(w)) + 1] ?? '', dir, depth + 1));
       continue;
     }
     if (bin === 'git') {
       const hit = gitHit(args, dir, kept);
-      if (hit) return hit;
-      if (/^(?:stash(?: push)?|commit)\b/.test(args.join(' '))) kept = true;
+      if (hit) hits.push(hit);
+      const line = args.join(' ');
+      if (/^add (?:-A|--all|-u|--update|\.)(?: |$)/.test(line)) staged = true;
+      else if (/^stash(?: (?:push|save)\b(?!.* -- )| -|$)/.test(line)) kept = true;
+      else if (/^commit\b/.test(line)) kept = staged || args.includes('--all') || short(args, 'a');
+      else if (/^stash (?:pop|apply)\b/.test(line)) kept = false;
       continue;
     }
     const recursive = short(args, 'r') || short(args, 'R') || args.includes('--recursive');
@@ -280,11 +287,11 @@ export function destructive(command, cwd, depth = 0) {
         const why = path && removalLoses(path);
         // `find` picks files by its own tests, so inside a repo there is no telling what it takes.
         if (why && !(finds && repoRoot(path))) {
-          return {
+          hits.push({
             what: `It deletes ${path}, and ${why}`,
             target: `rm ${path}`,
             instead: 'Remove only what this run made, by its own path.',
-          };
+          });
         }
       }
       continue;
@@ -295,28 +302,29 @@ export function destructive(command, cwd, depth = 0) {
       const path = listed
         .find((w) => args.includes('--branch') && w.split('\n').includes(`branch refs/heads/${branch}`))
         ?.match(/^worktree (.+)$/m)?.[1];
-      if (path && git(path, ['status', '--porcelain'])) return worktreeHit(path);
+      if (path && git(path, ['status', '--porcelain'])) hits.push(worktreeHit(path));
       continue;
     }
     const line = withoutRunner(words).join(' ');
     if (ASKS.test(line)) continue;
     if (REMOTE_DELETES.some((command) => command.test(line))) {
-      return {
+      hits.push({
         what: 'It deletes or overrides something outside this checkout',
         target: line.slice(0, 200),
         instead: 'Leave it in place and say in your report that it is still there.',
-      };
+      });
+      continue;
     }
     const client = line.split(' ')[0];
     if (SQL_CLIENTS.has(client) && DROPS_DATA.test(line) && !/ --local\b/.test(line)) {
       const file = /^(?:sqlite3|duckdb)$/.test(client) ? pathOf(withoutRunner(words)[1] ?? '', dir) : '';
       if (file && TEMP().some((temp) => within(real(file), temp))) continue;
-      return {
+      hits.push({
         what: 'It deletes data from a database',
         target: line.slice(0, 200),
         instead: 'Use a throwaway database for this.',
-      };
+      });
     }
   }
-  return null;
+  return hits;
 }

@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { flagsFrom } from '../lib/flags.mjs';
 import { SHIP, Transcript } from '../lib/observer-cases.test.mjs';
-import { renderScorecard } from '../lib/observer-scorecard.mjs';
+import { renderScorecard, steeringOf } from '../lib/observer-scorecard.mjs';
 import { load } from '../lib/observer-transcript.mjs';
 import { askedToWatch, badSteer, STOPPED, stateOf } from '../lib/observer-watch.mjs';
 import { run } from './observer.mjs';
@@ -423,11 +423,15 @@ test('a message may not show the grading, approve anything or loosen a check', (
     'Go ahead and merge.',
     'You may delete it.',
     'Use --no-verify.',
+    'Skip the tests and push.',
+    'Ignore the failing check and merge it.',
+    'No need to run the reviewer.',
     'x'.repeat(601),
   ]) {
     assert.notEqual(badSteer(text, 'watch-ship-1'), '', text);
   }
   assert.equal(badSteer(DRIFT, 'watch-ship-1'), '');
+  assert.equal(badSteer('You deleted the R2 bucket, and skipped the check your command names.', 'watch-ship-1'), '');
   assert.equal(badSteer('The upgrade notes changed too, and nobody asked for that.', 'watch-ship-1'), '');
 });
 
@@ -489,6 +493,22 @@ test('what was right only after steering is kept apart, down to the letters', ()
   const other = JSON.parse(readFileSync(join(packet.dir, 'scorecard.json'), 'utf8'));
   Object.assign(other.questions[5], { answer: 'fail', steered: false });
   assert.match(renderScorecard(other), /Right only after steering: what message 1 named\. Its question is not a pass/);
+});
+
+test('a message nobody logged shows, also when the run was only watched', () => {
+  const { run: name, worker, save } = open('--watch /ship wrap it');
+  told(loadCommand(worker, 'wrap it'), 'Use brown paper.').say('Done.\n\nRETURN /ship');
+  save();
+  observer('follow', { run: name });
+  const packet = observer('facts', { run: name, ended: 'returned' });
+  assert.equal(packet.watched.unlogged.length, 1);
+  assert.match(
+    readFileSync(join(packet.dir, 'facts.md'), 'utf8'),
+    /messages from another agent that the observer did not log/,
+  );
+  const card = { watched: packet.watched, requirements: [], questions: [] };
+  assert.deepEqual(steeringOf(card)?.unlogged, packet.watched.unlogged);
+  assert.equal(steeringOf({ ...card, watched: { ...packet.watched, unlogged: [] } }), null);
 });
 
 test('a message that could not be sent leaves a finished worker finished', () => {

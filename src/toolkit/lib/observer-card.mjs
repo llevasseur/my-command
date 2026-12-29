@@ -351,7 +351,7 @@ export function renderCard(card, beside = {}) {
                   `<strong>Message ${esc(m.message)}</strong>, because ${esc(m.reason)} (<code>${esc(plain(m.ref))}</code>, ${esc(plain(m.at))}): “${esc(plain(m.text))}” Helped: ${esc(m.helped)}. ${esc(sentence(m.note))}${quotes(m.evidence)}`,
               ),
             )}`
-          : para('The run needed no steering.', 'mute')
+          : para(steering.allowed ? 'The run needed no steering.' : 'The run was only watched.', 'mute')
       }${steering.unlogged.length ? para(`The worker also got a message that the observer did not log: ${steering.unlogged.map(plain).join(', ')}.`, 'mute') : ''}</div></div>
 
 `;

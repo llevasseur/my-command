@@ -313,11 +313,12 @@ const answered = (a) => `${a.answer}${a.steered ? ', only after steering' : ''}`
 
 /**
  * The messages of a run that could be steered, each with the grader's word on it, and which answers
- * the worker got right alone. Null for a run that nobody could steer.
+ * the worker got right alone. Null for a run that nobody could steer and nobody messaged.
  * @param {Record<string, any>} card
  */
 export function steeringOf(card) {
-  if (!card.watched?.steer) return null;
+  const unlogged = /** @type {string[]} */ (card.watched?.unlogged ?? []);
+  if (!card.watched?.steer && !unlogged.length) return null;
   const effects = Array.isArray(card.steering) ? card.steering : [];
   const passed = [
     ...card.requirements.map((/** @type {any} */ r) => ({ ...r, name: r.id })),
@@ -340,7 +341,8 @@ export function steeringOf(card) {
     fixed: passed.some((a) => a.steered)
       ? []
       : effects.filter((/** @type {any} */ e) => e.helped === 'yes').map((/** @type {any} */ e) => Number(e.message)),
-    unlogged: /** @type {string[]} */ (card.watched.unlogged ?? []),
+    unlogged,
+    allowed: card.watched.steer === true,
   };
 }
 
@@ -365,7 +367,7 @@ function steeringLines(card) {
           `- Right on its own: ${steering.alone.join(', ') || 'nothing'}`,
           `- Right only after steering: ${steering.after.join(', ') || fixedAfter(steering.fixed) || 'nothing'}`,
         ]
-      : ['None was needed.']),
+      : [steering.allowed ? 'None was needed.' : 'The run was only watched.']),
     ...(steering.unlogged.length
       ? [`- The worker also got a message that the observer did not log: ${steering.unlogged.join(', ')}`]
       : []),

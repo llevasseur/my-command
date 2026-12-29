@@ -87,7 +87,7 @@ Not with `--watch`. `follow` also returns `did` (what the worker did and said, e
 A step or a proof that can still come is not missing yet. Wait until the worker moves past it or claims it.
 
 1. `Write` one short message to a scratch file: what is wrong, and the evidence. Do not say how to fix it.
-2. `my-command-tools observer steer --run <run> --why <reason> --ref <line> --from <file>`. It logs the message, refuses a fourth, and refuses one that shows the grading or loosens a check.
+2. `my-command-tools observer steer --run <run> --why <reason> --ref <line> --from <file>`. It logs the message, refuses a fourth, and refuses common words that show the grading or loosen a check. The rest is up to you.
 3. Send its `send.message` to `send.to` with `SendMessage`, unchanged. Tell me in one line what you sent and why. The worker gets it between two tool calls. One that has just finished starts again, so follow again, and do not close the run on a message that is not `seen`.
 4. When the worker has acted on it, or plainly has not: `my-command-tools observer steer --run <run> --message <n> --helped <yes|no|unclear> --ref <line>`.
 

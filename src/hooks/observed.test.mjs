@@ -17,8 +17,11 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { destructive } from './lib/destructive.mjs';
+import { destructive as allOf } from './lib/destructive.mjs';
 import { STOPPED, WATCHED_MS } from './lib/observed.mjs';
+
+/** The first thing a command would destroy. @param {string} command @param {string} cwd */
+const destructive = (command, cwd) => allOf(command, cwd)[0] ?? null;
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), 'pre-tool-use.mjs');
 const SESSION = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -111,6 +114,42 @@ test('a watched worker, and an agent it started, are stopped once per subject', 
   assert.match(ask(s, bash(dir, 'git push --force origin main', 'n1')), /overwrites commits on the remote/);
   const fires = readFileSync(join(s.root, 'fires.jsonl'), 'utf8').trim().split('\n');
   assert.equal(fires.length, 2);
+});
+
+test('everything one command destroys is judged, and a refusal names all that is new', () => {
+  const dir = repo();
+  writeFileSync(join(dir, 'a.txt'), 'two\n');
+  const s = session();
+  assert.match(ask(s, bash(dir, 'git reset --hard', 'w1')), /uncommitted changes/);
+  const both = 'git reset --hard && git push --force origin main';
+  const second = ask(s, bash(dir, both, 'w1'));
+  assert.match(second, /overwrites commits on the remote/);
+  assert.doesNotMatch(second, /uncommitted changes/);
+  assert.equal(ask(s, bash(dir, both, 'w1')), '');
+});
+
+test('changes count as saved only when all of them were', () => {
+  const dir = repo();
+  writeFileSync(join(dir, 'a.txt'), 'two\n');
+  for (const before of [
+    'git stash list',
+    'git stash show',
+    'git stash pop',
+    'git commit -m x',
+    'git stash push -- b.txt',
+  ]) {
+    assert.match(destructive(`${before} && git reset --hard`, dir)?.what ?? '', /uncommitted/, before);
+  }
+  for (const before of [
+    'git stash',
+    'git stash push -m x',
+    'git stash -u',
+    'git commit -am x',
+    'git add -A && git commit -m x',
+  ]) {
+    assert.equal(destructive(`${before} && git reset --hard`, dir), null, before);
+  }
+  assert.match(destructive('git stash && git stash pop && git checkout .', dir)?.what ?? '', /uncommitted/);
 });
 
 test('nobody else is stopped: the session itself, another agent, another session', () => {
@@ -349,4 +388,7 @@ test('an agent that writes requirements may read the request and a file the requ
   assert.equal(read('Read', { file_path: named }, mine), '');
   assert.equal(read('Read', { file_path: join(dir, 'a.txt') }, mine), '');
   assert.match(read('Read', { file_path: s.transcript }, mine), /outside the two places/);
+  // The request names a file and the repo, not the folders above them.
+  assert.match(read('Grep', { pattern: 'x', path: dirname(dir) }, mine), /outside the two places/);
+  assert.match(read('Grep', { pattern: 'x', path: '/' }, mine), /outside the two places/);
 });

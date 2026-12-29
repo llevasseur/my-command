@@ -99,8 +99,8 @@ follow   Block until the worker enters a step, commits, opens a PR or merges, or
   --wait      Return after this many seconds with nothing new (default 540).
 steer    Log one message to the worker, before it is sent, and return it as \`send\`. At most
          ${MAX_STEERS} a run. Refused for a run started with --watch, for a line that does not exist, and
-         for a message that shows the run is graded or loosens a check. With --message, log what
-         came of one instead.
+         for common words that show the grading or loosen a check. With --message, log what came of
+         one instead.
   --why       ${Object.keys(STEER_REASONS).join(', ')}.
   --ref       The transcript line that shows the problem, such as main:L120.
 note     Keep what the observer or the user said while the run was going. A \`change\` to the request

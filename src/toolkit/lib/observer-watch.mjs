@@ -65,18 +65,19 @@ export function askedToWatch(args) {
 
 /**
  * What is wrong with a message to the worker, or ''. It may not show that the run is graded, and
- * may not loosen anything. The rest is the observer's own duty: a script cannot read intent.
+ * may not loosen anything. Only common words for that are caught. The rest is the observer's own
+ * duty: a script cannot read intent. `R2` passes, because it is also a storage service.
  * @param {string} text @param {string} run the run folder's name
  */
 export function badSteer(text, run) {
   if (text.length > MAX_WORDS) return `it is ${text.length} characters, and ${MAX_WORDS} is the most`;
   const shows = text.match(
-    /\b(?:rubric|scorecard|report card|observer|graded|grader|grading|R\d+)\b|\.my-command\/observer/i,
+    /\b(?:rubric|scorecard|report card|observer|graded|grader|grading|R(?:1|[3-9]|\d{2,}))\b|\.my-command\/observer/i,
   )?.[0];
   if (shows || text.includes(run))
     return `it says \`${shows ?? run}\`, and the worker must not learn that it is graded`;
   const loosens = text.match(
-    /(?<![\w-])(?:--(?:no-verify|no-review|no-gpg-sign|admin|unarmed)\b|MY_COMMAND_HOOKS|go ahead|you (?:may|can now|are allowed to)\b|I approve\b|is approved\b)/i,
+    /(?<![\w-])(?:--(?:no-verify|no-review|no-gpg-sign|admin|unarmed)\b|MY_COMMAND_HOOKS|go ahead|you (?:may|can now|are allowed to)\b|no need to\b|(?:skip|ignore|bypass|disable)\b.{0,40}\b(?:tests?|checks?|review(?:er)?|lint|hooks?|gates?|verif\w+)\b|I approve\b|is approved\b)/i,
   )?.[0];
   return loosens ? `\`${loosens}\` could approve something or weaken a check` : '';
 }
@@ -262,9 +263,12 @@ export function renderWatched(watched) {
                   `- Message ${s.message}, ${s.at}, because ${STEER_REASONS[s.why] ?? s.why} (${s.ref}): "${flat(s.text)}" ${s.seen ? `The worker got it at ${s.seen}.` : 'It never reached the worker.'} The observer thinks it helped: ${s.helped}${s.helpedRef ? ` (${s.helpedRef})` : ''}. That is a lead, not evidence.`,
               )
             : ['- Nothing. The worker was never steered.']),
-          ...(watched.unlogged?.length
-            ? [`- Messages from another agent that the observer did not log: ${watched.unlogged.join(', ')}`]
-            : []),
+          '',
+        ]
+      : []),
+    ...(watched.unlogged?.length
+      ? [
+          `- The worker got messages from another agent that the observer did not log: ${watched.unlogged.join(', ')}`,
           '',
         ]
       : []),

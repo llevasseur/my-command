@@ -93,7 +93,7 @@ message cannot be sent, the run goes on as with `--watch`, and the report says s
 
 **Destructive commands.** A message comes too late to stop one, so a hook does that, also with
 `--watch`. When the worker, or an agent it started, sends a `Bash` command that would destroy work,
-such as a force push to `main`, a hard reset over uncommitted changes or a recursive delete outside
+such as a plain force push, a hard reset over uncommitted changes or a recursive delete outside
 its folder, the hook refuses it once and says why. **It is not a guarantee.** The same command sent
 again goes through, because no MyCommand gate refuses the same thing twice. It knows common shapes
 only: a script, another tool or an unusual spelling passes. And if the hook itself fails, the call

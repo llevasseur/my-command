@@ -641,10 +641,12 @@ not stop an agent that insists. What must not be lost or read has to be out of r
 
 **What counts as destructive** is what the command and the disk can show, and git is asked where it
 knows. A hard reset, a clean or a whole-tree checkout counts only when it would lose something, and
-deleting a branch or a stash only when its work is nowhere else. Also: overwriting or deleting the
-default branch on the remote, deleting a worktree with changes, a recursive delete outside the
-worktree and temporary folders, `gh` deletes and `--admin`, deletes by `wrangler`, `terraform` and
-similar tools, and SQL that drops data. An ordinary force push to a feature branch does not count.
+deleting a branch only when its commits are on no other. Also: deleting a stash when there is one, a
+plain force push to any branch, `--force-with-lease` to the default branch, `git push <remote>
+:<branch>` (`--delete` is refused by the `cleanup` gate, for every agent), deleting a worktree with
+changes, a recursive delete outside the worktree and temporary folders, `gh` deletes and `--admin`,
+deletes by `wrangler`, `terraform` and similar tools, and SQL that drops data. `--force-with-lease`
+to a feature branch does not count.
 
 **What it cannot see:** a command inside a script, a path the shell computes, a delete through an
 MCP tool or an editor tool, and any tool it has no pattern for.

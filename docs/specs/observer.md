@@ -27,7 +27,7 @@ after steering is kept apart.
 | Or open a run to watch | `watch` | the words after `/observer` or `--watch` are no command, or hold a secret |
 | Freeze the rubric | `freeze` | it lists no `R<n>.` requirement, or is already frozen |
 | Follow a watched run | `follow` | the rubric is not frozen, or the worker started before it was |
-| Log a message to the worker | `steer` | three were sent, the run was started with `--watch`, no line shows the problem, or the words show the grading or loosen a check |
+| Log a message to the worker | `steer` | three were sent, the run was started with `--watch`, no line shows the problem, or it uses common words that show the grading or loosen a check |
 | Extract the facts | `facts` | the rubric is not frozen, a frozen file changed, or a watched run is said to have returned and has not |
 | Save the scorecard | `save` | a quote is not where it says, or a name is not in the fixed lists |
 | Make the report card | `card` | the scorecard is not saved |
