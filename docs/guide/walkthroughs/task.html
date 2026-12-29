@@ -465,8 +465,8 @@ The report says how many claims were checked and how many were corrected. **When
 
 `worktree begin` made the worktree, so `my-command-tools worktree end --branch &lt;branch&gt;` removes it, run from outside its `path`; if you entered it, first `ExitWorktree({action: "keep"})`. Remove it even for a draft PR. Skip teardown for a T3-adopted worktree, for `--here`, and for `--worktree &lt;path&gt;` (the caller's), and report the path as still standing. T3 does not remove its worktree when the thread is deleted: say it is still there and has to be removed by hand.
 - **On the no-change path** the new branch was never pushed, so `worktree end` refuses it, and pushing an empty branch helps nobody. When `state` reports `hasWork: false` and `git status --porcelain` prints nothing, run `my-command-tools worktree end --branch &lt;branch&gt; --force`, then `my-command-tools cleanup --branch &lt;branch&gt; --keep-remote`, each in its own call. When this run branched off something other than the default, pass that branch as `--base` to `state` and to `cleanup`. Any commit or changed file, untracked ones included: leave the worktree and report its path.
-- `worktree end` checks that `HEAD` matches `origin/&lt;branch&gt;`. If it refuses, push and re-run. Outside the case above never `--force`, and never `ExitWorktree({action: "remove", discard_changes: true})`.
-- &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt;
+- `worktree end` checks that `HEAD` matches `origin/&lt;branch&gt;`. If it refuses an unpushed `HEAD`, push and re-run. If it refuses uncommitted changes, commit and push the ones that belong to this work and re-run; otherwise leave the worktree and report its path and the files. Outside the case above never `--force`, and never `ExitWorktree({action: "remove", discard_changes: true})`.
+- &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses uncommitted changes, commit and push the ones that belong to the work, or leave the worktree and report its path. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt;
 
 ## Step 4 — Close the run in a text-only turn
 
@@ -546,6 +546,7 @@ import {
   sweepInTree,
 } from '../lib/shots.mjs';
 import { runContract } from './app.mjs';
+import { DEVICE_IGNORE_PATTERNS } from './doctor.mjs';
 
 export const usage = `worktree begin --branch &lt;name&gt; [--base &lt;ref&gt;] [--existing] [--adopt] [--no-bootstrap] [--host &lt;host&gt;]
 worktree end --branch &lt;name&gt; [--force] [--no-stop] [--no-reap] [--drop-shots]
@@ -948,14 +949,13 @@ function end(ctx, cwd) {
   const remote = exec('git', ['rev-parse', '--verify', `refs/remotes/origin/${branch}`], { cwd });
   const local = exec('git', ['rev-parse', 'HEAD'], { cwd: tree.path });
   const pushed = remote.ok &amp;&amp; local.ok &amp;&amp; remote.stdout === local.stdout;
-  // Stray screenshots are left out: `keepShots` moves them to the keep before the removal.
-  const status = exec(
-    'git',
-    ['status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude).my-command/shots'],
-    { cwd: tree.path },
+  const status = exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: tree.path, raw: true });
+  // The toolkit's own untracked scratch is nobody's work. A device that ignores it never lists it.
+  const changes = lines(status.stdout).filter(
+    (l) =&gt; !DEVICE_IGNORE_PATTERNS.some((dir) =&gt; l.startsWith(`?? ${dir}`) || l.startsWith(`?? "${dir}`)),
   );
   // An unreadable status counts as dirty.
-  const dirty = !status.ok || status.stdout.length &gt; 0;
+  const dirty = !status.ok || changes.length &gt; 0;
 
   // GitHub deletes the remote branch at merge, so a merged branch is settled by its PR.
   /** @type {number | null} */
@@ -983,7 +983,7 @@ function end(ctx, cwd) {
     throw new ToolkitError('refusing to remove: uncommitted changes — commit them, or pass --force', {
       branch,
       path: tree.path,
-      changes: lines(status.stdout),
+      changes,
     });
   }
 
@@ -1000,6 +1000,8 @@ function end(ctx, cwd) {
   // keeps its screenshots.
   const shots = keepShots(tree.path, branch, bool(ctx.flags['drop-shots']));
 
+  // git refuses to remove a worktree that holds untracked files. `clean` leaves tracked ones.
+  exec('git', ['clean', '-fdxq', '--', ...DEVICE_IGNORE_PATTERNS], { cwd: tree.path });
   const args = ['worktree', 'remove', tree.path];
   if (force) args.push('--force');
   const removed = exec('git', args, { cwd });
@@ -1107,7 +1109,7 @@ const EDGES = [
 ];
 const STEPS = [
   {"t":"The run reads live git state","b":"Before any tool call, \u003ccode>/task\u003c/code> lists its steps in the todo list, with the closing turn as its own last item. Then \u003ccode>my-command-tools state\u003c/code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. \u003ccode>STEP 0/8\u003c/code> comes first only when \u003ccode>--add\u003c/code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:43"}},
-  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:331"}},
+  {"t":"It cuts a fresh worktree","b":"<code>worktree begin --branch feat/dark-mode-toggle --bootstrap</code> (an example branch name) fetches origin first, then adds a worktree on a new branch cut from the fresh default branch. Every later read, edit and commit uses the <code>path</code> it reports, as an absolute path.","nodes":["task","wt","gitwt"],"edges":["e_wt","e_gitwt"],"packets":[{"p":["e_wt","e_gitwt"],"c":"req"}],"ui":{"status":"STEP 1/8"},"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });","const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:332"}},
   {"t":"The repo bootstraps the worktree","b":"\u003ccode>--bootstrap\u003c/code> already ran the repo’s own \u003ccode>scripts/bootstrap-worktree.sh\u003c/code>. The run reads \u003ccode>bootstrapped.ok\u003c/code> from the same JSON and fixes a failed bootstrap before implementing, so tests and type checks run against installed dependencies.","nodes":["task","wt"],"edges":["e_wt"],"ui":{"status":"STEP 1.5/8"},"code":{"f":"md","m":["`bootstrapped.ok: false`"]},"claim":{"kind":"code","ref":"src/commands/task.md:61"}},
   {"t":"Implement, testing only what changed","b":"<code>/task</code> restates the criteria in one line and implements them. While it works it runs only the tests that cover the change. A risky change gets as much checking as it needs.","nodes":["task"],"edges":[],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Test what you changed, as you change it:**"]},"claim":{"kind":"code","ref":"src/commands/task.md:93"}},
   {"t":"The feature map stays true","b":"When the repo has a feature map and the change alters how a mapped feature is reached, driven or proved, its file in \u003ccode>docs/verify/features/\u003c/code> is updated in the same PR. A new user-facing feature gets its own file. A repo with no map skips this.","nodes":["task"],"edges":[],"ui":{"status":"STEP 2/8"},"code":{"f":"md","m":["- **Keep the feature map true.**"]},"claim":{"kind":"code","ref":"src/commands/task.md:94"}},

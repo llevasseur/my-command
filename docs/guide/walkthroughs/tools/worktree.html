@@ -223,6 +223,7 @@ import {
   sweepInTree,
 } from '../lib/shots.mjs';
 import { runContract } from './app.mjs';
+import { DEVICE_IGNORE_PATTERNS } from './doctor.mjs';
 
 export const usage = `worktree begin --branch &lt;name&gt; [--base &lt;ref&gt;] [--existing] [--adopt] [--no-bootstrap] [--host &lt;host&gt;]
 worktree end --branch &lt;name&gt; [--force] [--no-stop] [--no-reap] [--drop-shots]
@@ -625,14 +626,13 @@ function end(ctx, cwd) {
   const remote = exec('git', ['rev-parse', '--verify', `refs/remotes/origin/${branch}`], { cwd });
   const local = exec('git', ['rev-parse', 'HEAD'], { cwd: tree.path });
   const pushed = remote.ok &amp;&amp; local.ok &amp;&amp; remote.stdout === local.stdout;
-  // Stray screenshots are left out: `keepShots` moves them to the keep before the removal.
-  const status = exec(
-    'git',
-    ['status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude).my-command/shots'],
-    { cwd: tree.path },
+  const status = exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: tree.path, raw: true });
+  // The toolkit's own untracked scratch is nobody's work. A device that ignores it never lists it.
+  const changes = lines(status.stdout).filter(
+    (l) =&gt; !DEVICE_IGNORE_PATTERNS.some((dir) =&gt; l.startsWith(`?? ${dir}`) || l.startsWith(`?? "${dir}`)),
   );
   // An unreadable status counts as dirty.
-  const dirty = !status.ok || status.stdout.length &gt; 0;
+  const dirty = !status.ok || changes.length &gt; 0;
 
   // GitHub deletes the remote branch at merge, so a merged branch is settled by its PR.
   /** @type {number | null} */
@@ -660,7 +660,7 @@ function end(ctx, cwd) {
     throw new ToolkitError('refusing to remove: uncommitted changes — commit them, or pass --force', {
       branch,
       path: tree.path,
-      changes: lines(status.stdout),
+      changes,
     });
   }
 
@@ -677,6 +677,8 @@ function end(ctx, cwd) {
   // keeps its screenshots.
   const shots = keepShots(tree.path, branch, bool(ctx.flags['drop-shots']));
 
+  // git refuses to remove a worktree that holds untracked files. `clean` leaves tracked ones.
+  exec('git', ['clean', '-fdxq', '--', ...DEVICE_IGNORE_PATTERNS], { cwd: tree.path });
   const args = ['worktree', 'remove', tree.path];
   if (force) args.push('--force');
   const removed = exec('git', args, { cwd });
@@ -773,12 +775,12 @@ const EDGES = [
   {"id":"e_rm","from":"wt","to":"remove","label":"remove, prune"},
 ];
 const STEPS = [
-  {"t":"A command asks for a workspace","b":"<code>/task</code> runs <code>worktree begin --branch feat/dark-mode-toggle</code> (an example name). The verb reads its subcommand and hands the rest to <code>begin</code>. <code>requireBranch</code> refuses an empty name or the default branch before anything touches git.","nodes":["task","wt"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools worktree begin --branch feat/dark-mode-toggle"},"code":{"f":"wt","m":["if (sub === 'begin') return begin(ctx, cwd);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:274"}},
-  {"t":"A worktree the host already made is adopted","b":"With <code>--adopt</code>, a host such as T3 Code has already checked the branch out. The verb finds that worktree in <code>git worktree list</code> and reports it with <code>adopted: true</code>. It never fetches and creates nothing.","nodes":["wt","list"],"edges":["e_list"],"packets":[{"p":["e_list"],"c":"req"}],"code":{"f":"wt","m":["if (adopt) {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:323"}},
-  {"t":"Otherwise it fetches first","b":"A new branch is only as fresh as <code>origin/&lt;default&gt;</code>, so <code>begin</code> runs <code>git fetch origin</code> before it picks a base. The worktree path goes under the host’s own directory in the main checkout, <code>.claude/worktrees/</code> by default, even when the run starts inside another worktree.","nodes":["wt","fetch"],"edges":["e_fetch"],"packets":[{"p":["e_fetch"],"c":"req"}],"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:331"}},
-  {"t":"The branch is cut from the fresh base","b":"<code>resolveBase</code> picks <code>--base</code> or <code>origin/&lt;default&gt;</code>, and <code>git worktree add -b</code> cuts the branch at that commit. A branch that already exists locally is refused here: <code>--existing</code> is the flag for checking one out.","nodes":["wt","add"],"edges":["e_add"],"packets":[{"p":["e_add"],"c":"req"}],"code":{"f":"wt","m":["const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:354"}},
-  {"t":"The report names a shots folder and runs the bootstrap","b":"Every path into a worktree ends in <code>report</code>. It opens this run’s screenshot folder outside the checkout, and runs the repo’s <code>scripts/bootstrap-worktree.sh</code> unless <code>--no-bootstrap</code> is given. The paths in the reply are examples.","nodes":["task","wt"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"path\": \"…/.claude/worktrees/feat-dark-mode-toggle\", \"shotsDir\": \"~/.my-command/shots/…/run-1\", \"bootstrapped\": { \"ok\": true } }"},"code":{"f":"wt","m":["const shotsDir = runDir(path, branch);","const r = exec('bash', [BOOTSTRAP], { cwd: path });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:367"}},
-  {"t":"end checks that the branch reached origin","b":"When the PR is open, <code>/task</code> runs <code>worktree end</code>. The verb compares the worktree’s <code>HEAD</code> with <code>origin/&lt;branch&gt;</code>. Only a match counts as pushed.","nodes":["task","wt","revparse"],"edges":["e_call","e_rp"],"packets":[{"p":["e_call","e_rp"],"c":"req"}],"ui":{"user":"my-command-tools worktree end --branch feat/dark-mode-toggle"},"code":{"f":"wt","m":["const pushed = remote.ok && local.ok && remote.stdout === local.stdout;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:435"}},
+  {"t":"A command asks for a workspace","b":"<code>/task</code> runs <code>worktree begin --branch feat/dark-mode-toggle</code> (an example name). The verb reads its subcommand and hands the rest to <code>begin</code>. <code>requireBranch</code> refuses an empty name or the default branch before anything touches git.","nodes":["task","wt"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools worktree begin --branch feat/dark-mode-toggle"},"code":{"f":"wt","m":["if (sub === 'begin') return begin(ctx, cwd);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:275"}},
+  {"t":"A worktree the host already made is adopted","b":"With <code>--adopt</code>, a host such as T3 Code has already checked the branch out. The verb finds that worktree in <code>git worktree list</code> and reports it with <code>adopted: true</code>. It never fetches and creates nothing.","nodes":["wt","list"],"edges":["e_list"],"packets":[{"p":["e_list"],"c":"req"}],"code":{"f":"wt","m":["if (adopt) {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:324"}},
+  {"t":"Otherwise it fetches first","b":"A new branch is only as fresh as <code>origin/&lt;default&gt;</code>, so <code>begin</code> runs <code>git fetch origin</code> before it picks a base. The worktree path goes under the host’s own directory in the main checkout, <code>.claude/worktrees/</code> by default, even when the run starts inside another worktree.","nodes":["wt","fetch"],"edges":["e_fetch"],"packets":[{"p":["e_fetch"],"c":"req"}],"code":{"f":"wt","m":["const fetched = exec('git', ['fetch', 'origin'], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:332"}},
+  {"t":"The branch is cut from the fresh base","b":"<code>resolveBase</code> picks <code>--base</code> or <code>origin/&lt;default&gt;</code>, and <code>git worktree add -b</code> cuts the branch at that commit. A branch that already exists locally is refused here: <code>--existing</code> is the flag for checking one out.","nodes":["wt","add"],"edges":["e_add"],"packets":[{"p":["e_add"],"c":"req"}],"code":{"f":"wt","m":["const added = exec('git', ['worktree', 'add', path, '-b', branch, base.sha], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:355"}},
+  {"t":"The report names a shots folder and runs the bootstrap","b":"Every path into a worktree ends in <code>report</code>. It opens this run’s screenshot folder outside the checkout, and runs the repo’s <code>scripts/bootstrap-worktree.sh</code> unless <code>--no-bootstrap</code> is given. The paths in the reply are examples.","nodes":["task","wt"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"path\": \"…/.claude/worktrees/feat-dark-mode-toggle\", \"shotsDir\": \"~/.my-command/shots/…/run-1\", \"bootstrapped\": { \"ok\": true } }"},"code":{"f":"wt","m":["const shotsDir = runDir(path, branch);","const r = exec('bash', [BOOTSTRAP], { cwd: path });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:368"}},
+  {"t":"end checks that the branch reached origin","b":"When the PR is open, <code>/task</code> runs <code>worktree end</code>. The verb compares the worktree’s <code>HEAD</code> with <code>origin/&lt;branch&gt;</code>. Only a match counts as pushed.","nodes":["task","wt","revparse"],"edges":["e_call","e_rp"],"packets":[{"p":["e_call","e_rp"],"c":"req"}],"ui":{"user":"my-command-tools worktree end --branch feat/dark-mode-toggle"},"code":{"f":"wt","m":["const pushed = remote.ok && local.ok && remote.stdout === local.stdout;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:436"}},
   {"t":"A merged PR counts too","b":"GitHub deletes the remote branch when a PR merges, so <code>HEAD</code> is no longer on origin. The verb then asks GitHub for the branch’s merged PR. If <code>HEAD</code> is exactly that PR’s final commit, the work has landed and the removal goes on. <code>/god</code> relies on this after its merge.","nodes":["wt"],"edges":[],"code":{"f":"wt","m":["mergedPr = (local.ok && prs?.find((pr) => pr.headRefOid === local.stdout)?.number) || null;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:450"}},
   {"t":"Unsaved work stops the teardown","b":"A commit that is neither on origin nor the end of a merged PR makes <code>end</code> refuse and remove nothing. So do uncommitted changes, and a PR that could not be read. The caller pushes or commits, then runs it again. The workflow commands pass <code>--force</code> only for an empty branch that was never pushed.","nodes":["task","wt"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"refusing to remove: HEAD is not on origin and the branch has no merged PR — push first, or pass --force"},"code":{"f":"wt","m":["throw new ToolkitError(`refusing to remove: HEAD is not on origin and ${why} — push first, or pass --force`, {","throw new ToolkitError('refusing to remove: uncommitted changes — commit them, or pass --force', {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:458"}},
   {"t":"Processes rooted in the worktree are stopped","b":"Before removing anything, <code>end</code> runs the <code>stop</code> command from the run contract inside the worktree. Then it reaps any process still running out of that path, except the session that called it. A dev server that outlived its directory could otherwise keep writing through it.","nodes":["wt"],"edges":[],"code":{"f":"wt","m":["const stopped = noReap || bool(ctx.flags['no-stop']) ? null : runStop(tree.path);","const reaped = noReap ? [] : reapProcesses(tree.path);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/worktree.mjs:478"}},

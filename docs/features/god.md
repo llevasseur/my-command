@@ -64,7 +64,7 @@ Owned by `god`:
 - `--no-review` — skip the independent review.
 - `--defer-checks` — skip the claim check and the deploy check, and return as soon as the PR is
   merged and the target pulled. The report gives the merge commit and says both are not checked
-  yet. The worktree is still removed. Set by a command that checks them itself, such as `/manage`; not typed.
+  yet. The worktree step still runs, and leaves a checkout that belongs to the caller. Set by a command that checks them itself, such as `/manage`; not typed.
 - `--draft` / `-d` — **rejected**; a draft PR cannot be merged.
 - Everything after the flags is the **task criteria**, passed to `/task` verbatim.
 

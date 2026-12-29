@@ -31,6 +31,7 @@ import {
   sweepInTree,
 } from '../lib/shots.mjs';
 import { runContract } from './app.mjs';
+import { DEVICE_IGNORE_PATTERNS } from './doctor.mjs';
 
 export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--no-bootstrap] [--host <host>]
 worktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]
@@ -433,14 +434,13 @@ function end(ctx, cwd) {
   const remote = exec('git', ['rev-parse', '--verify', `refs/remotes/origin/${branch}`], { cwd });
   const local = exec('git', ['rev-parse', 'HEAD'], { cwd: tree.path });
   const pushed = remote.ok && local.ok && remote.stdout === local.stdout;
-  // Stray screenshots are left out: `keepShots` moves them to the keep before the removal.
-  const status = exec(
-    'git',
-    ['status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude).my-command/shots'],
-    { cwd: tree.path },
+  const status = exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: tree.path, raw: true });
+  // The toolkit's own untracked scratch is nobody's work. A device that ignores it never lists it.
+  const changes = lines(status.stdout).filter(
+    (l) => !DEVICE_IGNORE_PATTERNS.some((dir) => l.startsWith(`?? ${dir}`) || l.startsWith(`?? "${dir}`)),
   );
   // An unreadable status counts as dirty.
-  const dirty = !status.ok || status.stdout.length > 0;
+  const dirty = !status.ok || changes.length > 0;
 
   // GitHub deletes the remote branch at merge, so a merged branch is settled by its PR.
   /** @type {number | null} */
@@ -468,7 +468,7 @@ function end(ctx, cwd) {
     throw new ToolkitError('refusing to remove: uncommitted changes — commit them, or pass --force', {
       branch,
       path: tree.path,
-      changes: lines(status.stdout),
+      changes,
     });
   }
 
@@ -485,6 +485,8 @@ function end(ctx, cwd) {
   // keeps its screenshots.
   const shots = keepShots(tree.path, branch, bool(ctx.flags['drop-shots']));
 
+  // git refuses to remove a worktree that holds untracked files. `clean` leaves tracked ones.
+  exec('git', ['clean', '-fdxq', '--', ...DEVICE_IGNORE_PATTERNS], { cwd: tree.path });
   const args = ['worktree', 'remove', tree.path];
   if (force) args.push('--force');
   const removed = exec('git', args, { cwd });

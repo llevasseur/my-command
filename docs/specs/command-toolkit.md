@@ -664,7 +664,8 @@ failure a workflow run has actually hit:
   isn't on `origin`, unless `--force`. Unpushed work is not discarded by accident. GitHub
   deletes the remote branch at merge, so HEAD also passes when it is exactly the final
   commit of the branch's merged PR, reported as `mergedPr`. A later commit, or a PR that
-  cannot be read, still refuses.
+  cannot be read, still refuses. The toolkit's own untracked scratch, `.my-command/` and
+  `.playwright-cli/`, is not a change, and is deleted before the removal.
 - `worktree end` and `worktree reap` never stop the session they run in: this process, its
   ancestors, and any process that shares a process group with an ancestor. T3 Code starts an
   agent beside a watchdog that names the worktree and is the agent's child, so ancestry

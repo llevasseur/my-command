@@ -661,6 +661,8 @@ test('worktree end leaves the screenshots in place when it refuses to remove', (
 function mergedWorktree() {
   keep();
   const { dir, git } = repoWithOrigin();
+  // A device that ran the installer ignores the toolkit's scratch; most, and CI, do not.
+  git(['config', 'core.excludesFile', '/dev/null']);
   git(['branch', 'feat/landed']);
   const tree = begun(worktree(ctx(dir, ['begin'], { branch: 'feat/landed', existing: true })));
   const inTreeGit = (/** @type {string[]} */ args) =>
@@ -712,10 +714,13 @@ test('worktree end refuses uncommitted changes, whether the branch is merged or 
   assert.equal(readFileSync(join(tree.path, 'notes.md'), 'utf8'), 'not committed\n');
 });
 
-test('worktree end does not take a stray screenshot for an uncommitted change', () => {
+test('worktree end does not take the toolkit’s own scratch for an uncommitted change', () => {
   const { tree, end, head } = mergedWorktree();
+  assert.equal(existsSync(join(tree.path, '.my-command', 'run.json')), true);
   mkdirSync(inTree(tree.path), { recursive: true });
   writeFileSync(join(inTree(tree.path), 'home.png'), 'png\n');
+  mkdirSync(join(tree.path, '.playwright-cli'));
+  writeFileSync(join(tree.path, '.playwright-cli', 'page.yml'), 'page\n');
   withGh(mergedWith(head), () => assert.equal(end().removed, true));
 });
 
