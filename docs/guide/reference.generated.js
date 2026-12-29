@@ -152,11 +152,15 @@ window.MC_GUIDE_TOOLS = {
   },
   "cleanup": {
     "summary": "Delete a merged branch, locally and on the remote, from the merge method.",
-    "synopsis": "cleanup --branch <name> [--remote <name>] [--keep-local] [--keep-remote]",
+    "synopsis": "cleanup --branch <name> [--base <branch>] [--remote <name>] [--keep-local] [--keep-remote]",
     "flags": [
       [
         "--branch <name>",
         "The branch to clean up. Repeatable."
+      ],
+      [
+        "--base <branch>",
+        "Remote branch that proves the commits landed (default: the remote's default branch). Name it for a branch cut from another base."
       ],
       [
         "--remote <name>",
@@ -172,7 +176,7 @@ window.MC_GUIDE_TOOLS = {
       ]
     ],
     "fields": [],
-    "help": "cleanup --branch <name> [--remote <name>] [--keep-local] [--keep-remote]\n\nDelete a merged branch locally and on its remote, deciding each half from how the PR\nwas merged rather than from a git error.\n\n  --branch <name>   The branch to clean up. Repeatable.\n  --remote <name>   Remote holding the branch (default: origin).\n  --keep-local      Leave the local branch alone.\n  --keep-remote     Leave the remote ref alone.\n\nA squash-merged branch git calls \"not fully merged\" is deleted anyway, because the PR\nsays it merged. A remote ref GitHub's auto-delete already removed reports\nalready-absent, not a failure. A branch with no merged PR is refused, PR state attached.",
+    "help": "cleanup --branch <name> [--base <branch>] [--remote <name>] [--keep-local] [--keep-remote]\n\nDelete a merged branch locally and on its remote, deciding each half from how the PR\nwas merged rather than from a git error.\n\n  --branch <name>   The branch to clean up. Repeatable.\n  --base <branch>   Remote branch that proves the commits landed (default: the\n                    remote's default branch). Name it for a branch cut from another base.\n  --remote <name>   Remote holding the branch (default: origin).\n  --keep-local      Leave the local branch alone.\n  --keep-remote     Leave the remote ref alone.\n\nA squash-merged branch git calls \"not fully merged\" is deleted anyway, because the PR\nsays it merged. A remote ref GitHub's auto-delete already removed reports\nalready-absent, not a failure. A branch already on the remote's base branch is deleted\nwithout a PR. Any other branch with no merged PR is refused, PR state attached.",
     "usedBy": [
       "dev",
       "god",

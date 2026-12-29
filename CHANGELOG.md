@@ -20,7 +20,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Changed
 
-- **`/correct` runs through `/task`.** It gets `/task`'s claim check on its report, and it proves its checks again after `/clean` when anything they read has changed. The flags, the branch names and the PR description are the same. See [correct](docs/features/correct.md).
+- **`/correct` runs through `/task`.** It gets `/task`'s claim check on its report, and it proves its checks again after `/clean` when anything they read has changed. The branch names and the PR description are the same. `--base` is now ignored with `--here`, as in `/task`. See [correct](docs/features/correct.md).
 - **`/observer` checks more of a final report.** Every statement of fact counts, not only claims that something was tested, and each number is listed for the grader with the nearest result. It also reads script edits, tests in a shell loop, browser scripts, resumed agents and CI results from T3 Code correctly.
 - **`/verify` and `/task` use the feature map.** The verifier gets the files that match the change, and `/task` updates them in the same PR when a feature changes. A repo without a map is verified as before. See [verify](docs/features/verify.md#the-feature-map).
 

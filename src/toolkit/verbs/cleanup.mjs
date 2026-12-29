@@ -14,27 +14,31 @@
 // Neither is a problem to diagnose. So neither is reported: this verb asks the PR how it was
 // merged, and answers each half from that. A squash-merged branch is deleted with the force
 // flag *because the PR says it merged*, never because a delete was refused; a remote ref that
-// is already gone is reported as `already-absent`, which is a success. What a caller cannot do
-// through this verb is delete a branch whose work never landed — that still refuses, with the
-// PR state attached, since that is the one case where the refusal means something.
+// is already gone is reported as `already-absent`, which is a success. A branch already on the
+// remote's default branch, or on `--base`, needs no PR. What a caller cannot do through this
+// verb is delete a branch whose work never landed — that still refuses, with the PR state
+// attached, since that is the one case where the refusal means something.
 import { bool, list, str } from '../lib/flags.mjs';
 import { ghJson } from '../lib/gh.mjs';
 import { run as exec, lines, must, UsageError } from '../lib/proc.mjs';
 import { currentBranch, defaultBranch, repoRoot } from '../lib/repo.mjs';
 
-export const usage = `cleanup --branch <name> [--remote <name>] [--keep-local] [--keep-remote]
+export const usage = `cleanup --branch <name> [--base <branch>] [--remote <name>] [--keep-local] [--keep-remote]
 
 Delete a merged branch locally and on its remote, deciding each half from how the PR
 was merged rather than from a git error.
 
   --branch <name>   The branch to clean up. Repeatable.
+  --base <branch>   Remote branch that proves the commits landed (default: the
+                    remote's default branch). Name it for a branch cut from another base.
   --remote <name>   Remote holding the branch (default: origin).
   --keep-local      Leave the local branch alone.
   --keep-remote     Leave the remote ref alone.
 
 A squash-merged branch git calls "not fully merged" is deleted anyway, because the PR
 says it merged. A remote ref GitHub's auto-delete already removed reports
-already-absent, not a failure. A branch with no merged PR is refused, PR state attached.`;
+already-absent, not a failure. A branch already on the remote's base branch is deleted
+without a PR. Any other branch with no merged PR is refused, PR state attached.`;
 
 /**
  * The merged PR for `branch`, or null. `state: MERGED` is the whole question — how it merged
@@ -83,12 +87,13 @@ function containedLocally(cwd, branch) {
 }
 
 /**
- * Whether the remote's default branch already holds the branch's tip. `git branch -d` compares
- * with HEAD, so it calls such a branch unmerged whenever the local default branch is behind.
- * @param {string} cwd @param {string} remote @param {string} branch @returns {boolean}
+ * Whether the remote's base branch already holds the branch's tip. `git branch -d` compares
+ * with HEAD, so it calls such a branch unmerged whenever HEAD is behind or on another branch.
+ * @param {string} cwd @param {string} remote @param {string} base @param {string} branch
+ * @returns {boolean}
  */
-function onRemoteDefault(cwd, remote, branch) {
-  const ref = `refs/remotes/${remote}/${defaultBranch(cwd)}`;
+function onRemoteBase(cwd, remote, base, branch) {
+  const ref = `refs/remotes/${remote}/${base}`;
   return exec('git', ['merge-base', '--is-ancestor', `refs/heads/${branch}`, ref], { cwd }).ok;
 }
 
@@ -127,11 +132,11 @@ function removeRemote(cwd, remote, branch, keep) {
 }
 
 /**
- * @param {string} cwd @param {string} remote @param {string} branch @param {boolean} keep
- * @param {{number: number} | null} pr @param {string | null} held
+ * @param {string} cwd @param {string} remote @param {string} base @param {string} branch
+ * @param {boolean} keep @param {{number: number} | null} pr @param {string | null} held
  * @returns {Record<string, unknown>}
  */
-function removeLocal(cwd, remote, branch, keep, pr, held) {
+function removeLocal(cwd, remote, base, branch, keep, pr, held) {
   if (keep) return { deleted: false, reason: 'kept' };
   if (!exec('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd }).ok) {
     return { deleted: false, reason: 'already-absent' };
@@ -145,8 +150,8 @@ function removeLocal(cwd, remote, branch, keep, pr, held) {
     return { deleted: false, reason: 'failed', detail: safe.stderr || safe.stdout };
   }
   // A refusal is resolved only on evidence: the PR sees a squash merge git cannot, and the
-  // remote default branch holds commits a local one behind it lacks. Without either it stands.
-  const landed = !pr && onRemoteDefault(cwd, remote, branch);
+  // remote base branch holds commits HEAD lacks. Without either it stands.
+  const landed = !pr && onRemoteBase(cwd, remote, base, branch);
   if (!pr && !landed) {
     return {
       deleted: false,
@@ -170,6 +175,7 @@ export function run(ctx) {
     .filter(Boolean);
   if (branches.length === 0) throw new UsageError('--branch is required', { usage });
   const remote = str(ctx.flags.remote) ?? 'origin';
+  const base = (str(ctx.flags.base) ?? defaultBranch(root)).replace(`${remote}/`, '');
   const keepLocal = bool(ctx.flags['keep-local']);
   const keepRemote = bool(ctx.flags['keep-remote']);
 
@@ -181,7 +187,7 @@ export function run(ctx) {
     cleaned.push({
       branch,
       pr: pr ? { number: pr.number, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit } : null,
-      local: removeLocal(root, remote, branch, keepLocal, pr, held),
+      local: removeLocal(root, remote, base, branch, keepLocal, pr, held),
       remote: removeRemote(root, remote, branch, keepRemote),
     });
   }

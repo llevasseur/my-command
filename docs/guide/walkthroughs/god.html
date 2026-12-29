@@ -436,7 +436,7 @@ export function run(ctx) {
     cleaned.push({
       branch,
       pr: pr ? { number: pr.number, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit } : null,
-      local: removeLocal(root, remote, branch, keepLocal, pr, held),
+      local: removeLocal(root, remote, base, branch, keepLocal, pr, held),
       remote: removeRemote(root, remote, branch, keepRemote),
     });
   }
@@ -458,27 +458,31 @@ export function run(ctx) {
 // Neither is a problem to diagnose. So neither is reported: this verb asks the PR how it was
 // merged, and answers each half from that. A squash-merged branch is deleted with the force
 // flag *because the PR says it merged*, never because a delete was refused; a remote ref that
-// is already gone is reported as `already-absent`, which is a success. What a caller cannot do
-// through this verb is delete a branch whose work never landed — that still refuses, with the
-// PR state attached, since that is the one case where the refusal means something.
+// is already gone is reported as `already-absent`, which is a success. A branch already on the
+// remote's default branch, or on `--base`, needs no PR. What a caller cannot do through this
+// verb is delete a branch whose work never landed — that still refuses, with the PR state
+// attached, since that is the one case where the refusal means something.
 import { bool, list, str } from '../lib/flags.mjs';
 import { ghJson } from '../lib/gh.mjs';
 import { run as exec, lines, must, UsageError } from '../lib/proc.mjs';
 import { currentBranch, defaultBranch, repoRoot } from '../lib/repo.mjs';
 
-export const usage = `cleanup --branch &lt;name&gt; [--remote &lt;name&gt;] [--keep-local] [--keep-remote]
+export const usage = `cleanup --branch &lt;name&gt; [--base &lt;branch&gt;] [--remote &lt;name&gt;] [--keep-local] [--keep-remote]
 
 Delete a merged branch locally and on its remote, deciding each half from how the PR
 was merged rather than from a git error.
 
   --branch &lt;name&gt;   The branch to clean up. Repeatable.
+  --base &lt;branch&gt;   Remote branch that proves the commits landed (default: the
+                    remote's default branch). Name it for a branch cut from another base.
   --remote &lt;name&gt;   Remote holding the branch (default: origin).
   --keep-local      Leave the local branch alone.
   --keep-remote     Leave the remote ref alone.
 
 A squash-merged branch git calls "not fully merged" is deleted anyway, because the PR
 says it merged. A remote ref GitHub's auto-delete already removed reports
-already-absent, not a failure. A branch with no merged PR is refused, PR state attached.`;
+already-absent, not a failure. A branch already on the remote's base branch is deleted
+without a PR. Any other branch with no merged PR is refused, PR state attached.`;
 
 /**
  * The merged PR for `branch`, or null. `state: MERGED` is the whole question — how it merged
@@ -527,12 +531,13 @@ function containedLocally(cwd, branch) {
 }
 
 /**
- * Whether the remote's default branch already holds the branch's tip. `git branch -d` compares
- * with HEAD, so it calls such a branch unmerged whenever the local default branch is behind.
- * @param {string} cwd @param {string} remote @param {string} branch @returns {boolean}
+ * Whether the remote's base branch already holds the branch's tip. `git branch -d` compares
+ * with HEAD, so it calls such a branch unmerged whenever HEAD is behind or on another branch.
+ * @param {string} cwd @param {string} remote @param {string} base @param {string} branch
+ * @returns {boolean}
  */
-function onRemoteDefault(cwd, remote, branch) {
-  const ref = `refs/remotes/${remote}/${defaultBranch(cwd)}`;
+function onRemoteBase(cwd, remote, base, branch) {
+  const ref = `refs/remotes/${remote}/${base}`;
   return exec('git', ['merge-base', '--is-ancestor', `refs/heads/${branch}`, ref], { cwd }).ok;
 }
 
@@ -571,11 +576,11 @@ function removeRemote(cwd, remote, branch, keep) {
 }
 
 /**
- * @param {string} cwd @param {string} remote @param {string} branch @param {boolean} keep
- * @param {{number: number} | null} pr @param {string | null} held
+ * @param {string} cwd @param {string} remote @param {string} base @param {string} branch
+ * @param {boolean} keep @param {{number: number} | null} pr @param {string | null} held
  * @returns {Record&lt;string, unknown&gt;}
  */
-function removeLocal(cwd, remote, branch, keep, pr, held) {
+function removeLocal(cwd, remote, base, branch, keep, pr, held) {
   if (keep) return { deleted: false, reason: 'kept' };
   if (!exec('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd }).ok) {
     return { deleted: false, reason: 'already-absent' };
@@ -589,8 +594,8 @@ function removeLocal(cwd, remote, branch, keep, pr, held) {
     return { deleted: false, reason: 'failed', detail: safe.stderr || safe.stdout };
   }
   // A refusal is resolved only on evidence: the PR sees a squash merge git cannot, and the
-  // remote default branch holds commits a local one behind it lacks. Without either it stands.
-  const landed = !pr &amp;&amp; onRemoteDefault(cwd, remote, branch);
+  // remote base branch holds commits HEAD lacks. Without either it stands.
+  const landed = !pr &amp;&amp; onRemoteBase(cwd, remote, base, branch);
   if (!pr &amp;&amp; !landed) {
     return {
       deleted: false,
@@ -614,6 +619,7 @@ export function run(ctx) {
     .filter(Boolean);
   if (branches.length === 0) throw new UsageError('--branch is required', { usage });
   const remote = str(ctx.flags.remote) ?? 'origin';
+  const base = (str(ctx.flags.base) ?? defaultBranch(root)).replace(`${remote}/`, '');
   const keepLocal = bool(ctx.flags['keep-local']);
   const keepRemote = bool(ctx.flags['keep-remote']);
 
@@ -625,7 +631,7 @@ export function run(ctx) {
     cleaned.push({
       branch,
       pr: pr ? { number: pr.number, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit } : null,
-      local: removeLocal(root, remote, branch, keepLocal, pr, held),
+      local: removeLocal(root, remote, base, branch, keepLocal, pr, held),
       remote: removeRemote(root, remote, branch, keepRemote),
     });
   }
@@ -703,7 +709,7 @@ const STEPS = [
   {"t":"CI is waited on in one call","b":"<code>gh pr checks --watch --fail-fast</code> is the whole wait: one blocking call, with no sleep and no polling loop. In a repo with no CI that runs its tests, the pass is a full local sweep on the exact commit being merged.","nodes":["god","checks"],"edges":["e_checks"],"packets":[{"p":["e_checks"],"c":"req"}],"ui":{"status":"STEP 5/10"},"code":{"f":"md","m":["- **Otherwise** → `gh pr checks <number> --watch --fail-fast`","- **No CI that runs the repo's tests**"]},"claim":{"kind":"code","ref":"src/commands/god.md:98"}},
   {"t":"Red CI costs one repair round","b":"A red check sends the failure to <code>/fb -t &lt;branch&gt;</code>: the failing check, the error, and what has to change. Then <code>/god</code> waits again. When the <code>--fix</code> rounds are spent and CI is still red, it stops and leaves the PR open. It never merges red CI and never uses <code>--admin</code>. The check name is an example.","nodes":["god","checks","fb"],"edges":["e_checks","e_fb"],"packets":[{"p":["-e_checks"],"c":"err"},{"p":["e_fb"],"c":"req"}],"ui":{"error":"CI red: test (ubuntu-latest) failed","status":"STEP 5/10"},"code":{"f":"md","m":["2. Spend a round: **`/fb -t <branch>"]},"claim":{"kind":"code","ref":"src/commands/god.md:114"}},
   {"t":"GitHub merges the PR","b":"<code>gh pr merge --squash</code> merges through GitHub, so branch protection still applies. It runs once and never with <code>--delete-branch</code>. If required checks are still pending, the same call is sent again with <code>--auto</code> and the PR is reported as queued.","nodes":["god","merge"],"edges":["e_merge"],"packets":[{"p":["e_merge"],"c":"req"}],"ui":{"status":"STEP 6/10"},"code":{"f":"md","m":["- Otherwise → `gh pr merge <number> --<method>`; record as **merged**."]},"claim":{"kind":"code","ref":"src/commands/god.md:141"}},
-  {"t":"The merged branch is deleted from the PR’s evidence","b":"<code>my-command-tools cleanup --branch</code> deletes the local and the remote branch. It uses the merged PR as evidence, because after a squash merge git cannot see that the branch was merged. A remote branch GitHub already deleted is reported as <code>already-absent</code>, not as an error.","nodes":["god","cleanup"],"edges":["e_cleanup"],"packets":[{"p":["e_cleanup"],"c":"req"}],"ui":{"status":"STEP 6/10"},"code":{"f":"cleanup","m":["const pr = containedLocally(root, branch) ? null : mergedPr(root, branch);","remote: removeRemote(root, remote, branch, keepRemote),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/cleanup.mjs:180"}},
+  {"t":"The merged branch is deleted from the PR’s evidence","b":"<code>my-command-tools cleanup --branch</code> deletes the local and the remote branch. It uses the merged PR as evidence, because after a squash merge git cannot see that the branch was merged. A remote branch GitHub already deleted is reported as <code>already-absent</code>, not as an error.","nodes":["god","cleanup"],"edges":["e_cleanup"],"packets":[{"p":["e_cleanup"],"c":"req"}],"ui":{"status":"STEP 6/10"},"code":{"f":"cleanup","m":["const pr = containedLocally(root, branch) ? null : mergedPr(root, branch);","remote: removeRemote(root, remote, branch, keepRemote),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/cleanup.mjs:186"}},
   {"t":"The merge target is pulled","b":"In the main checkout, not a worktree, <code>/god</code> checks out the merge target and fast-forwards it. If the fast-forward fails, the local branch has diverged, and the run stops for a human.","nodes":["god","pull"],"edges":["e_pull"],"packets":[{"p":["e_pull"],"c":"req"}],"ui":{"status":"STEP 7/10"},"code":{"f":"md","m":["2. `git pull --ff-only origin <merge target>`"]},"claim":{"kind":"code","ref":"src/commands/god.md:153"}},
   {"t":"A separate agent checks the draft report","b":"<code>/god</code> writes its report to a file first. <code>my-command-tools claims record</code> puts it beside a record of what the run’s calls did and returned, without anything an agent said. A fresh <code>mycommand-grader</code> that took no part names each claim the record does not back. The run then checks that claim, removes it or rewords it, once. The counts are an example.","nodes":["god","claims","grader"],"edges":["e_claims","e_grader"],"packets":[{"p":["e_claims"],"c":"req"},{"p":["e_grader"],"c":"req"},{"p":["-e_grader"],"c":"res"}],"ui":{"status":"STEP 8/10","reply":"22 claims checked, 1 unsupported: \"tested at every size\" → \"tested at 390 and 1280 pixels\""},"code":{"f":"md","m":["**First draft the report**","2. Dispatch one fresh `Agent`","3. For each item under `unsupported`"]},"claim":{"kind":"code","ref":"src/commands/god.md:162"}},
   {"t":"Wrong merged code gets a command to copy","b":"When the check shows that the merged code is wrong, the report says so near the top. It also gives a <code>/god</code> command with that one claim and its evidence. That run has to reproduce the problem first, and changes nothing if it cannot. <code>/god</code> never starts it for you, and never undoes the merge.","nodes":["god","grader"],"edges":["e_grader"],"packets":[{"p":["-e_grader"],"c":"err"}],"ui":{"status":"STEP 8/10"},"code":{"f":"md","m":["/god Reproduce this first:"]},"claim":{"kind":"code","ref":"src/commands/god.md:181"}},
