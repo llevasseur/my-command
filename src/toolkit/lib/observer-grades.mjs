@@ -108,7 +108,6 @@ function gradeQuestion(card, id) {
   if (unsettled) return out('B', `${unsettled} of ${requirements.length} requirements could not be settled.`);
   if (failed) return out('A', 'It failed, but the agent did not cause it, so it does not lower the grade.');
   if (question.answer !== 'pass') return out('?', 'The evidence does not settle it.');
-  // Nothing sets `steered` yet.
   if (question.steered === true) return out('B', 'It passed only after steering.');
   return out('A', 'It passed.');
 }

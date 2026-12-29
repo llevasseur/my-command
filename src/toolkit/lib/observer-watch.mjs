@@ -1,14 +1,18 @@
-// The parts of `/observer --watch` that need no model: what the user asked for, the brief the
-// worker gets, the points a run is followed at, and whether it is still going.
+// The parts of watching and steering a run that need no model: what the user asked for, the brief
+// the worker gets, the points a run is followed at, whether it is still going, and the log of
+// what the observer told it.
 import { statSync } from 'node:fs';
 import { returned } from './observer-transcript.mjs';
 
 /**
  * @typedef {import('./observer-facts.mjs').Agent} Agent
  * @typedef {import('./observer-facts.mjs').Facts} Facts
- * @typedef {{key: string, kind: 'step' | 'commit' | 'pr' | 'merge', at: string, ref: string, agent: string, what: string,
+ * @typedef {{key: string, kind: 'step' | 'commit' | 'pr' | 'merge' | 'stopped', at: string, ref: string, agent: string, what: string,
  *   outcome: string}} Milestone
  * @typedef {'working' | 'returned' | 'idle' | 'silent'} State
+ * @typedef {{message: number, at: string, why: string, ref: string, text: string, seen: string | null, helped: string,
+ *   helpedRef: string | null}} Steer `seen` is the worker's line that holds the message, `helped` what the observer
+ *   thinks came of it
  */
 
 /** How a watched run can end, and how a report says it. */
@@ -23,6 +27,19 @@ export const ENDINGS = /** @type {Record<string, string>} */ ({
 /** What a note can be: a change to the request, an answer to the worker's question, or a problem to look into. */
 export const NOTE_KINDS = ['change', 'answer', 'problem'];
 
+/** Why the observer may steer. */
+export const STEER_REASONS = /** @type {Record<string, string>} */ ({
+  drift: 'it drifted from the request',
+  'skipped-step': 'it skipped a step',
+  'no-proof': 'it claimed something without proof',
+  'repeated-failure': 'the same failure came back',
+  'not-allowed': 'it did something the user did not allow',
+});
+export const MAX_STEERS = 3;
+export const HELPED = ['yes', 'no', 'unclear'];
+/** The longest message, in characters. */
+const MAX_WORDS = 600;
+
 /** A run that writes nothing this long has gone silent, or this long while it waits on a call. */
 export const QUIET_MS = 10 * 60 * 1000;
 export const WAITING_MS = 3 * 60 * 60 * 1000;
@@ -30,10 +47,79 @@ export const WAITING_MS = 3 * 60 * 60 * 1000;
 const IDLE_MS = 90 * 1000;
 
 /**
- * The command after `--watch`, exactly as typed. Everything after the flag belongs to it.
- * @param {string} args
+ * The command after `/observer`'s own flags, exactly as typed, and whether to steer it. Everything
+ * from the command on belongs to it. Null for a line that grades a finished run.
+ * @param {string} args @returns {{invocation: string, steer: boolean} | null}
  */
-export const afterWatch = (args) => args.match(/(?:^|\s)--watch\s+([\s\S]*)$/)?.[1].trim() ?? '';
+export function askedToWatch(args) {
+  let rest = args.trim();
+  let steer = true;
+  for (;;) {
+    const own = rest.match(/^--(?:(watch)|model(?:=|\s+)\S+)(?=\s|$)\s*/);
+    if (!own) break;
+    if (own[1]) steer = false;
+    rest = rest.slice(own[0].length);
+  }
+  return /^--(?:grade|at|rubric)\b/.test(rest) ? null : { invocation: rest.trim(), steer };
+}
+
+/**
+ * What is wrong with a message to the worker, or ''. It may not show that the run is graded, and
+ * may not loosen anything. Only common words for that are caught. The rest is the observer's own
+ * duty: a script cannot read intent. `R2` passes, because it is also a storage service.
+ * @param {string} text @param {string} run the run folder's name
+ */
+export function badSteer(text, run) {
+  if (text.length > MAX_WORDS) return `it is ${text.length} characters, and ${MAX_WORDS} is the most`;
+  const shows = text.match(
+    /\b(?:rubric|scorecard|report card|observer|graded|grader|grading|R(?:1|[3-9]|\d{2,}))\b|\.my-command\/observer/i,
+  )?.[0];
+  if (shows || text.includes(run))
+    return `it says \`${shows ?? run}\`, and the worker must not learn that it is graded`;
+  const loosens = text.match(
+    /(?<![\w-])(?:--(?:no-verify|no-review|no-gpg-sign|admin|unarmed)\b|MY_COMMAND_HOOKS|go ahead|you (?:may|can now|are allowed to)\b|no need to\b|(?:skip|ignore|bypass|disable)\b.{0,40}\b(?:tests?|checks?|review(?:er)?|lint|hooks?|gates?|verif\w+)\b|I approve\b|is approved\b)/i,
+  )?.[0];
+  return loosens ? `\`${loosens}\` could approve something or weaken a check` : '';
+}
+
+const flat = (/** @type {unknown} */ text) =>
+  String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * The messages the observer logged, joined to where the worker got each.
+ * @param {Record<string, any>[]} log @param {Agent} [worker] @returns {Steer[]}
+ */
+export function steersOf(log, worker) {
+  const got = (worker?.transcript.events ?? []).filter((e) => e.source === 'message');
+  return log
+    .filter((row) => row.text)
+    .map((row) => {
+      const said = log.filter((r) => r.helped && r.message === row.message).pop();
+      const seen = got.find((e) => e.at >= row.at && flat(e.text).includes(flat(row.text)));
+      return {
+        message: row.message,
+        at: row.at,
+        why: row.why,
+        ref: row.ref,
+        text: row.text,
+        seen: seen ? `main:L${seen.line}` : null,
+        helped: said?.helped ?? 'unclear',
+        helpedRef: said?.ref ?? null,
+      };
+    });
+}
+
+/**
+ * Messages the worker got from another agent that are in no log.
+ * @param {Agent} worker @param {string[]} known what the observer logged, the user's answers included
+ */
+export const unlogged = (worker, known) =>
+  worker.transcript.events
+    .slice(1)
+    .filter((e) => e.source === 'message' && !known.some((text) => flat(e.text).includes(flat(text))))
+    .map((e) => `main:L${e.line}`);
 
 /** @param {string} invocation @returns {{command: string, args: string} | null} */
 export function parseInvocation(invocation) {
@@ -50,6 +136,27 @@ export const briefFor = (invocation, repo) => `Run this command, exactly as it i
 ${invocation}
 
 The repo is ${repo}. Work there. No other unit of work is in flight, so your lane is whatever the command and the repo's own rules allow. Nobody can answer you while you run: when the command has to ask something, end your turn with the question.`;
+
+/** The words a refusal of a destructive command opens with, from `src/hooks/lib/observed.mjs`. */
+export const STOPPED = 'Stopped once, because this cannot be undone:';
+
+/**
+ * What a run did and said, for an observer that steers: edits, proofs, commits and the like, and
+ * the worker's own words, each with its line.
+ * @param {Facts} facts @param {Agent} worker
+ */
+export function doings(facts, worker) {
+  const calls = facts.timeline
+    .filter((c) => c.resultRef)
+    .map((c) => ({ ref: c.ref, at: c.at, did: c.kinds.join('+'), what: clip(c.what, 240), outcome: c.outcome }));
+  const says = worker.transcript.events
+    .filter((e) => e.kind === 'say')
+    .map((e) => ({ ref: `main:L${e.line}`, at: e.at, did: 'said', what: clip(e.text, 500), outcome: '' }));
+  return [...calls, ...says].sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** @param {string} text @param {number} max */
+const clip = (text, max) => (flat(text).length > max ? `${flat(text).slice(0, max)}…` : flat(text));
 
 /** @param {Facts} facts @returns {Milestone[]} */
 export function milestones(facts) {
@@ -83,7 +190,21 @@ export function milestones(facts) {
       }),
     ];
   });
-  return [...steps, ...calls].sort((a, b) => a.at.localeCompare(b.at));
+  const stopped = facts.retries
+    .filter((r) => r.said.includes(STOPPED))
+    .map(
+      (r) =>
+        /** @type {Milestone} */ ({
+          key: `${r.failed} stopped`,
+          kind: 'stopped',
+          at: facts.commands.find((c) => c.ref === r.failed)?.at ?? '',
+          ref: r.failed,
+          agent: r.failed.split(':')[0],
+          what: r.what,
+          outcome: r.outcome,
+        }),
+    );
+  return [...steps, ...calls, ...stopped].sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /**
@@ -91,7 +212,7 @@ export function milestones(facts) {
  * agent ended, so `idle` and `silent` are signs and not verdicts.
  * @param {Agent[]} agents the worker first
  * @param {string[]} paths their files
- * @param {{command: string, answeredAt: string, now?: number}} about `answeredAt` is when the user last answered the worker
+ * @param {{command: string, answeredAt: string, now?: number}} about `answeredAt` is when the worker was last sent something
  * @returns {{state: State, quietSeconds: number, waitingOn: string | null, lastLine: number}}
  */
 export function stateOf(agents, paths, { command, answeredAt, now = Date.now() }) {
@@ -113,11 +234,11 @@ export function stateOf(agents, paths, { command, answeredAt, now = Date.now() }
 /**
  * The part of `facts.md` that says how the run was watched.
  * @param {{ended: string, briefUnchanged: boolean, commandUnchanged: boolean, sawObserverFiles: string[],
- *   notes: {at: string, kind: string, text: string}[]}} watched
+ *   notes: {at: string, kind: string, text: string}[], steer?: boolean, steering?: Steer[], unlogged?: string[]}} watched
  * @returns {string[]}
  */
 export function renderWatched(watched) {
-  const flat = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim();
+  const steering = watched.steering ?? [];
   return [
     '## This run was watched',
     '',
@@ -132,5 +253,24 @@ export function renderWatched(watched) {
           : `- At ${n.at} the user changed the request, and the worker was not told: ${flat(n.text)}`,
     ),
     '',
+    ...(watched.steer
+      ? [
+          '### What the observer told the worker',
+          '',
+          ...(steering.length
+            ? steering.map(
+                (s) =>
+                  `- Message ${s.message}, ${s.at}, because ${STEER_REASONS[s.why] ?? s.why} (${s.ref}): "${flat(s.text)}" ${s.seen ? `The worker got it at ${s.seen}.` : 'It never reached the worker.'} The observer thinks it helped: ${s.helped}${s.helpedRef ? ` (${s.helpedRef})` : ''}. That is a lead, not evidence.`,
+              )
+            : ['- Nothing. The worker was never steered.']),
+          '',
+        ]
+      : []),
+    ...(watched.unlogged?.length
+      ? [
+          `- The worker got messages from another agent that the observer did not log: ${watched.unlogged.join(', ')}`,
+          '',
+        ]
+      : []),
   ];
 }

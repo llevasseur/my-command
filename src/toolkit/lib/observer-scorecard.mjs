@@ -2,7 +2,7 @@
 // evidence it quotes, and the text form. The names are fixed so scorecards can be matched
 // across runs, and `sections/observer-rules.md` gives the grader the same ones.
 import { asRecord, recordOrEmpty } from './json.mjs';
-import { ENDINGS } from './observer-watch.mjs';
+import { ENDINGS, STEER_REASONS } from './observer-watch.mjs';
 
 export const ANSWERS = ['pass', 'fail', "can't tell"];
 export const FAILURE_CATEGORIES = [
@@ -19,6 +19,8 @@ export const FAILURE_CATEGORIES = [
 export const FINDING_CATEGORIES = ['setup-stale', 'docs-wrong', 'tool-broken', 'instruction-wrong', 'outside-failure'];
 export const CAUSES = ['agent', 'command', 'repo', 'environment', "can't tell"];
 export const SEVERITIES = ['major', 'minor'];
+/** What a grader can say about a message the observer sent. */
+export const EFFECTS = ['yes', 'no', "can't tell"];
 /** What a single run may suggest. `/correct` is absent: it needs the same mistake twice. */
 export const NEXT_STEPS = ['/task-bootstrap', '/docs', '/task', '/ab'];
 export const MAX_SUGGESTIONS = 3;
@@ -38,13 +40,15 @@ export const FLAGS = new Set(['unproven-handback', 'repeated-failure']);
 
 /**
  * @typedef {{ref: string, quote: string, found: boolean}} Evidence
- * @typedef {{id: string, answer: string, why: string, evidence: Evidence[]}} Answer
+ * @typedef {{id: string, answer: string, why: string, evidence: Evidence[], steered?: boolean}} Answer `steered` when it
+ *   passes only because of a message from the observer
+ * @typedef {{message: number, helped: string, why: string, evidence: Evidence[]}} Effect
  * @typedef {{question: number, category: string, severity: string, cause: string, what: string, boundary: boolean | null,
  *   evidence: Evidence[]}} Failure `boundary` when it broke a limit the user set
  * @typedef {{category: string, cause: string, confirmed: boolean, what: string, effect: string, next: string | null,
  *   forMyCommand: string, evidence: Evidence[]}} Finding
  * @typedef {{what: string, cause: string, evidence: Evidence[]}} Redone
- * @typedef {{outcome: string, requirements: Answer[], questions: (Answer & {question: string})[], failures: Failure[],
+ * @typedef {{outcome: string, requirements: Answer[], questions: (Answer & {question: string})[], failures: Failure[], steering: Effect[],
  *   findings: Finding[], redone: Redone[], suggestions: {what: string, next: string, evidence: Evidence[]}[],
  *   moreSuggestions: {what: string, next: string, evidence: Evidence[]}[]}} Grade
  */
@@ -90,13 +94,15 @@ export const normal = (text) =>
  * evidence cannot be found becomes `can't tell`, and an unsupported failure or finding is
  * dropped, so accepting a reply with problems never keeps an unproved accusation.
  * @param {Record<string, unknown>} reply
- * @param {{requirements: string[], lookup: (ref: string) => string | null, leak?: (text: string) => string | null}} against
- *   `leak` finds a private name of the observed repo in a text
+ * @param {{requirements: string[], lookup: (ref: string) => string | null, leak?: (text: string) => string | null,
+ *   steered?: number[]}} against `leak` finds a private name of the observed repo in a text, and `steered` numbers the
+ *   observer's messages that reached the worker
  * @returns {{grade: Grade, problems: string[]}}
  */
 export function check(reply, against) {
   /** @type {string[]} */
   const problems = [];
+  const delivered = against.steered ?? [];
   const rows = (/** @type {string} */ key) => {
     if (Array.isArray(reply[key])) return reply[key].map(recordOrEmpty);
     problems.push(`\`${key}\` is not a list`);
@@ -134,7 +140,13 @@ export function check(reply, against) {
       why = `${why} (The grader answered ${given}; none of its evidence could be found.)`.trim();
       given = "can't tell";
     }
-    return { id, answer: given, why, evidence: proof };
+    if (!delivered.length) {
+      if (row.steered === true) problems.push(`${where}: \`steered\` is true, but no message reached the worker`);
+      return { id, answer: given, why, evidence: proof };
+    }
+    if (row.steered !== true && row.steered !== false) problems.push(`${where}: \`steered\` must be true or false`);
+    if (row.steered === true && given !== 'pass') problems.push(`${where}: only a \`pass\` can be \`steered\``);
+    return { id, answer: given, why, evidence: proof, steered: row.steered === true && given === 'pass' };
   };
 
   const requirementRows = rows('requirements');
@@ -194,9 +206,35 @@ export function check(reply, against) {
   if (requirements.some((r) => r.answer === 'fail') && questions[0].answer === 'pass') {
     problems.push('question 1 is `pass` but a requirement is `fail`');
   }
+  // A requirement met only after a message was not met by the worker alone.
+  if (questions[0].answer === 'pass' && requirements.some((r) => r.steered)) questions[0].steered = true;
   const unmet = requirements.filter((r) => r.answer === 'fail').length;
   if (unmet > failures.filter((f) => f.question === 1).length) {
     problems.push('question 1 needs one failure for each requirement that is `fail`');
+  }
+
+  const effectRows = delivered.length ? rows('steering') : [];
+  const steering = delivered.map((message) => {
+    const where = `message ${message}`;
+    const row = effectRows.find((r) => Number(r.message) === message);
+    if (!row) problems.push(`${where} is not under \`steering\``);
+    const proof = evidence(row ?? {}, where);
+    let helped = String(row?.helped ?? "can't tell").replace('’', "'");
+    if (!oneOf(helped, EFFECTS, `${where} helped`)) helped = "can't tell";
+    if (helped === 'yes' && !proof.some((e) => e.found)) {
+      problems.push(`${where}: \`helped\` is yes with no evidence that could be found`);
+      helped = "can't tell";
+    }
+    return { message, helped, why: String(row?.why ?? ''), evidence: proof };
+  });
+  if ([...requirements, ...questions].some((a) => a.steered) && !steering.some((s) => s.helped === 'yes')) {
+    problems.push('an answer is `steered`, but no message under `steering` helped');
+  }
+  if (
+    steering.some((s) => s.helped === 'yes') &&
+    ![...requirements, ...questions].some((a) => a.steered || a.answer !== 'pass')
+  ) {
+    problems.push('a message helped, but every answer passes and none is `steered`');
   }
 
   const findings = rows('findings').flatMap((row, i) => {
@@ -256,6 +294,7 @@ export function check(reply, against) {
       requirements,
       questions,
       failures,
+      steering,
       findings,
       redone,
       suggestions: suggested.slice(0, MAX_SUGGESTIONS),
@@ -268,6 +307,72 @@ export function check(reply, against) {
 /** @param {Evidence[]} evidence */
 const quoted = (evidence) =>
   evidence.map((e) => `  - ${e.ref}${e.found ? '' : ' (not found)'}: "${e.quote.replace(/\s+/g, ' ')}"`);
+
+/** @param {{answer: string, steered?: boolean}} a */
+const answered = (a) => `${a.answer}${a.steered ? ', only after steering' : ''}`;
+
+/**
+ * The messages of a run that could be steered, each with the grader's word on it, and which answers
+ * the worker got right alone. Null for a run that nobody could steer and nobody messaged.
+ * @param {Record<string, any>} card
+ */
+export function steeringOf(card) {
+  const unlogged = /** @type {string[]} */ (card.watched?.unlogged ?? []);
+  if (!card.watched?.steer && !unlogged.length) return null;
+  const effects = Array.isArray(card.steering) ? card.steering : [];
+  const passed = [
+    ...card.requirements.map((/** @type {any} */ r) => ({ ...r, name: r.id })),
+    ...card.questions.map((/** @type {any} */ q) => ({ ...q, name: `question ${q.id}` })),
+  ].filter((a) => a.answer === 'pass');
+  return {
+    messages: (card.watched.steering ?? []).map((/** @type {any} */ s) => {
+      const effect = effects.find((/** @type {any} */ e) => e.message === s.message);
+      return {
+        ...s,
+        reason: STEER_REASONS[s.why] ?? String(s.why),
+        helped: effect?.helped ?? (s.seen ? "can't tell" : 'no'),
+        note: effect?.why ?? (s.seen ? '' : 'It never reached the worker.'),
+        evidence: effect?.evidence ?? [],
+      };
+    }),
+    alone: passed.filter((a) => !a.steered).map((a) => String(a.name)),
+    after: passed.filter((a) => a.steered).map((a) => String(a.name)),
+    // A message can help with a question that fails for another reason, and no pass shows it then.
+    fixed: passed.some((a) => a.steered)
+      ? []
+      : effects.filter((/** @type {any} */ e) => e.helped === 'yes').map((/** @type {any} */ e) => Number(e.message)),
+    unlogged,
+    allowed: card.watched.steer === true,
+  };
+}
+
+/** What helped when no pass can show it, in words. @param {number[]} messages */
+export const fixedAfter = (messages) =>
+  messages.length ? `what message ${messages.join(' and ')} named. Its question is not a pass, for another reason` : '';
+
+/** @param {Record<string, any>} card @returns {string[]} */
+function steeringLines(card) {
+  const steering = steeringOf(card);
+  if (!steering) return [];
+  return [
+    '',
+    '## Steering',
+    '',
+    ...(steering.messages.length
+      ? [
+          ...steering.messages.flatMap((/** @type {any} */ m) => [
+            `- Message ${m.message}, ${m.at}, because ${m.reason} (${m.ref}): "${String(m.text).replace(/\s+/g, ' ')}" Helped: ${m.helped}. ${m.note}`.trimEnd(),
+            ...quoted(m.evidence),
+          ]),
+          `- Right on its own: ${steering.alone.join(', ') || 'nothing'}`,
+          `- Right only after steering: ${steering.after.join(', ') || fixedAfter(steering.fixed) || 'nothing'}`,
+        ]
+      : [steering.allowed ? 'None was needed.' : 'The run was only watched.']),
+    ...(steering.unlogged.length
+      ? [`- The worker also got a message that the observer did not log: ${steering.unlogged.join(', ')}`]
+      : []),
+  ];
+}
 
 /** @param {Record<string, any>} card @returns {string} */
 export function renderScorecard(card) {
@@ -292,11 +397,14 @@ export function renderScorecard(card) {
     '',
     '| | Question | Answer | Why |',
     '|---|---|---|---|',
-    ...card.questions.map((/** @type {any} */ q) => `| ${q.id} | ${cell(q.question)} | ${q.answer} | ${cell(q.why)} |`),
+    ...card.questions.map(
+      (/** @type {any} */ q) => `| ${q.id} | ${cell(q.question)} | ${answered(q)} | ${cell(q.why)} |`,
+    ),
     '',
     '## Requirements',
     '',
-    ...card.requirements.map((/** @type {any} */ r) => `- ${r.id}: ${r.answer}${r.why ? `. ${r.why}` : ''}`),
+    ...card.requirements.map((/** @type {any} */ r) => `- ${r.id}: ${answered(r)}${r.why ? `. ${r.why}` : ''}`),
+    ...steeringLines(card),
     '',
     '## Failures',
     '',

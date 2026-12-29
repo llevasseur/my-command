@@ -538,7 +538,7 @@ export function shellProgram(command) {
  * @param {string} command
  * @returns {string[][]}
  */
-function pipelines(command) {
+export function pipelines(command) {
   /** @type {string[][]} */
   const out = [];
   /** @type {string[]} */
@@ -613,7 +613,7 @@ const PASS_THROUGH = new Set(['sudo', 'command', 'exec', 'nohup', 'time', 'env']
  * @param {string} stage
  * @returns {string[]}
  */
-function stageWords(stage) {
+export function stageWords(stage) {
   const words = tokenize(stage).map((t) => t.text);
   while (words.length && (PASS_THROUGH.has(words[0].split('/').pop() ?? '') || /^\w+=/.test(words[0]))) {
     words.shift();

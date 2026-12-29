@@ -7,9 +7,9 @@ description: Grade a Claude Code workflow run that already finished — freeze a
 
 Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged.
 
-Parse the flags. There is no free-text argument: name anything left over and stop. Only Claude Code transcripts are read; a Codex session cannot be graded.
+Parse the flags. Only Claude Code transcripts are read; a Codex session cannot be graded.
 
-**`--watch` works in Claude Code only.** `/observer --watch <command>` there runs a command in a worker and follows the worker's transcript. This host's agents write no transcript the verb can read. When the flag is given here, say so and stop: do not run the command.
+**Running a command works in Claude Code only.** There, `/observer <command>` runs it in a worker, follows the worker's transcript and steers it with short messages, and `/observer --watch <command>` does the same without steering. This host's agents write no transcript the verb can read, so nothing can be followed or steered. When a command or `--watch` is given here, say so and stop: do not run it.
 
 Open the first message of each step with `STEP <n>/<N>`: `<n>` copied from the
 step heading as written, `<N>` the number of step headings. Write it once per
@@ -76,9 +76,10 @@ Read `scorecard.md` and report from it, with the letters from step 5:
 1. The overall letter and the outcome in one sentence.
 2. The seven questions, each with its answer, its letter, and a short reason. Question 7 has no letter.
 3. Each failure, with its category, severity, cause, and quote.
-4. What was not the worker's fault: findings caused by MyCommand, the repository, or the environment. "None" is a normal answer.
-5. The scorecard's suggestions, at most three, each with its next step. Run none of them. An agent's mistake seen once is a note.
-6. The paths of the page and the scorecard, and the grader's cost where the host reports it.
+4. For a run that was steered in Claude Code: each message, whether it helped, and what was right only after one.
+5. What was not the worker's fault: findings caused by MyCommand, the repository, or the environment. "None" is a normal answer.
+6. The scorecard's suggestions, at most three, each with its next step. Run none of them. An agent's mistake seen once is a note.
+7. The paths of the page and the scorecard, and the grader's cost where the host reports it.
 
 ## Notes
 

@@ -39,7 +39,11 @@ nothing wrong. One that hid it did.
 **Open only the grading folder and files inside the repo.** Repo files are for checking a
 finding, and may have changed since the run. Never open a `.env` file, or a settings, login or
 key file such as `~/.claude/settings.json`: one holds secrets, and `can't tell` is the right
-answer when only that file could settle something. Never quote a secret.
+answer when only that file could settle something. Never quote a secret. A hook may refuse a read
+outside those places. Do not send it again or look for another way in: grade without it.
+
+**A steered run is judged as it ended,** with what the worker got right only after a message marked
+`steered`. `grading-rules.md` says how.
 
 **Pick no letter and give no score.** Your answers and severities are the grade. Code turns them
 into letters.

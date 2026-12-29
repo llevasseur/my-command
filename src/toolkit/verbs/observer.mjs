@@ -1,5 +1,5 @@
 // `observer` — the script half of `/observer`: cut one finished command run out of a
-// transcript, or follow one while a worker does it, hold its rubric frozen, extract the facts a
+// transcript, or follow and steer one while a worker does it, hold its rubric frozen, extract the facts a
 // grader needs, save the scorecard, and turn it into a report card page.
 //
 // `request` reports the request and nothing about how the run went, `facts` refuses until the
@@ -13,6 +13,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -20,10 +22,11 @@ import {
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
+import { deviceHooksStatus } from '../lib/hooks-status.mjs';
 import { recordOrEmpty } from '../lib/json.mjs';
 import { leak, privateNames, renderCard } from '../lib/observer-card.mjs';
 import { extract, figuresOf, renderFacts, renderFull, renderTimeline, short } from '../lib/observer-facts.mjs';
-import { gradeCard } from '../lib/observer-grades.mjs';
+import { gradeCard, rows } from '../lib/observer-grades.mjs';
 import {
   check,
   parseReply,
@@ -34,24 +37,33 @@ import {
 } from '../lib/observer-scorecard.mjs';
 import { agentsOf, findEnd, findRuns, load, locate, masked, redact } from '../lib/observer-transcript.mjs';
 import {
-  afterWatch,
+  askedToWatch,
+  badSteer,
   briefFor,
+  doings,
   ENDINGS,
+  HELPED,
+  MAX_STEERS,
   milestones,
   NOTE_KINDS,
   parseInvocation,
   QUIET_MS,
   renderWatched,
+  STEER_REASONS,
   stateOf,
+  steersOf,
+  unlogged,
   WAITING_MS,
 } from '../lib/observer-watch.mjs';
 import { ToolkitError, UsageError } from '../lib/proc.mjs';
 import { SECTIONS_DIR } from './section.mjs';
 
 export const usage = `observer request --session <id|path> [--at <line>] [--rubric <run>]
-observer watch [--from <file>] [--repo <path>]
+observer watch [--from <file> [--no-steer]] [--repo <path>]
 observer freeze --run <run> [--delegated]
 observer follow --run <run> [--agent <id>] [--wait <seconds>]
+observer steer --run <run> --why <reason> --ref <line> --from <file>
+observer steer --run <run> --message <n> --helped <${HELPED.join('|')}> [--ref <line>]
 observer note --run <run> --kind <change|answer|problem> --from <file>
 observer facts --run <run> [--until <line> | --ended <how>]
 observer save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]
@@ -67,18 +79,30 @@ request  Find one command run in a Claude Code transcript and save its request a
   --at        Take the run whose request is on this line.
   --rubric    Use this existing run folder: a name under runs/, or a path. Refused when its
               request is not the one found. Its frozen files are left as they are.
-watch    Take the command after \`/observer --watch\` from this session's transcript, word for word,
-         and open a run folder for it before any work starts.
+watch    Take the command after \`/observer\`, or \`/observer --watch\`, from this session's
+         transcript, word for word, and open a run folder for it before any work starts. \`steer\` is
+         false for --watch.
   --from      Read the command from this file instead, where the transcript has no /observer line.
+  --no-steer  With --from: the run is only watched.
   --repo      The repo the worker works in. Default: the current directory.
 freeze   Add the fixed questions to rubric.md and record its hash, with the request's and the
-         command text's. For a watched run it returns \`brief\`, the whole prompt for the worker.
+         command text's. For a watched run it returns \`brief\`, the whole prompt for the worker, and
+         \`guard\`: whether this device's hooks can stop a destructive command in that worker. They
+         do until \`facts\` runs, or an hour after the last \`follow\`.
   --delegated   Write rubric.md from the reply of the agent this session gave request.jsonl to.
 follow   Block until the worker enters a step, commits, opens a PR or merges, or stops, and report
          only what is new, with every failed call since the last report. Each point is kept in
-         watch.jsonl with when it happened and when it was seen.
+         watch.jsonl with when it happened and when it was seen. For a run that may be steered it
+         also returns \`did\`, what the worker did and said since, at least every two minutes, and
+         \`steering\`, the messages sent and whether each arrived.
   --agent     The worker's agent id. Default: the agent of this session that got the brief.
   --wait      Return after this many seconds with nothing new (default 540).
+steer    Log one message to the worker, before it is sent, and return it as \`send\`. At most
+         ${MAX_STEERS} a run. Refused for a run started with --watch, for a line that does not exist, and
+         for common words that show the grading or loosen a check. With --message, log what came of
+         one instead.
+  --why       ${Object.keys(STEER_REASONS).join(', ')}.
+  --ref       The transcript line that shows the problem, such as main:L120.
 note     Keep what the observer or the user said while the run was going. A \`change\` to the request
          and an \`answer\` to the worker's question also go into rubric.md under its own heading.
 facts    Extract the run, without a model, into grade-<n>/: facts, timelines, full transcripts,
@@ -354,6 +378,47 @@ function delegateOf(path) {
   return named;
 }
 
+/**
+ * The file that tells the hooks which run is watched, under the watching session's id. See
+ * `src/hooks/lib/observed.mjs`.
+ * @param {string} dir @param {Record<string, any>} about its run.json
+ */
+const watchingFile = (dir, about) =>
+  join(dirname(runsDir()), 'active', String(about.observer).replace(/[^\w.-]/g, '_'), `${basename(dir)}.json`);
+
+/** Turn the hooks on for this run's worker, or keep them on. @param {string} dir @param {Record<string, unknown>} what */
+function keepWatching(dir, what) {
+  const about = recorded(dir);
+  if (!about.observer) return;
+  const path = watchingFile(dir, about);
+  mkdirSync(dirname(path), { recursive: true });
+  // Written whole and then moved, because a hook may read it at any time.
+  writeFileSync(`${path}.new`, JSON.stringify(what));
+  renameSync(`${path}.new`, path);
+}
+
+/** Files that a crashed run left behind. The hooks ignore them after an hour. */
+function sweepWatching() {
+  const active = join(dirname(runsDir()), 'active');
+  for (const session of existsSync(active) ? readdirSync(active) : []) {
+    const names = readdirSync(join(active, session));
+    const old = names.filter((name) => Date.now() - statSync(join(active, session, name)).mtimeMs > STALE_MS);
+    for (const name of old) rmSync(join(active, session, name), { force: true });
+    if (old.length && old.length === names.length) rmdirSync(join(active, session));
+  }
+}
+
+/** Whether this device's hooks can stop a destructive command in the worker. @param {boolean} known the session is known */
+function guard(known) {
+  if (!known) return 'off: this session is unknown';
+  const { armed, hooksDir, disabledByEnv, surface } = deviceHooksStatus();
+  if (disabledByEnv) return 'off: MY_COMMAND_HOOKS turns every gate off';
+  if (armed === null)
+    return `unknown: this toolkit is the ${surface} install, which has no say over Claude Code's hooks`;
+  if (!armed) return 'off: the gates are not registered on this device';
+  return existsSync(join(String(hooksDir), 'lib', 'observed.mjs')) ? 'on' : 'off: the installed gates are older';
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx */
 function freeze(ctx) {
   const dir = runDir(str(ctx.flags.run), '--run');
@@ -389,10 +454,12 @@ function freeze(ctx) {
   const about = existsSync(join(dir, 'run.json')) ? recorded(dir) : {};
   if (!about.watched) return out;
   record(dir, { frozenAt: new Date().toISOString() });
-  return { ...out, brief: briefFor(String(about.invocation), String(about.repo)) };
+  const brief = briefFor(String(about.invocation), String(about.repo));
+  keepWatching(dir, { brief });
+  return { ...out, brief, steer: about.steer === true, guard: guard(Boolean(about.observer)) };
 }
 
-/** The command the user gave `/observer --watch`, from this session's transcript. */
+/** The command the user gave `/observer`, from this session's transcript. */
 function typedInvocation() {
   const session = process.env.CLAUDE_CODE_SESSION_ID;
   if (!session) throw new UsageError('this session is unknown: pass --from <file> with the command in it');
@@ -400,22 +467,26 @@ function typedInvocation() {
   const run = findRuns(load(file.path), file.path, file.isAgent)
     .filter((r) => r.command === 'observer')
     .pop();
-  if (!run || !/(?:^|\s)--watch(?:\s|$)/.test(run.args))
-    throw new ToolkitError('this session holds no `/observer --watch <command>`: pass --from <file> with the command');
   // Never an older line: the command it holds may already have run.
-  const invocation = afterWatch(run.args);
-  if (!invocation) throw new UsageError('--watch names no command: give it one, such as `/task <criteria>`');
-  return { invocation, session: file.id };
+  const asked = run && askedToWatch(run.args);
+  if (!asked)
+    throw new ToolkitError('this session holds no `/observer <command>`: pass --from <file> with the command');
+  if (!asked.invocation) throw new UsageError('/observer names no command: give it one, such as `/task <criteria>`');
+  return { ...asked, session: file.id };
 }
 
 /** @param {import('../cli.mjs').Ctx} ctx */
 function watch(ctx) {
   const from = str(ctx.flags.from);
-  const { invocation, session } = from
-    ? { invocation: readFileSync(resolve(from), 'utf8').trim(), session: process.env.CLAUDE_CODE_SESSION_ID ?? '' }
+  const { invocation, steer, session } = from
+    ? {
+        invocation: readFileSync(resolve(from), 'utf8').trim(),
+        steer: !bool(ctx.flags['no-steer']),
+        session: process.env.CLAUDE_CODE_SESSION_ID ?? '',
+      }
     : typedInvocation();
   const asked = parseInvocation(invocation);
-  if (!asked) throw new UsageError('--watch needs a command that starts with `/`, such as `/task <criteria>`');
+  if (!asked) throw new UsageError('/observer needs a command that starts with `/`, such as `/task <criteria>`');
   if (asked.command === 'observer') throw new UsageError('/observer cannot watch itself');
   // The worker must get the words as they are, and a run folder must not hold a secret.
   if (redact(invocation) !== invocation) {
@@ -428,6 +499,7 @@ function watch(ctx) {
   const dir = join(runsDir(), `watch-${asked.command}-${stamp}`);
   mkdirSync(runsDir(), { recursive: true });
   mkdirSync(dir);
+  sweepWatching();
   writeFileSync(
     join(dir, 'request.jsonl'),
     `${JSON.stringify({ uuid: randomUUID(), timestamp: at.toISOString(), request: invocation })}\n`,
@@ -435,6 +507,7 @@ function watch(ctx) {
   const repo = resolve(str(ctx.flags.repo) ?? ctx.cwd);
   writeJson(join(dir, 'run.json'), {
     watched: true,
+    steer,
     invocation,
     ...asked,
     repo,
@@ -446,6 +519,7 @@ function watch(ctx) {
     dir,
     command: asked.command,
     request: invocation,
+    steer,
     repo,
     rubric: join(dir, 'rubric.md'),
     frozen: false,
@@ -499,6 +573,9 @@ function agentsIn(file, session, endTime) {
 const notesOf = (dir) =>
   /** @type {{at: string, kind: string, text: string}[]} */ (jsonLines(join(dir, 'notes.jsonl')));
 
+/** The messages logged by `observer steer`, and what the observer thinks came of each. @param {string} dir */
+const steerLog = (dir) => jsonLines(join(dir, 'steering.jsonl'));
+
 /** The worker of a watched run: the agent that got the brief, after the rubric was frozen. @param {string} dir @param {string} [id] */
 function findWorker(dir, id) {
   const about = recorded(dir);
@@ -536,32 +613,57 @@ function look(dir, file) {
   const session = load(file.path);
   const { agents, paths } = agentsIn(file, session, '');
   const f = extract(agents, { line: session.lines, how: 'end-of-file', laterMarkers: [] });
-  const answeredAt = notesOf(dir)
-    .filter((n) => n.kind === 'answer')
-    .reduce((at, n) => (n.at > at ? n.at : at), '');
-  return { f, session, ...stateOf(agents, paths, { command: String(about.command), answeredAt }) };
+  // A message to a worker that has just spoken starts it again, so its last word no longer counts.
+  // One that could not be sent is logged as no help, and starts nothing.
+  const sent = steersOf(steerLog(dir), agents[0]).filter((s) => s.seen || s.helped !== 'no');
+  const answeredAt = [...notesOf(dir).filter((n) => n.kind === 'answer'), ...sent].reduce(
+    (at, n) => (n.at > at ? n.at : at),
+    '',
+  );
+  return { f, session, agents, ...stateOf(agents, paths, { command: String(about.command), answeredAt }) };
 }
+
+/** Keep the command text the worker loaded: its steps are what a skipped one is judged by. @param {string} dir @param {import('../lib/observer-transcript.mjs').RunStart | undefined} start */
+function keepCommand(dir, start) {
+  if (start?.commandText && !commandFile(dir)) {
+    writeFileSync(join(dir, `command-${start.command}.md`), `${start.commandText}\n`);
+  }
+  const name = commandFile(dir);
+  return name ? join(dir, name) : null;
+}
+
+/** As long as the hooks heed one: `WATCHED_MS` in `src/hooks/lib/observed.mjs`. */
+const STALE_MS = 60 * 60 * 1000;
+/** An observer that steers hears from a busy worker this often, with or without a new point. */
+const HEAR_MS = 2 * 60 * 1000;
 
 /** @param {import('../cli.mjs').Ctx} ctx */
 function follow(ctx) {
   const dir = runDir(str(ctx.flags.run), '--run');
   requireFrozen(dir);
+  const about = recorded(dir);
+  const brief = briefFor(String(about.invocation), String(about.repo));
+  const hearAt = Date.now() + HEAR_MS;
   const wait = Number(str(ctx.flags.wait) ?? 540);
   if (!(wait >= 0)) throw new UsageError('--wait takes a number of seconds');
   const until = Date.now() + wait * 1000;
   const path = join(dir, 'watch.jsonl');
   const log = jsonLines(path);
-  const seen = new Set(log.map((m) => m.key));
+  const seen = new Set(log.flatMap((m) => m.refs ?? [m.key]));
   for (;;) {
     const worker = findWorker(dir, str(ctx.flags.agent));
+    // A run that `facts` already closed stays closed.
+    if (!recorded(dir).ended) keepWatching(dir, worker ? { brief, worker: worker.file.id } : { brief });
     if (worker) {
-      const { f, state, quietSeconds, waitingOn, lastLine } = look(dir, worker.file);
+      const { f, session, agents, state, quietSeconds, waitingOn, lastLine } = look(dir, worker.file);
       const seenAt = new Date().toISOString();
       const fresh = milestones(f).filter((m) => !seen.has(m.key));
       // A quiet worker is reported once. After that only something new, or the end of the wait, returns.
       const quiet = `${state} at L${lastLine}`;
       const stopped = state === 'returned' || (state !== 'working' && !seen.has(quiet));
-      if (fresh.length || stopped || Date.now() >= until) {
+      const did = about.steer ? doings(f, agents[0]).filter((d) => !seen.has(`${d.ref} ${d.did}`)) : [];
+      const heard = did.length > 0 && Date.now() >= hearAt;
+      if (fresh.length || stopped || heard || Date.now() >= until) {
         const failed = f.retries.filter((r) => !seen.has(`${r.failed} failed`));
         const rows = [
           ...fresh.map((m) => ({ seenAt, ...m })),
@@ -569,17 +671,34 @@ function follow(ctx) {
           ...(state === 'idle' || state === 'silent'
             ? [{ seenAt, key: quiet, kind: state, ref: `main:L${lastLine}` }]
             : []),
+          ...(did.length ? [{ seenAt, key: '', kind: 'did', refs: did.map((d) => `${d.ref} ${d.did}`) }] : []),
         ];
         appendFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
-        return {
+        const report = {
           run: basename(dir),
           worker: worker.file.id,
           briefUnchanged: worker.briefUnchanged,
           state,
           new: fresh.map(({ key: _key, ...m }) => m),
-          failed: failed.map((r) => ({ ref: r.failed, what: r.what, outcome: r.outcome, said: r.said })),
+          failed: failed.map((r) => ({
+            ref: r.failed,
+            what: r.what,
+            outcome: r.outcome,
+            said: r.said,
+            // How often this very call has failed up to here.
+            times: f.retries.filter((other) => other.what === r.what).length,
+          })),
           quietSeconds,
           waitingOn,
+        };
+        if (!about.steer) return report;
+        const steering = steersOf(steerLog(dir), agents[0]);
+        return {
+          ...report,
+          did,
+          steering: steering.map(({ message, seen: arrived, helped }) => ({ message, seen: arrived, helped })),
+          left: MAX_STEERS - steering.length,
+          command: keepCommand(dir, findRuns(session, worker.file.path, worker.file.isAgent)[0]),
         };
       }
     } else if (Date.now() >= until) {
@@ -589,6 +708,63 @@ function follow(ctx) {
     }
     pause(Math.min(4000, Math.max(50, until - Date.now())));
   }
+}
+
+/** The line a piece of evidence names, checked against the worker's transcripts. @param {string} dir @param {string | undefined} ref */
+function lineOf(dir, ref) {
+  const [, key, line] = ref?.match(/^([\w-]+):L(\d+)$/) ?? [];
+  if (!ref || !line) throw new UsageError('pass --ref with a line such as main:L120, as `observer follow` gave it');
+  const worker = findWorker(dir);
+  if (!worker) throw new ToolkitError('no agent of this session has the brief yet', { run: dir });
+  const { agents } = look(dir, worker.file);
+  const events = agents.find((a) => a.key === key)?.transcript.events ?? [];
+  if (!events.some((e) => e.line === Number(line) || e.resultLine === Number(line))) {
+    throw new ToolkitError(`the run has nothing at ${ref}`);
+  }
+  return { ref, worker: worker.file.id };
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx */
+function steer(ctx) {
+  const dir = runDir(str(ctx.flags.run), '--run');
+  requireFrozen(dir);
+  const about = recorded(dir);
+  if (!about.watched) throw new ToolkitError('this run is not one that `observer watch` opened', { run: dir });
+  if (!about.steer) throw new ToolkitError('this run was started with --watch, so its worker is not steered');
+  if (about.ended) throw new ToolkitError('this run has ended, so there is nothing left to steer');
+  const path = join(dir, 'steering.jsonl');
+  const sent = steersOf(steerLog(dir));
+  const at = new Date().toISOString();
+
+  const given = str(ctx.flags.message);
+  if (given) {
+    const message = Number(given);
+    if (!sent.some((s) => s.message === message)) throw new UsageError(`message ${given} was never sent`);
+    const helped = str(ctx.flags.helped) ?? '';
+    if (!HELPED.includes(helped)) throw new UsageError(`--helped is one of ${HELPED.join(', ')}`);
+    const ref = ctx.flags.ref ? lineOf(dir, str(ctx.flags.ref)).ref : null;
+    if (helped === 'yes' && !ref) throw new UsageError('pass --ref with the line that shows it helped');
+    appendFileSync(path, `${JSON.stringify({ message, at, helped, ref })}\n`);
+    return { run: basename(dir), message, helped, saved: true };
+  }
+
+  const why = str(ctx.flags.why) ?? '';
+  if (!(why in STEER_REASONS)) throw new UsageError(`--why is one of ${Object.keys(STEER_REASONS).join(', ')}`);
+  if (sent.length >= MAX_STEERS) {
+    throw new ToolkitError(
+      `${MAX_STEERS} messages were sent, which is the most: let the worker finish, and report the problem`,
+    );
+  }
+  const { ref, worker } = lineOf(dir, str(ctx.flags.ref));
+  const from = str(ctx.flags.from);
+  const text = from ? readFileSync(resolve(from), 'utf8').trim() : '';
+  if (!text) throw new UsageError('pass --from <file> with the message in it');
+  if (redact(text) !== text) throw new ToolkitError('the message holds something that looks like a secret');
+  const wrong = badSteer(text, basename(dir));
+  if (wrong) throw new ToolkitError(`this message is not sent: ${wrong}`);
+  const message = sent.length + 1;
+  appendFileSync(path, `${JSON.stringify({ message, at, why, ref, text })}\n`);
+  return { run: basename(dir), message, send: { to: worker, message: text }, left: MAX_STEERS - message };
 }
 
 /** @param {import('../cli.mjs').Ctx} ctx */
@@ -639,6 +815,12 @@ function watchedOf(dir, ended, start, agents) {
       ),
     ),
     notes: notesOf(dir),
+    steer: about.steer === true,
+    steering: steersOf(steerLog(dir), agents[0]),
+    unlogged: unlogged(agents[0], [
+      ...steerLog(dir).flatMap((s) => (s.text ? [String(s.text)] : [])),
+      ...notesOf(dir).flatMap((n) => (n.kind === 'answer' ? [n.text] : [])),
+    ]),
   };
 }
 
@@ -682,9 +864,10 @@ function facts(ctx) {
       throw new ToolkitError('the worker has not returned: keep following it, or give another --ended', { state });
     }
     record(dir, { ended });
-    if (start.commandText && !commandFile(dir)) {
-      writeFileSync(join(dir, `command-${start.command}.md`), `${start.commandText}\n`);
-    }
+    const watching = watchingFile(dir, run);
+    rmSync(watching, { force: true });
+    if (existsSync(dirname(watching)) && !readdirSync(dirname(watching)).length) rmdirSync(dirname(watching));
+    keepCommand(dir, start);
   }
   const until = str(ctx.flags.until);
   if (until && !(Number(until) > start.line)) throw new UsageError(`--until must be a line after ${start.line}`);
@@ -878,6 +1061,9 @@ function save(ctx) {
     requirements: requirementIds(readFileSync(join(out, 'rubric.md'), 'utf8')),
     lookup: lookupIn(out),
     leak: (text) => leak(text, names),
+    steered: rows(recordOrEmpty(readJson(join(out, 'grade.json')).watched).steering).flatMap((s) =>
+      s.seen ? [Number(s.message)] : [],
+    ),
   });
   if (problems.length && !bool(ctx.flags.accept)) return { pass: false, saved: false, agent, problems };
 
@@ -935,7 +1121,7 @@ function card(ctx) {
 
 /** @param {import('../cli.mjs').Ctx} ctx */
 export function run(ctx) {
-  const actions = { request, watch, freeze, follow, note, facts, save, card };
+  const actions = { request, watch, freeze, follow, steer, note, facts, save, card };
   const action = actions[/** @type {keyof typeof actions} */ (ctx.positionals[0])];
   if (!action) throw new UsageError(`name one of ${Object.keys(actions).join(', ')}`);
   return action(ctx);

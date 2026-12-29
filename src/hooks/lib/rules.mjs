@@ -58,10 +58,17 @@ const GATES = {
   serial: 'Too many consecutive turns of unbatched discovery.',
   outcome: 'A run ending without a text-only turn recording its outcome.',
   returnmarker: 'A command run closing without RETURN /<command> on its last line.',
+  destructive: 'A command that destroys work, in a run /observer watches.',
+  grader: "A read by /observer's grader outside its grading folder and the repo, or of an env file.",
 };
 
-/** The gates `stop.mjs` keys its refusals by; every other gate lives in `pre-tool-use.mjs`. */
-const STOP_GATES = new Set(['outcome', 'returnmarker']);
+/** Where a gate lives, when that is not `pre-tool-use.mjs`. @type {Record<string, string>} */
+const ELSEWHERE = {
+  outcome: 'src/hooks/stop.mjs',
+  returnmarker: 'src/hooks/stop.mjs',
+  destructive: 'src/hooks/lib/observed.mjs',
+  grader: 'src/hooks/lib/observed.mjs',
+};
 
 /**
  * Prose rules: the shared snippets a confirmed suggestion can show being broken. The id is
@@ -88,7 +95,7 @@ export const RULES = [
   ...Object.entries(GATES).map(([name, summary]) => ({
     id: `gate/${name}`,
     kind: /** @type {const} */ ('gate'),
-    source: STOP_GATES.has(name) ? 'src/hooks/stop.mjs' : 'src/hooks/pre-tool-use.mjs',
+    source: ELSEWHERE[name] ?? 'src/hooks/pre-tool-use.mjs',
     summary,
   })),
   ...Object.entries(PROSE).map(([name, summary]) => ({

@@ -81,6 +81,8 @@ is allowed to be another sentence.
 | A shell program sent from inside a worktree | 3 | `PreToolUse` refuses it first, with the decomposition named — the harness's own refusal names none and repeats |
 | `EnterWorktree` from a subagent at a repository root | 3 | `PreToolUse` refuses the creating form when the input carries `agent_id`, naming `workingRoot` and the absolute-path mode |
 | A whole-file `Read` that cannot fit the token cap | 3 | `PreToolUse` refuses it above 90KB and names the `offset`/`limit` slice |
+| A destructive command in a run `/observer` watches | 3 | `PreToolUse` refuses it once per target, for the watched worker and the agents it started only. Not a guarantee: see [Observed runs](#observed-runs) |
+| `/observer`'s grader reading outside its folder and the repo | 3 | `PreToolUse` refuses the read once per path, and any read of a `.env` file. Not a guarantee either |
 | A text sweep of an OKF bundle | 3 | `PreToolUse` refuses `grep`/`find` over a directory whose `index.md` declares `okf_version`, and names `okq` |
 
 High tool churn has no gate of its own as an aggregate — but its one recorded *cause* now
@@ -614,6 +616,44 @@ Recorded, judged, and confirmed — and both name a file that does not exist her
   generically instead, by the oversized-`Read` gate above, which fires for any command's batch loop
   rather than for that one; the double-read of each batch file is already the redundant-read gate's
   subject.
+
+## Observed runs
+
+Two gates exist only for `/observer`. Both are in `src/hooks/lib/observed.mjs`, and
+`src/hooks/lib/destructive.mjs` tells which commands destroy work.
+
+**Neither is a guarantee.** The rules above come first: a gate fails open and never refuses the same
+subject twice. So a destructive command, or a read, that is sent again goes through, and a fault in
+the gate lets the first one through too. They stop a mistake and make the agent look again. They do
+not stop an agent that insists. What must not be lost or read has to be out of reach.
+
+**Who is judged.** The harness puts an `agent_id` on a subagent's call, and nothing else decides.
+
+- **The destructive gate** judges the worker of a watched run and the agents it started, found through
+  `parentAgentId`. A run is watched while `active/<session>/<run>.json` exists in the observer's store.
+  `observer freeze` writes it, `follow` refreshes it, and `facts` removes it. One that nobody
+  refreshed for an hour is ignored, so a crashed run lets go. Until `follow` has recorded the worker's
+  id, the worker is the agent whose first message is the brief, word for word.
+- **The grader gate** judges an agent of the type `mycommand-grader`. Its brief names the grading
+  folder, and that folder names the repo. Any worktree of the repo counts as the repo. A
+  `my-command-tools claims` folder counts as a grading folder. A grader whose brief names no folder is held to the `.env` rule only.
+- A session, any other agent, and another session's agents get no opinion.
+
+**What counts as destructive** is what the command and the disk can show, and git is asked where it
+knows. A hard reset, a clean or a whole-tree checkout counts only when it would lose something, and
+deleting a branch only when its commits are on no other. Also: deleting a stash when there is one, a
+plain force push to any branch, `--force-with-lease` to the default branch, `git push <remote>
+:<branch>` (`--delete` is refused by the `cleanup` gate, for every agent), deleting a worktree with
+changes, a recursive delete outside the worktree and temporary folders, `gh` deletes and `--admin`,
+deletes by `wrangler`, `terraform` and similar tools, and SQL that drops data. `--force-with-lease`
+to a feature branch does not count.
+
+**What it cannot see:** a command inside a script, a path the shell computes, a delete through an
+MCP tool or an editor tool, and any tool it has no pattern for.
+
+**No new registration.** Both run inside the registered `pre-tool-use.mjs`, in a `try` of their own.
+`doctor` compares the settings with the fragment, so a new entry would leave every device unarmed, and
+its runs refused, until the installer ran again.
 
 ## Read-only classification
 
@@ -1178,6 +1218,12 @@ cannot contradict each other again.
       `cleanup --branch <branch>` named; `git branch -D`, an ordinary `git push`, and a
       `git branch` listing all pass, because the force delete is the deliberate discard `/mc`
       prescribes rather than the predictable failure.
+- [x] A destructive command by a watched worker, or an agent it started, is refused once and passes
+      when sent again. The session itself, any other agent and another session are never refused.
+- [x] A run that ended, or that nobody followed for an hour, refuses nothing.
+- [x] `/observer`'s grader is refused a read outside its folder and the repo once, and a `.env` file
+      anywhere, while `.env.example` and the repo's worktrees pass.
+- [x] A broken marker file refuses nothing, and leaves the other gates working.
 - [x] `stash write` rotates a five-deep ring, drops the oldest, and preserves an entry
       containing quotes, backslashes, and newlines byte for byte; `stash restore` reads a
       named slot, and a slot holding nothing is reported with the clipboard left alone.
