@@ -332,8 +332,8 @@ window.MC_GUIDE_TOOLS = {
     "walkthrough": null
   },
   "observer": {
-    "summary": "The script half of `/observer --grade`: cut one finished command run out of a transcript, hold its rubric frozen, extract the facts a grader needs, save the scorecard, and turn it into a report card page.",
-    "synopsis": "observer request --session <id|path> [--at <line>] [--rubric <run>]\nobserver freeze --run <run> [--delegated]\nobserver facts --run <run> [--until <line>]\nobserver save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]\nobserver card --run <run> --grade <n>",
+    "summary": "The script half of `/observer`: cut one finished command run out of a transcript, or follow one while a worker does it, hold its rubric frozen, extract the facts a grader needs, save the scorecard, and turn it into a report card page.",
+    "synopsis": "observer request --session <id|path> [--at <line>] [--rubric <run>]\nobserver watch [--from <file>] [--repo <path>]\nobserver freeze --run <run> [--delegated]\nobserver follow --run <run> [--agent <id>] [--wait <seconds>]\nobserver note --run <run> --kind <change|answer|problem> --from <file>\nobserver facts --run <run> [--until <line> | --ended <how>]\nobserver save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]\nobserver card --run <run> --grade <n>",
     "flags": [
       [
         "--session",
@@ -348,12 +348,32 @@ window.MC_GUIDE_TOOLS = {
         "Use this existing run folder: a name under runs/, or a path. Refused when its request is not the one found. Its frozen files are left as they are."
       ],
       [
+        "--from",
+        "Read the command from this file instead, where the transcript has no /observer line."
+      ],
+      [
+        "--repo",
+        "The repo the worker works in. Default: the current directory."
+      ],
+      [
         "--delegated",
         "Write rubric.md from the reply of the agent this session gave request.jsonl to."
       ],
       [
+        "--agent",
+        "The worker's agent id. Default: the agent of this session that got the brief."
+      ],
+      [
+        "--wait",
+        "Return after this many seconds with nothing new (default 540)."
+      ],
+      [
         "--until",
         "End the run at this line instead of its first RETURN marker. `workAfter` is the last line of work that came later, and `laterMarkers` its later returns."
+      ],
+      [
+        "--ended",
+        "How a watched run ended: returned, asked, failed, stopped, silent. Required for one."
       ],
       [
         "--agent",
@@ -369,10 +389,11 @@ window.MC_GUIDE_TOOLS = {
       ]
     ],
     "fields": [
+      "brief",
       "laterMarkers",
       "workAfter"
     ],
-    "help": "observer request --session <id|path> [--at <line>] [--rubric <run>]\nobserver freeze --run <run> [--delegated]\nobserver facts --run <run> [--until <line>]\nobserver save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]\nobserver card --run <run> --grade <n>\n\nThe script half of /observer --grade. Everything is written under\n~/.my-command/observer/runs/<run>/, or $MY_COMMAND_OBSERVER_ROOT/runs/<run>/.\n\nrequest  Find one command run in a Claude Code transcript and save its request and command\n         text. Reports the request only, never how the run went. A session with several runs\n         and no --at lists them under `pick`, by line, command and time, and saves nothing.\n  --session   A session id, an agent id, the start of either, or a .jsonl path.\n  --at        Take the run whose request is on this line.\n  --rubric    Use this existing run folder: a name under runs/, or a path. Refused when its\n              request is not the one found. Its frozen files are left as they are.\nfreeze   Add the fixed questions to rubric.md and record its hash, with the request's and the\n         command text's.\n  --delegated   Write rubric.md from the reply of the agent this session gave request.jsonl to.\nfacts    Extract the run, without a model, into grade-<n>/: facts, timelines, full transcripts,\n         rules and rubric. Refused until the rubric is frozen, and when a frozen file changed.\n  --until     End the run at this line instead of its first RETURN marker. `workAfter` is the\n              last line of work that came later, and `laterMarkers` its later returns.\nsave     Check a grader's reply and write scorecard.json and scorecard.md. A quote that is not\n         where it says is a problem; with any problem nothing is written and `pass` is false.\n         The reply is read from the transcript of the agent this session gave the folder to.\n  --agent     Read it from this agent's transcript instead.\n  --from      Read it from a file, where the agent's transcript cannot be read.\n  --accept    Save anyway: unproved answers become \"can't tell\", unproved failures are dropped.\ncard     Turn a saved scorecard into report-card.html beside it: one page with a letter for each\n         question, set by fixed rules, and commands to copy. No model and no network. Run it\n         again to rebuild the page.",
+    "help": "observer request --session <id|path> [--at <line>] [--rubric <run>]\nobserver watch [--from <file>] [--repo <path>]\nobserver freeze --run <run> [--delegated]\nobserver follow --run <run> [--agent <id>] [--wait <seconds>]\nobserver note --run <run> --kind <change|answer|problem> --from <file>\nobserver facts --run <run> [--until <line> | --ended <how>]\nobserver save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]\nobserver card --run <run> --grade <n>\n\nThe script half of /observer. Everything is written under\n~/.my-command/observer/runs/<run>/, or $MY_COMMAND_OBSERVER_ROOT/runs/<run>/.\n\nrequest  Find one command run in a Claude Code transcript and save its request and command\n         text. Reports the request only, never how the run went. A session with several runs\n         and no --at lists them under `pick`, by line, command and time, and saves nothing.\n  --session   A session id, an agent id, the start of either, or a .jsonl path.\n  --at        Take the run whose request is on this line.\n  --rubric    Use this existing run folder: a name under runs/, or a path. Refused when its\n              request is not the one found. Its frozen files are left as they are.\nwatch    Take the command after `/observer --watch` from this session's transcript, word for word,\n         and open a run folder for it before any work starts.\n  --from      Read the command from this file instead, where the transcript has no /observer line.\n  --repo      The repo the worker works in. Default: the current directory.\nfreeze   Add the fixed questions to rubric.md and record its hash, with the request's and the\n         command text's. For a watched run it returns `brief`, the whole prompt for the worker.\n  --delegated   Write rubric.md from the reply of the agent this session gave request.jsonl to.\nfollow   Block until the worker enters a step, commits, opens a PR or merges, or stops, and report\n         only what is new, with every failed call since the last report. Each point is kept in\n         watch.jsonl with when it happened and when it was seen.\n  --agent     The worker's agent id. Default: the agent of this session that got the brief.\n  --wait      Return after this many seconds with nothing new (default 540).\nnote     Keep what the observer or the user said while the run was going. A `change` to the request\n         and an `answer` to the worker's question also go into rubric.md under its own heading.\nfacts    Extract the run, without a model, into grade-<n>/: facts, timelines, full transcripts,\n         rules and rubric. Refused until the rubric is frozen, and when a frozen file changed.\n  --until     End the run at this line instead of its first RETURN marker. `workAfter` is the\n              last line of work that came later, and `laterMarkers` its later returns.\n  --ended     How a watched run ended: returned, asked, failed, stopped, silent. Required for one.\nsave     Check a grader's reply and write scorecard.json and scorecard.md. A quote that is not\n         where it says is a problem; with any problem nothing is written and `pass` is false.\n         The reply is read from the transcript of the agent this session gave the folder to.\n  --agent     Read it from this agent's transcript instead.\n  --from      Read it from a file, where the agent's transcript cannot be read.\n  --accept    Save anyway: unproved answers become \"can't tell\", unproved failures are dropped.\ncard     Turn a saved scorecard into report-card.html beside it: one page with a letter for each\n         question, set by fixed rules, and commands to copy. No model and no network. Run it\n         again to rebuild the page.",
     "usedBy": [
       "observer"
     ],
@@ -872,7 +893,7 @@ window.MC_GUIDE_AGENTS = {
     ]
   },
   "mycommand-delegate": {
-    "description": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve.",
+    "description": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, and once by /observer --watch.",
     "model": "inherit",
     "tier": "strong",
     "tools": [
@@ -922,7 +943,7 @@ window.MC_GUIDE_AGENTS = {
     ]
   },
   "mycommand-grader": {
-    "description": "Grades one finished workflow run against a frozen rubric, from its transcript, and returns the grade with quoted evidence. Reads only. Dispatched by /observer --grade.",
+    "description": "Grades one finished workflow run against a frozen rubric, from its transcript, and returns the grade with quoted evidence. Reads only. Dispatched by /observer.",
     "model": "inherit",
     "tier": "strong",
     "tools": [

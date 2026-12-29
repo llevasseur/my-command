@@ -11,11 +11,13 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 - **`/observer --grade <session>` checks how a finished run really did.** It writes a rubric from the original request, and a separate read-only agent answers seven fixed questions from the transcript, with a quote for each. A claim the run never backed up shows as a failure. Problems the repo or MyCommand caused are listed apart. The scorecard stays on your machine and nothing is changed for you. See [observer](docs/features/observer.md).
 - **`/observer --grade` now ends with a report card page.** It shows an overall letter and one for each question, with the evidence behind it. Code sets the letters by fixed rules, and a problem the repo, MyCommand or the machine caused never lowers one. Tick the suggestions you want, choose how to run them, and copy one command per repo. See [observer](docs/features/observer.md).
+- **`/observer --watch <command>` runs a command and grades it.** It fixes what will be checked before the work starts, gives your command word for word to a separate worker, and tells you as each step, commit, PR or merge happens. When the worker ends, a fresh agent grades it and you get the report card. It does not steer the worker. A worker that stops to ask, fails or goes silent is graded on what it did. See [observer](docs/features/observer.md).
 - **`/correct` turns a repeated mistake into a check.** Describe the mistake, or let it find ones that happened at least twice in git history, PR review comments and `AGENTS.md`. It applies the strongest fix that works, proves the check fails on the mistake and passes on the default branch, and opens a PR. It needs no claude-proxy. See [correct](docs/features/correct.md).
 - **`/task-bootstrap` writes a feature map.** `docs/verify/features/` says how to reach, drive and prove each main feature, and every file is followed twice in the running app first. On a repo that already has a bootstrap, run it again to add only the map. See [task-bootstrap](docs/features/task-bootstrap.md#the-feature-map).
 
 ### Changed
 
+- **`/observer` checks more of a final report.** Every statement of fact counts, not only claims that something was tested, and each number is listed for the grader with the nearest result. It also reads script edits, tests in a shell loop, browser scripts, resumed agents and CI results from T3 Code correctly.
 - **`/verify` and `/task` use the feature map.** The verifier gets the files that match the change, and `/task` updates them in the same PR when a feature changes. A repo without a map is verified as before. See [verify](docs/features/verify.md#the-feature-map).
 
 ## 2026-12-23
