@@ -1000,7 +1000,7 @@ const EDGES = [
   {"id":"e_verifier","from":"task","to":"verifier","label":"Agent / SendMessage"},
   {"id":"e_fin","from":"task","to":"finisher","label":"Agent: /clean + /pr"},
   {"id":"e_pr","from":"finisher","to":"prverb","label":"pr --body-file"},
-  {"id":"e_gh","from":"prverb","to":"gh","label":"push, publish"},
+  {"id":"e_gh","from":"prverb","to":"gh","label":"push"},
 ];
 const STEPS = [
   {"t":"The run reads live git state","b":"Before any tool call, \u003ccode>/task\u003c/code> lists its steps in the todo list, with the closing turn as its own last item. Then \u003ccode>my-command-tools state\u003c/code> reports the branch, the default branch and the base. Every workspace decision uses that live state, not the session’s startup snapshot. \u003ccode>STEP 0/8\u003c/code> comes first only when \u003ccode>--add\u003c/code> names extra commands.","nodes":["task","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/task add a dark-mode toggle to the settings page","status":"STEP 1/8"},"code":{"f":"md","m":["Decide where the work happens"]},"claim":{"kind":"code","ref":"src/commands/task.md:42"}},

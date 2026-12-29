@@ -230,7 +230,20 @@ window.MC_GUIDE_COMMANDS = {
         "title": "Sweep, /clean, then /pr"
       }
     ],
-    "flags": [],
+    "flags": [
+      [
+        "`--here` / `-h`",
+        "work on the current branch; no worktree."
+      ],
+      [
+        "`--base <branch>`",
+        "branch off `<branch>` instead of the default branch, and target the PR at it."
+      ],
+      [
+        "`--draft` / `-d`",
+        "open the PR as a draft (passed to `/pr`)."
+      ]
+    ],
     "walkthrough": "walkthroughs/correct.html"
   },
   "cp": {
@@ -1262,7 +1275,20 @@ window.MC_GUIDE_COMMANDS = {
         "title": "Changelog, then /clean and /pr"
       }
     ],
-    "flags": [],
+    "flags": [
+      [
+        "`--here` / `-h`",
+        "work on the current branch; no worktree."
+      ],
+      [
+        "`--base <branch>`",
+        "branch the worktree off `<branch>` instead of `main`."
+      ],
+      [
+        "`--draft` / `-d`",
+        "open the PR as a draft (passed to `/pr`)."
+      ]
+    ],
     "walkthrough": "walkthroughs/task-bootstrap.html"
   },
   "teach": {

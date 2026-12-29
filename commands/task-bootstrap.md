@@ -16,7 +16,9 @@ The `<command-args>` block above: parse leading flags off the front; anything el
 Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
 <!-- /include-block -->
 
-## Flags (where the work happens — mirrors /my-command:task)
+## Flags
+
+Where the work happens, as in `/my-command:task`.
 
 - `--here` / `-h` — work on the current branch; no worktree.
 - `--base <branch>` — branch the worktree off `<branch>` instead of `main`.

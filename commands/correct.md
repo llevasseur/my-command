@@ -16,7 +16,9 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 
 Inside T3 Code (this session can call `mcp__t3-code__*` tools), run `my-command-tools section t3-host` before Step 1 and follow it alongside this command.
 
-## Flags (where the work happens, as in /my-command:task)
+## Flags
+
+Where the work happens, as in `/my-command:task`.
 
 - `--here` / `-h` — work on the current branch; no worktree.
 - `--base <branch>` — branch off `<branch>` instead of the default branch, and target the PR at it.

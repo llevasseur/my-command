@@ -30,7 +30,7 @@
     "walkthrough": "78a1451bf12f"
   },
   "correct": {
-    "command": "342c178a5eb0",
+    "command": "e5d2749804b7",
     "skill": "87d70ce92c6e",
     "doc": "348890bf4251",
     "walkthrough": "9b769bf01163"
@@ -165,10 +165,10 @@
     "command": "88e9bfd03392",
     "skill": "4565eba23fa1",
     "doc": "941796b74c84",
-    "walkthrough": "8cf0975400b1"
+    "walkthrough": "f38847d8115c"
   },
   "task-bootstrap": {
-    "command": "3460befb3f4e",
+    "command": "edcb2f6e9ec6",
     "skill": "30f4f42dd756",
     "doc": "949030d0da1b",
     "walkthrough": "3841dbef122b"
