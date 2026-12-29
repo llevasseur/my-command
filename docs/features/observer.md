@@ -176,7 +176,8 @@ grader confirmed is suggested after one run. Anything else seen once is a note. 
 hold different mistakes, so each run's own words are listed. Nothing is run for you.
 
 **Before and after a version change.** `--report` tells versions of a command apart by the text that
-ran, and shows how many runs failed each question on each side. It averages nothing. With fewer
+ran, and shows how many runs failed each question on each side, and how many of those the agent did
+not cause. It averages nothing. With fewer
 than five settled answers on a side it says that there are too few runs to conclude anything. It
 names what else changed, such as the model or the grading rules.
 
@@ -187,7 +188,8 @@ Scorecards that cannot be read, and older ones without a needed field, are left 
 and a reason.
 
 **Your own answers.** `--mine` prints the seven questions and nothing the grader said. You reply in
-your own words, such as `1 pass` or `2 fail it never ran the tests`. A script reads the answers
+your own words, a line for each, such as `1 pass` or `2 fail it never ran the tests`. When a line
+cannot be read for certain, nothing is saved and you are asked to send them again. A script reads the answers
 from what you typed, so none of them passes through the agent, and saves them beside the scorecard,
 which never changes. Where it cannot read the conversation, the agent copies your words into a file,
 and the saved answers are marked as such. You also say whether you had already seen the grader's answers, and answers given

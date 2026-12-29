@@ -202,5 +202,50 @@ test('where no transcript has the words, a file with them does', () => {
   assert.match(observer('mine', { run: 'one', save: true, from }).text, /1 from you/);
   assert.equal(JSON.parse(readFileSync(join(store, 'one', 'mine.jsonl'), 'utf8')).from, 'file');
   writeFileSync(from, '1 pass\n1 fail');
-  assert.throws(() => observer('mine', { run: 'one', save: true, from }), /two answers in one message/);
+  assert.throws(() => observer('mine', { run: 'one', save: true, from }), /send all their answers again/);
+  // A file does not make answers blind that came after the grade was shown.
+  graded('two');
+  session((t) => t.call('Bash', { command: 'my-command-tools observer card --run two --grade 1' }, '{}'));
+  writeFileSync(from, 'seen no\n1 pass');
+  assert.equal(observer('mine', { run: 'two', save: true, from }).seen, true);
+});
+
+test('the two folders of one run are one, also for whether the grade was seen', () => {
+  empty();
+  graded('watched');
+  const again = graded('graded-later');
+  writeFileSync(again, readFileSync(again, 'utf8').replace('agent-graded-later', 'agent-watched'));
+  const from = join(root, 'words.md');
+  writeFileSync(from, 'seen no\n1 pass');
+  session((t) => t.user('/task something else'));
+  assert.equal(observer('mine', { run: 'watched', save: true, from }).seen, false);
+  assert.equal(observer('mine', { run: 'graded-later' }).answeredBefore, true);
+  assert.equal(observer('mine', { run: 'graded-later', save: true, from }).seen, true);
+});
+
+test('answers typed for the next run are not taken for this one', () => {
+  empty();
+  graded('one');
+  graded('two');
+  session((t) => {
+    asks(t, 'one');
+    asks(t, 'two').user('1 fail\nseen no');
+  });
+  assert.throws(() => observer('mine', { run: 'one', save: true }), /typed no answer yet/);
+  assert.equal(observer('mine', { run: 'two', save: true }).saved, true);
+});
+
+test('the arguments written into a command text do not make it another version', () => {
+  empty();
+  for (const [name, args] of [
+    ['one', '-t a'],
+    ['two', '-t b'],
+  ]) {
+    graded(name);
+    writeFileSync(join(store, name, 'grade-1', 'command.md'), `Parse \`${args}\`.\n`);
+    writeFileSync(join(store, name, 'grade-1', 'request.md'), `/ship ${args}\n`);
+  }
+  assert.match(observer('report').text, /Only one version ran/);
+  writeFileSync(join(store, 'two', 'grade-1', 'command.md'), 'Read `-t b`.\n');
+  assert.match(observer('report').text, /too few runs to conclude anything/);
 });

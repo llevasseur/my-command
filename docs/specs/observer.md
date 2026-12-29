@@ -310,8 +310,9 @@ says how many of those there are.
   category apart.
 
 **Versions** of a command are told apart by a hash of the command text kept in the grade folder, or
-by the hash in the scorecard. For each question the report gives how many runs failed it, of how
-many, with `can't tell` and passes after steering beside that. A question is compared only with five
+by the hash in the scorecard. Arguments that the harness wrote into the text do not make another
+version. For each question the report gives how many runs failed it, of how
+many, with `can't tell`, passes after steering and failures the agent did not cause beside that. A question is compared only with five
 settled answers or more on both sides. That limit is a plain rule and not a test of significance, so
 the report calls the figures counts and not proof. It names what else differs between the two sides:
 the repo, the models, the grading rules, or whether the run could be steered.
@@ -328,10 +329,14 @@ counts for failures. A failure with an unknown category or cause is not matched.
   the session's transcript, such as `2 fail it never ran the tests`. The agent passes no answer. Where
   the host's transcript cannot be read, `--from` takes the user's words from a file, and the line in
   `mine.jsonl` says `file`.
+- **Nothing is guessed.** Each answer has its own line, or several bare ones are separated by commas.
+  When a line may hold an answer and cannot be read for certain, or a question has two answers in one
+  message, nothing is saved. Answers sent again replace that message.
 - **They are asked for blind.** Without `--save` the verb prints the request, the requirements and the
   questions, and nothing from a scorecard. The user says `seen yes` or `seen no`. An answer counts as
   seen anyway when this session has shown the grade, or when the user has answered for the run before,
-  because saving shows the comparison.
+  in any of its folders, because saving shows the comparison. Where no transcript can be read, the
+  user's word is all there is.
 - **The scorecard never changes.** The user's newest answer to a question counts, with its own `seen`.
 - **Agreement** is counted over answers that are `pass` or `fail` on both sides, and apart for blind
   and seen answers. `can't tell` from the grader, the user or both is neither agreement nor

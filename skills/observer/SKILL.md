@@ -35,7 +35,7 @@ None of the steps below runs. Run `my-command-tools observer report` and give it
 None of the steps below runs. **The answers are the user's.** Never fill one in, guess it, or hint at one, and do not open or mention the scorecard, the report card, or the grader's answers before theirs are saved.
 
 1. Run `my-command-tools observer mine --run <run>`, give its `text` as an ordinary message, and wait for the reply. Where the user cannot answer, say that nothing was recorded and stop.
-2. Write the reply, word for word, to a file outside the repository, and run `my-command-tools observer mine --run <run> --save --from <file>`: the verb cannot read this host's transcript. When it says that something is missing or answered twice, ask the user for that and save again. When this conversation has already shown the grader's answers, tell the user that `seen yes` is the true answer.
+2. Write the reply, word for word, to a file outside the repository, and run `my-command-tools observer mine --run <run> --save --from <file>`: the verb cannot read this host's transcript. When it saves nothing, ask the user for what it names and save again. Never correct or split up a line yourself. When this conversation has already shown the grader's answers, tell the user that `seen yes` is the true answer.
 3. Give the `text` it returns, whole and unchanged. It keeps `can't tell` apart from a disagreement. Do not say who is right unless asked. The scorecard never changes. Then close the run.
 
 ## Step 1 — Find the run

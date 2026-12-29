@@ -53,7 +53,8 @@ const REPO_CAN_CHECK = new Set(['rule-broken', 'repeated-failure']);
  *   confirmed?: boolean, next?: string | null}} Seen
  * @typedef {{type: string, category: string, cause: string, runs: string[], of: number,
  *   kinds: Record<Kind, number>, seen: Seen[], next: string | null, do: string}} Group
- * @typedef {{fail: number, cantTell: number, steered: number, of: number}} Count
+ * @typedef {{fail: number, notAgent: number, cantTell: number, steered: number, of: number}} Count failures that the
+ *   agent did not cause are in both `fail` and `notAgent`
  * @typedef {{version: string, firstRun: string, runs: string[], questions: Record<string, Count>,
  *   letters: Record<string, number>}} Version
  * @typedef {{from: string, to: string, runs: [number, number], enough: number[], tooFew: number[],
@@ -175,12 +176,13 @@ const UNSETTLED = 'The cause was not settled, so find it first. ';
  * @returns {{next: string | null, do: string}}
  */
 function nextStep(category, cause, seen) {
+  const wording = seen.some((s) => s.next === '/ab');
   if (cause === 'environment') {
     return { next: null, do: 'Fix it on the machine or with the outside service: no repo holds it.' };
   }
   const first = cause === CANT_TELL ? UNSETTLED : '';
   const oneRepo = unique(seen.map((s) => s.repo)).length === 1;
-  if (cause === 'repo') {
+  if (cause === 'repo' && !wording) {
     return { next: '/correct', do: `Run \`/correct\` in ${reposOf(seen)}, so that the repo checks for it.` };
   }
   if (cause !== 'command' && REPO_CAN_CHECK.has(category) && oneRepo) {
@@ -294,11 +296,16 @@ const valuesOf = (runs, of) =>
     .sort()
     .join();
 
+/** Whether everything that failed a question was caused by the repo, MyCommand or the machine. @param {Record<string, any>} card @param {number} id */
+const excused = (card, id) =>
+  gradeCard(card).questions.some((q) => q.id === id && q.external.length > 0 && q.letter === 'A');
+
 /** @param {Run[]} runs @param {number} id @returns {Count} */
 function countOf(runs, id) {
   const given = runs.flatMap((r) => answersOf(r.card)[id] ?? []);
   return {
     fail: given.filter((a) => a.answer === 'fail').length,
+    notAgent: runs.filter((r) => answersOf(r.card)[id]?.answer === 'fail' && excused(r.card, id)).length,
     cantTell: given.filter((a) => a.answer === CANT_TELL).length,
     steered: given.filter((a) => a.answer === 'pass' && a.steered).length,
     of: given.length,
@@ -376,38 +383,104 @@ export function versionsOf(runs) {
   return { commands, leftOut };
 }
 
+const GIVEN = "(?:q(?:uestion)?\\s*)?([1-7])\\s*[.):=-]?\\s*(pass|fail|can['’]?t tell|cannot tell|\\?)(?![\\w-])";
+const ANSWER = new RegExp(`^${GIVEN}`, 'i');
+const ONLY_ANSWER = new RegExp(`^${GIVEN}[.!]?$`, 'i');
+const SEEN_LINE = /^seen\s*[:=]?\s*(yes|no)[.!]?$/i;
+/** A second answer inside a reason. It could be either, so the line is not read. */
+const ANOTHER = new RegExp(`(?:^|[,;.]\\s*|\\band\\s+)${GIVEN}`, 'i');
+/** A line that may be meant as an answer, though it is not written as one. */
+const MEANT = new RegExp(`^(?:(?:q(?:uestion)?\\s*)?\\d|seen\\b|all\\b)|${GIVEN}|\\d.*\\b(?:pass|fail)`, 'i');
+
 /**
- * The answers in the user's own words, such as `2 fail it never ran the tests`, on a line each or
- * separated by commas, and `seen yes` or `seen no`.
+ * The answers in one message of the user: a line for each, such as `2 fail it never ran the tests`,
+ * or several bare ones with commas, and `seen yes` or `seen no`. A line that may hold an answer and
+ * cannot be read for certain goes under `unread`, and is never guessed at.
  * @param {string} text
  */
 export function parseMine(text) {
-  const found = [
-    ...text.matchAll(
-      /(?:^|[\n,;])[ \t]*(?:[-*][ \t]+)?(?:(seen)[ \t]*[:=]?[ \t]*(yes|no)|(?:q(?:uestion)?[ \t]*)?([1-7])[ \t]*[.):=-]?[ \t]*(pass|fail|can['’]?t tell|cannot tell|\?))(?![\w-])/gi,
-    ),
-  ];
   /** @type {Mine['answers']} */
   const answers = {};
   /** @type {string[]} */
   const twice = [];
+  /** @type {string[]} */
+  const unread = [];
   /** @type {boolean | null} */
   let seen = null;
-  for (const [i, m] of found.entries()) {
-    if (m[1]) {
-      seen = m[2].toLowerCase() === 'yes';
+  let last = '';
+  /** @param {RegExpMatchArray} m @param {string} why */
+  const keep = (m, why) => {
+    if (answers[m[1]]) twice.push(m[1]);
+    const said = m[2].toLowerCase();
+    answers[m[1]] = { answer: ANSWERS.includes(said) ? said : CANT_TELL, why };
+    last = m[1];
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw
+      .replace(/\s+/g, ' ')
+      .replace(/^ ?(?:[-*] )?/, '')
+      .trim();
+    if (!line) continue;
+    const parts = line.split(/[,;]/).flatMap((part) => part.trim() || []);
+    if (parts.every((part) => ONLY_ANSWER.test(part) || SEEN_LINE.test(part))) {
+      for (const part of parts) {
+        const m = part.match(ONLY_ANSWER);
+        if (m) keep(m, '');
+        else seen = /yes/i.test(part);
+      }
       continue;
     }
-    if (answers[m[3]]) twice.push(m[3]);
-    const said = m[4].toLowerCase();
-    const why = text
-      .slice((m.index ?? 0) + m[0].length, found[i + 1]?.index)
-      .replace(/^[\s.,:;—–-]+/, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    answers[m[3]] = { answer: ANSWERS.includes(said) ? said : CANT_TELL, why };
+    const m = line.match(ANSWER);
+    const why = m ? line.slice(m[0].length).replace(/^[\s.,:;—–-]+/, '') : '';
+    if (m && !ANOTHER.test(why)) keep(m, why);
+    else if (MEANT.test(line)) unread.push(line);
+    else if (last) answers[last].why = `${answers[last].why} ${line}`.trim();
   }
-  return { answers, seen, twice };
+  return { answers, seen, twice, unread };
+}
+
+/**
+ * What the user's messages say together. A message with a problem is dropped with all before it once
+ * a later one holds an answer, so sending the answers again is always enough.
+ * @param {string[]} texts in the order they were typed
+ */
+export function readMine(texts) {
+  const parsed = texts.map(parseMine);
+  const bad = parsed.map((p) => p.twice.length > 0 || p.unread.length > 0).lastIndexOf(true);
+  const after = parsed.slice(bad + 1);
+  const replaced = after.some((p) => Object.keys(p.answers).length > 0);
+  const used = replaced || bad === -1 ? after : [];
+  /** @type {Mine['answers']} */
+  const answers = Object.assign({}, ...used.map((p) => p.answers));
+  const seen = used.flatMap((p) => (p.seen === null ? [] : [p.seen])).pop() ?? null;
+  const { twice, unread } = parsed[bad] ?? { twice: [], unread: [] };
+  return replaced ? { answers, seen, twice: [], unread: [] } : { answers, seen, twice, unread };
+}
+
+/**
+ * Whether two command texts differ only in the arguments of each run, which the harness writes into
+ * a text that names them.
+ * @param {{text: string, args: string}} a @param {{text: string, args: string}} b
+ */
+export function sameCommand(a, b) {
+  let i = 0;
+  let j = 0;
+  for (;;) {
+    let same = 0;
+    while (i + same < a.text.length && a.text[i + same] === b.text[j + same]) same += 1;
+    if (i + same === a.text.length && j + same === b.text.length) return true;
+    // The arguments can start alike, so look for where they begin at or before the difference.
+    let back = 0;
+    while (
+      back <= same &&
+      !(a.text.startsWith(a.args, i + same - back) && b.text.startsWith(b.args, j + same - back))
+    ) {
+      back += 1;
+    }
+    if (back > same || a.args === b.args) return false;
+    i += same - back + a.args.length;
+    j += same - back + b.args.length;
+  }
 }
 
 /** @typedef {'agree' | 'differ' | 'graderCantTell' | 'youCantTell' | 'bothCantTell'} Outcome */
@@ -506,7 +579,12 @@ const groupLines = (g) => [
 /** @param {Count} c */
 const failed = (c) =>
   c.of
-    ? [`${c.fail} of ${c.of}`, c.cantTell ? `${c.cantTell} ?` : '', c.steered ? `${c.steered} after steering` : '']
+    ? [
+        `${c.fail} of ${c.of}`,
+        c.notAgent ? `${c.notAgent} not the agent's` : '',
+        c.cantTell ? `${c.cantTell} ?` : '',
+        c.steered ? `${c.steered} after steering` : '',
+      ]
         .filter(Boolean)
         .join(', ')
     : 'no answer';
@@ -628,7 +706,7 @@ export function historyOf(saved, mine, more) {
     '',
     '## Versions of each command',
     '',
-    `How many runs failed each question, by the command text that ran. \`?\` is can't tell. The questions: ${IDS.map((id) => `${id} ${labelOf(id)}`).join(', ')}.`,
+    `How many runs failed each question, by the command text that ran. "Not the agent's" is how many of those failures the repo, MyCommand or the machine caused. \`?\` is can't tell. The questions: ${IDS.map((id) => `${id} ${labelOf(id)}`).join(', ')}.`,
     ...(versions.commands.length ? versions.commands.flatMap(commandLines) : ['', 'None.']),
     ...(versions.leftOut.length
       ? ['', `Left out here: ${many(versions.leftOut.length, 'run')}, ${reasons(versions.leftOut)}.`]
