@@ -317,6 +317,8 @@ delete. So a squash-merged branch is deleted and reported as `squash-merged` wit
 its PR number, an auto-deleted remote is reported `already-absent` with `pass:
 true`, and the only refusal left is `not-merged` — no merged PR and no containing
 history, which is the one case where the commits really do exist nowhere else.
+A branch whose tip is already on the remote's default branch, such as an empty one
+`/task` never pushed, is deleted as `merged` even when the local default branch is behind.
 A branch a worktree still holds is refused as `checked-out`, naming the path.
 `--keep-local` and `--keep-remote` each skip their half.
 

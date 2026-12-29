@@ -2466,6 +2466,23 @@ test('cleanup forces a squash-merged branch on the PR, not on the refusal', () =
   });
 });
 
+test('cleanup deletes an empty branch cut from a remote default the local one is behind', () => {
+  const { dir, git } = repo();
+  git(['checkout', '-qb', 'chore/empty']);
+  writeFileSync(join(dir, 'e.ts'), 'export const e = 1;\n');
+  git(['add', 'e.ts']);
+  git(['commit', '-qm', 'e']);
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  git(['checkout', '-q', 'main']);
+
+  withGh('[]', () => {
+    const r = cleaned(cleanup(ctx(dir, [], { branch: 'chore/empty', 'keep-remote': true })));
+    assert.equal(r.cleaned[0].local.deleted, true);
+    assert.equal(r.cleaned[0].local.reason, 'merged');
+    assert.equal(r.pass, true);
+  });
+});
+
 test('cleanup refuses a branch whose work landed nowhere', () => {
   // Without a merged PR the refusal is the right answer: those commits exist only here.
   const { dir, git } = repo();
