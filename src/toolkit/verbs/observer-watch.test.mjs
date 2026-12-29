@@ -513,6 +513,17 @@ test('the hooks are told which agent is watched, and only until the run is close
   assert.equal(existsSync(path), false);
 });
 
+test('the next run clears what a crashed one left for the hooks, and leaves a live one', () => {
+  const { session } = open('/ship wrap it');
+  const active = join(String(process.env.MY_COMMAND_OBSERVER_ROOT), 'active');
+  const crashed = join(active, 'crashed-session', 'watch-ship-1.json');
+  mkdirSync(join(active, 'crashed-session'));
+  writeFileSync(crashed, '{}');
+  age(crashed, 61);
+  observer('watch', { from: file('/other wrap it') });
+  assert.deepEqual(readdirSync(active), [session]);
+});
+
 test('a refused destructive call is told to the observer, and the words match the hook', () => {
   const hook = readFileSync(new URL('../../hooks/lib/observed.mjs', import.meta.url), 'utf8');
   assert.ok(hook.includes(`'${STOPPED}'`));

@@ -14,6 +14,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -400,10 +401,10 @@ function keepWatching(dir, what) {
 function sweepWatching() {
   const active = join(dirname(runsDir()), 'active');
   for (const session of existsSync(active) ? readdirSync(active) : []) {
-    for (const name of readdirSync(join(active, session))) {
-      const path = join(active, session, name);
-      if (Date.now() - statSync(path).mtimeMs > DAY_MS) rmSync(path, { force: true });
-    }
+    const names = readdirSync(join(active, session));
+    const old = names.filter((name) => Date.now() - statSync(join(active, session, name)).mtimeMs > STALE_MS);
+    for (const name of old) rmSync(join(active, session, name), { force: true });
+    if (old.length && old.length === names.length) rmdirSync(join(active, session));
   }
 }
 
@@ -631,7 +632,8 @@ function keepCommand(dir, start) {
   return name ? join(dir, name) : null;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** As long as the hooks heed one: `WATCHED_MS` in `src/hooks/lib/observed.mjs`. */
+const STALE_MS = 60 * 60 * 1000;
 /** An observer that steers hears from a busy worker this often, with or without a new point. */
 const HEAR_MS = 2 * 60 * 1000;
 
