@@ -66,10 +66,10 @@
     "walkthrough": "dd61b4d73859"
   },
   "god": {
-    "command": "bdb8207d23f5",
-    "skill": "fca82d6c87ce",
-    "doc": "89d3a54c181d",
-    "walkthrough": "d558ad4c45d8"
+    "command": "52f60bb12237",
+    "skill": "673bdf08b5a6",
+    "doc": "22019799022b",
+    "walkthrough": "dffc8271d705"
   },
   "health": {
     "command": "20d241d7aad7",
@@ -220,8 +220,8 @@
     "walkthrough": "9c7609c8a954"
   },
   "tools/worktree": {
-    "source": "ad886bb151fa",
-    "walkthrough": "36c6827e3ef7"
+    "source": "83f1eb9e9126",
+    "walkthrough": "fa567e16f1cb"
   },
   "trim": {
     "command": "6bf94db56684",

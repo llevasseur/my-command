@@ -31,7 +31,7 @@ Owned here:
 - `--auto` — don't wait on CI. Enable auto-merge and finish; the `main` pull is skipped and the PR is reported as queued.
 - `--fix <n>` — auto-repair rounds spent on red CI. Default `1`; `0` disables repair.
 - `--no-review` — skip Step 3.5.
-- `--defer-checks` — skip Step 8 and return as soon as the PR is merged and the merge target is pulled. The report gives the merge commit and says the claims and the deploy are not checked yet. Set by a command that dispatches this run as one of its units and runs both checks itself, not typed.
+- `--defer-checks` — skip Step 8 and return as soon as the PR is merged and the merge target is pulled. The report gives the merge commit and says the claims and the deploy are not checked yet. Step 8.5 still runs. Set by a command that dispatches this run as one of its units and runs both checks itself, not typed.
 - `--draft` / `-d` — **rejected**: a draft can't merge. Stop and say to use `/my-command:task -d` instead.
 - Anything not a recognized flag is task criteria.
 
@@ -141,13 +141,13 @@ The merge steps are where this pipeline's failed shell calls concentrate, and al
 - Otherwise → `gh pr merge <number> --<method>`; record as **merged**.
   - Rejected for pending required checks → re-run the same command **with `--auto`** and record as queued.
   - Rejected as **not mergeable** (the merge target moved) → back to Step 4 once, then retry. Twice in a row means a human is needed — stop and report.
-- Then delete the merged branch, in its own call: `my-command-tools cleanup --branch <branch>`, which settles the local and remote halves together. Skip it for a **queued** PR — nothing has landed yet.
+- Then delete the merged branch, in its own call: `my-command-tools cleanup --branch <branch>`, which settles the local and remote halves together. Skip it for a **queued** PR — nothing has landed yet. `local.reason: "checked-out"` is expected while a worktree holds the branch: leave both for Step 8.5, because later steps still need the checkout.
 
 ## Step 7 — Pull the merge target
 
 Skip for a **queued** PR — nothing has landed; say so in the report instead.
 
-In the **main checkout** recorded in Step 1 (not a worktree — `/my-command:task` removed the one it made), acting on the merge target resolved in Step 1 — the default branch, or `<branch>` under `--into`:
+In the **main checkout** recorded in Step 1 (never a worktree), acting on the merge target resolved in Step 1 — the default branch, or `<branch>` under `--into`:
 
 1. `git checkout <merge target>`
 2. `git pull --ff-only origin <merge target>` — if the fast-forward fails, stop and report; the local merge target has diverged and needs a human.
@@ -159,7 +159,7 @@ Under `--here` this leaves you on the merge target rather than the branch you st
 
 **Skip this step with `--defer-checks`.** Otherwise it runs for every outcome once Step 2 has started: merged, queued, stopped, or no change.
 
-**First draft the report** Step 9 describes, and save it with `Write` as `~/.my-command/claims/<repo>-<PR number, or the branch with - for />.md`. Leave the deploy out of the draft, and call nothing live in it.
+**First draft the report** Step 9 describes, and save it with `Write` as `~/.my-command/claims/<repo>-<PR number, or the branch with - for />.md`. Leave the deploy and Step 8.5's worktree out of the draft, and call nothing live in it.
 
 ### The claims
 
@@ -194,14 +194,31 @@ Skip it in one line for a queued PR, or when nothing merged. Otherwise send `my-
 
 `matched` names what the verb took for the deploy. When that is not one, or the workflow that deploys is not named for it, run the call once more with `--workflow <file>`, or report the deploy as not checked.
 
+## Step 8.5 — Remove this run's worktree
+
+This is the last action before the report, because the session may be running inside the folder it removes. Finish every other call first, `unwatch_pull_request` included. Take the first case that fits, and name it in the report:
+
+1. **Nothing merged** (queued for auto-merge, stopped before the merge, or no change) → the worktree stays.
+2. **The checkout is the caller's**: it came in with `--worktree <path>`, or another command started this run with the `Skill` or `Agent` tool and this run's checkout still stands → it stays, because that command may still need it.
+3. **No worktree holds the branch** in `git worktree list`: `/my-command:task` removed its own, or this was `--here` in the main checkout → nothing to remove.
+4. **Otherwise remove it**, a T3 Code worktree included. Send this as **one** Bash call, since the session's own folder is gone once the first command returns:
+
+   ```bash
+   cd <main checkout> && my-command-tools worktree end --branch <branch> && my-command-tools cleanup --branch <branch> --keep-remote
+   ```
+
+   `worktree end` stops what still runs out of the worktree, such as a dev server, and leaves this session running. It accepts a branch GitHub already deleted when `HEAD` is the merged PR's final commit. `cleanup` then deletes the local branch; Step 6 settled the remote one.
+
+**A refusal is final:** uncommitted changes, a later commit, or a PR it could not read. The worktree stays, and the report gives its path and the verb's reason. Never add `--force`.
+
 ## Step 9 — Report
 
-One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/my-command:review` found, what was applied, and each rejected finding with its reason (or clean, skipped, or **unreviewed** and why); whether `/my-command:mc` ran and on which files; CI green first try or the repair rounds spent, or, with no CI, the commit the full local sweep passed on; `/my-command:task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; how many claims were checked and corrected, or that they were not checked and why; the deploy; a T3 Code worktree that still stands, with its path, because T3 does not remove it with the thread and I have to remove it by hand; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
+One concise summary. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include --> It covers: branch and PR number/URL; the merge target, named, and whether the PR had to be retargeted onto it; what `/my-command:review` found, what was applied, and each rejected finding with its reason (or clean, skipped, or **unreviewed** and why); whether `/my-command:mc` ran and on which files; CI green first try or the repair rounds spent, or, with no CI, the commit the full local sweep passed on; `/my-command:task`'s verify verdict with its tier and round count, or that verify was skipped, and **merged red** when a red verdict merged, since the verdict is advisory and CI alone decides the merge; how many claims were checked and corrected, or that they were not checked and why; the deploy; the worktree, as removed or as still standing with its path and the Step 8.5 case that kept it, and for a removed T3 Code worktree, that another message in this thread can bring the folder and the branch back; and the outcome — ✅ merged into the merge target and pulled, ⏳ queued for auto-merge, or 🔴 stopped with the reason and the PR left open. On a no-change run: no PR was opened, and what established that.
 
 ## Notes
 
 - **No human in the loop is the point.** Never stop to confirm anything you have a defined path for — including the merge. Do stop for the four things with no safe automatic answer: an unresolvable `/my-command:mc` conflict, CI still red after the repair budget, a diverged local merge target, and a PR that isn't this run's.
-- **`/my-command:task` owns the branch, the commits, the PR, and the teardown.** This command adds only the last mile — never implement, commit, or clean up here.
+- **`/my-command:task` owns the branch, the commits, the PR, and the teardown of a worktree it made.** This command adds only the last mile — never implement or commit here, and remove a worktree only in Step 8.5.
 - Never commit or push to the merge target directly, never use `--admin`, never force-push.
 - <!-- include: shared/approval-own-call.md -->**A command that may need approval goes in its own Bash call** — `git fetch`, `git config`, and, as a narrow exception to the general rule to chain dependent mutations, branch-lifecycle operations such as checkout/switch, pull, remote-branch inspection, and local branch deletion. Folding one into an `&&` chain escalates approval to the whole compound command and costs a turn plus a retry. Put status output, pipes, and follow-up verification in separate read-only calls.<!-- /include -->
 - <!-- include: shared/classifier-refusal.md -->A classifier refusal is not evidence that repository protections should be weakened. Inspect the refused command first; when the intended operation is safe and the refusal looks incidental to the command's shape — an over-broad chain, pipe, or extra flag — retry only the smallest exact command, never an allowlisted Bash pattern or a permission-settings change. **The remedy is always the command's form, and the two common refused shapes each have one:** a chained read-only probe (`head <file>; ls -l <dir>`) is refused as one command and succeeds when reissued as the single bare command you actually needed, so drop the chain rather than the intent — and where the probe was reading a file, `Read` answers it with no shell to judge; a heredoc composing a file is refused wholesale inside an isolated worktree, which is exactly where these runs work, so compose it with `Write` and change it with `Edit` instead of reaching for a quoting trick. **One refusal in this family is correct and stays correct:** a probe that names a `.env` file is refused because of the file, not the shape, and no smaller form of it is the fix — never rewrite it, never allowlist it, and never work around it. If you need a value from `.env`, ask me to run the command myself with `! <command>`.<!-- /include -->

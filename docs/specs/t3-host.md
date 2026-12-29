@@ -67,6 +67,13 @@ because a handoff only cuts new ones. Teardown leaves a T3 worktree in place: th
 bound to it, and removing it would strand the thread. T3 does not remove it when the thread is
 deleted either, so the run reports its path as still there, to be removed by hand.
 
+**`/god` is the exception.** Once its PR is merged the checkout has no work left in it, so a `/god`
+the user typed removes the worktree and the local branch as its last action. One that another
+command started leaves them, because that command may still need the checkout. The thread stays tied
+to the removed folder. On PR #236 both the folder and the branch were back after the next message
+in the thread. T3 Code appears to have recreated them, which is not confirmed, so the report warns
+about it instead of promising they stay gone.
+
 ## `/verify`: hand off the browser, or replace the loop
 
 Two designs were compared, after driving T3's preview browser against a page served on a local
