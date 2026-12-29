@@ -165,7 +165,9 @@ tears the worktree down, and reports that the criteria were already satisfied â€
 no empty PR. Conditional criteria ("do X if it isn't already the case") therefore
 terminate without inventing edits. `worktree end` refuses a branch that was never pushed, so on
 this path alone, with a clean tree, teardown uses `--force` and deletes the empty branch. A
-worktree with a commit or any changed file stays.
+worktree with a commit or any changed file stays. On every path, `worktree end` also refuses
+uncommitted changes: `/task` commits the ones that belong to the work, or leaves the worktree and
+reports its path.
 
 **The report's claims are checked in Step 3,** after `/pr` and before the teardown. A fresh
 read-only agent compares the draft with a record of what the run's calls returned, and each claim

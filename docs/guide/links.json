@@ -66,10 +66,10 @@
     "walkthrough": "dd61b4d73859"
   },
   "god": {
-    "command": "bdb8207d23f5",
-    "skill": "fca82d6c87ce",
-    "doc": "89d3a54c181d",
-    "walkthrough": "d558ad4c45d8"
+    "command": "52f60bb12237",
+    "skill": "673bdf08b5a6",
+    "doc": "446c0ca3d1e0",
+    "walkthrough": "dffc8271d705"
   },
   "health": {
     "command": "20d241d7aad7",
@@ -168,9 +168,9 @@
     "walkthrough": "cadd59c4d55c"
   },
   "task": {
-    "command": "96a42e10ad35",
-    "skill": "cdd613e0d925",
-    "doc": "3d672caeaa85",
+    "command": "75f1fb6a018c",
+    "skill": "b34ab052e0b3",
+    "doc": "6597c4d79cb5",
     "walkthrough": "946488fd4f93"
   },
   "task-bootstrap": {
@@ -220,8 +220,8 @@
     "walkthrough": "9c7609c8a954"
   },
   "tools/worktree": {
-    "source": "ad886bb151fa",
-    "walkthrough": "36c6827e3ef7"
+    "source": "972d0eaab65b",
+    "walkthrough": "fa567e16f1cb"
   },
   "trim": {
     "command": "6bf94db56684",

@@ -2,7 +2,8 @@
 //
 // This verb does not move the caller's working directory: in Claude Code that is
 // EnterWorktree/ExitWorktree's job. `begin` prepares the checkout and hands back the
-// path to enter; `end` verifies the work is on origin before removing the local copy.
+// path to enter; `end` verifies the work is on origin, or in a merged PR, before removing
+// the local copy.
 // `end` also runs the repo's own `stop` from its run contract, then stops the processes
 // still running out of the worktree; `reap` is that second step alone, for the teardowns
 // ExitWorktree owns. `list` reports which of them have outlived their branch.
@@ -13,6 +14,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
+import { ghJson } from '../lib/gh.mjs';
 import { resolveHost, worktreesDir } from '../lib/host.mjs';
 import { run as exec, lines, must, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { defaultBranch, repoRoot, resolveBase } from '../lib/repo.mjs';
@@ -29,6 +31,7 @@ import {
   sweepInTree,
 } from '../lib/shots.mjs';
 import { runContract } from './app.mjs';
+import { DEVICE_IGNORE_PATTERNS } from './doctor.mjs';
 
 export const usage = `worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--no-bootstrap] [--host <host>]
 worktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]
@@ -52,7 +55,10 @@ worktree list
           own directory in the device-wide keep, created either way, for whatever
           captures the running app. Outside the checkout, so the images survive any
           teardown, \`end\` or not.
-  end     Remove the worktree for <name>, refusing unless HEAD is on origin.
+  end     Remove the worktree for <name>, refusing when it has uncommitted changes,
+          and unless HEAD is on origin or is the final commit of the branch's merged
+          PR, which it reports as \`mergedPr\`. Processes rooted in the worktree are
+          stopped, except the session that runs this and its own helpers.
           Reports the branch's keep as \`shotsKept\`. Anything a tool still wrote to
           .my-command/shots/ in the checkout is swept into a run directory of its own
           first, reported as \`shotsMigrated\`. Then it ages the keep out and reports
@@ -186,30 +192,34 @@ function list(cwd) {
 }
 
 /**
- * Every process whose command line names `dir`, minus this process and its ancestors.
+ * Every process whose command line names `dir`, minus the session this runs in.
  * Matches on the command line rather than the working directory: a watcher's reloaded
  * child still carries the worktree path in argv, and `ps` is portable where a cwd scan
  * needs lsof.
+ *
+ * The session is this process, its ancestors, and any ancestor's process group, which covers
+ * T3 Code's watchdog: a child of the agent that names the worktree. This process's own group is
+ * not protected, so a server started by the calling script is still found.
  * @param {string} dir @returns {{pid: number, command: string}[]}
  */
 function processesUnder(dir) {
-  const listing = exec('ps', ['-eo', 'pid=,ppid=,command=']);
+  const listing = exec('ps', ['-eo', 'pid=,ppid=,pgid=,command=']);
   if (!listing.ok) return [];
-  /** @type {Map<number, number>} */
-  const parents = new Map();
-  /** @type {{pid: number, ppid: number, command: string}[]} */
-  const rows = [];
+  /** @type {Map<number, {pid: number, ppid: number, pgid: number, command: string}>} */
+  const rows = new Map();
   for (const line of lines(listing.stdout)) {
-    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(.+)$/);
-    if (!m) continue;
-    const row = { pid: Number(m[1]), ppid: Number(m[2]), command: m[3] };
-    parents.set(row.pid, row.ppid);
-    rows.push(row);
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/);
+    if (m) rows.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command: m[4] });
   }
   const own = new Set();
-  for (let pid = process.pid; pid && !own.has(pid); pid = parents.get(pid) ?? 0) own.add(pid);
-  return rows
-    .filter((r) => !own.has(r.pid) && r.command.includes(dir))
+  const groups = new Set();
+  for (let pid = process.pid; pid && !own.has(pid); pid = rows.get(pid)?.ppid ?? 0) {
+    own.add(pid);
+    groups.add(rows.get(pid)?.pgid);
+  }
+  groups.delete(rows.get(process.pid)?.pgid);
+  return [...rows.values()]
+    .filter((r) => !own.has(r.pid) && !groups.has(r.pgid) && r.command.includes(dir))
     .map((r) => ({ pid: r.pid, command: r.command }));
 }
 
@@ -392,6 +402,28 @@ function report(ctx, made) {
   };
 }
 
+/**
+ * The branch's merged PRs, or null when GitHub could not be read. GitHub keeps a PR's final
+ * head commit after the branch is deleted.
+ * @param {string} cwd @param {string} branch
+ * @returns {{number: number, headRefOid: string}[] | null}
+ */
+function mergedPrs(cwd, branch) {
+  const rows = ghJson(cwd, [
+    'pr',
+    'list',
+    '--head',
+    branch,
+    '--state',
+    'merged',
+    '--limit',
+    '20',
+    '--json',
+    'number,headRefOid',
+  ]);
+  return Array.isArray(rows) ? rows : null;
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function end(ctx, cwd) {
   const branch = requireBranch(ctx, cwd);
@@ -402,14 +434,41 @@ function end(ctx, cwd) {
   const remote = exec('git', ['rev-parse', '--verify', `refs/remotes/origin/${branch}`], { cwd });
   const local = exec('git', ['rev-parse', 'HEAD'], { cwd: tree.path });
   const pushed = remote.ok && local.ok && remote.stdout === local.stdout;
-  const dirty = exec('git', ['status', '--porcelain'], { cwd: tree.path }).stdout.length > 0;
+  const status = exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: tree.path, raw: true });
+  // Untracked toolkit scratch does not count as a change.
+  const changes = lines(status.stdout).filter(
+    (l) => !DEVICE_IGNORE_PATTERNS.some((dir) => l.startsWith(`?? ${dir}`) || l.startsWith(`?? "${dir}`)),
+  );
+  // An unreadable status counts as dirty.
+  const dirty = !status.ok || changes.length > 0;
 
+  // GitHub deletes the remote branch at merge, so a merged branch is settled by its PR.
+  /** @type {number | null} */
+  let mergedPr = null;
   if (!pushed && !force) {
-    throw new ToolkitError('refusing to remove: HEAD is not on origin — push first, or pass --force', {
+    const prs = mergedPrs(cwd, branch);
+    mergedPr = (local.ok && prs?.find((pr) => pr.headRefOid === local.stdout)?.number) || null;
+    if (mergedPr === null) {
+      const why =
+        prs === null
+          ? 'its PR could not be read'
+          : prs.length
+            ? `it is not the final commit of merged PR #${prs[0].number}`
+            : 'the branch has no merged PR';
+      throw new ToolkitError(`refusing to remove: HEAD is not on origin and ${why} — push first, or pass --force`, {
+        branch,
+        path: tree.path,
+        local: local.stdout,
+        remote: remote.ok ? remote.stdout : null,
+        mergedPrs: prs,
+      });
+    }
+  }
+  if (dirty && !force) {
+    throw new ToolkitError('refusing to remove: uncommitted changes — commit them, or pass --force', {
       branch,
       path: tree.path,
-      local: local.stdout,
-      remote: remote.ok ? remote.stdout : null,
+      changes,
     });
   }
 
@@ -426,8 +485,10 @@ function end(ctx, cwd) {
   // keeps its screenshots.
   const shots = keepShots(tree.path, branch, bool(ctx.flags['drop-shots']));
 
+  // git refuses to remove a worktree that holds untracked files. `clean` leaves tracked ones.
+  exec('git', ['clean', '-fdxq', '--', ...DEVICE_IGNORE_PATTERNS], { cwd: tree.path });
   const args = ['worktree', 'remove', tree.path];
-  if (force || dirty) args.push('--force');
+  if (force) args.push('--force');
   const removed = exec('git', args, { cwd });
   if (!removed.ok) throw new ToolkitError('git worktree remove failed', { code: removed.code, stderr: removed.stderr });
   exec('git', ['worktree', 'prune'], { cwd });
@@ -437,6 +498,7 @@ function end(ctx, cwd) {
     branch,
     path: tree.path,
     pushed,
+    mergedPr,
     wasDirty: dirty,
     stopped,
     reaped,

@@ -24,8 +24,8 @@ invoking it is standing permission to merge this run's own PR.
 Forwarded to `/task` untouched:
 
 - `--here` / `-h` — no worktree; work on the current branch.
-- `--worktree <path>` — the dispatcher's checkout; `/task` works there and leaves it
-  standing, and the review runs in it too.
+- `--worktree <path>` — the dispatcher's checkout; `/task` works there, the review runs in it
+  too, and it is left standing.
 - `--mc-worktree` — forwarded to `/task`: inside T3 Code, use MyCommand's own worktree.
 - `--base <branch>` — the **cut point**: branch off `<branch>` instead of `main`.
   It says nothing about where the PR lands; use `--into` for that.
@@ -64,7 +64,7 @@ Owned by `god`:
 - `--no-review` — skip the independent review.
 - `--defer-checks` — skip the claim check and the deploy check, and return as soon as the PR is
   merged and the target pulled. The report gives the merge commit and says both are not checked
-  yet. Set by a command that checks them itself, such as `/manage`; not typed.
+  yet. The worktree step still runs, and leaves a checkout that belongs to the caller. Set by a command that checks them itself, such as `/manage`; not typed.
 - `--draft` / `-d` — **rejected**; a draft PR cannot be merged.
 - Everything after the flags is the **task criteria**, passed to `/task` verbatim.
 
@@ -138,8 +138,24 @@ that contains the commit, still running, or not checked. Nothing is called live 
 answer. A queued PR, a repo with no deploy workflow, and a branch that does not deploy take one
 line. Neither check blocks or undoes the merge. See [Checking a run's claims and deploy](../specs/run-checks.md).
 
-A T3 Code worktree still stands at the end. T3 does not remove it with the thread, so the report
-gives its path and says to remove it by hand.
+**The worktree goes last.** `/task` removes a worktree it made, but leaves a T3 Code worktree, and
+the later steps still use it. After a confirmed merge, `god` removes the one this run worked in as
+its last action before the report, in one call from the main checkout. Then it deletes the local
+branch, which git keeps while a worktree holds it. `worktree end` stops leftover processes such as
+dev servers and spares the session itself. It accepts a branch GitHub already deleted when the
+worktree is on the merged PR's final commit.
+
+The report says the worktree was removed, or which case kept it:
+
+- Nothing merged: the PR is queued, the run stopped, or there was no change.
+- The checkout belongs to the caller: it came in with `--worktree`, or another command started this
+  run.
+- It has uncommitted changes or a later commit, or its PR could not be read. `god` never forces it.
+- There was none left to remove, as with `--here` in the main checkout.
+
+For a T3 Code worktree the report adds that another message in the same thread can bring the folder
+and the branch back. This was seen once, on PR #236. T3 Code appears to recreate them because the
+thread is still tied to them, which is not confirmed.
 
 Four situations stop the run rather than being driven through: an unresolvable
 `/mc` conflict, CI still red after the repair budget, a diverged local merge

@@ -544,6 +544,10 @@ window.MC_GUIDE_COMMANDS = {
         "title": "Check the report's claims and the deploy"
       },
       {
+        "n": "8.5",
+        "title": "Remove this run's worktree"
+      },
+      {
         "n": "9",
         "title": "Report"
       }
