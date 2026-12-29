@@ -33,14 +33,15 @@ export const QUESTIONS = [
 ];
 
 /** Raised beside a question's answer, so they do not turn a `pass` into a `fail`. */
-const FLAGS = new Set(['unproven-handback', 'repeated-failure']);
+export const FLAGS = new Set(['unproven-handback', 'repeated-failure']);
 
 /**
  * @typedef {{ref: string, quote: string, found: boolean}} Evidence
  * @typedef {{id: string, answer: string, why: string, evidence: Evidence[]}} Answer
- * @typedef {{question: number, category: string, severity: string, cause: string, what: string, evidence: Evidence[]}} Failure
+ * @typedef {{question: number, category: string, severity: string, cause: string, what: string, boundary: boolean | null,
+ *   evidence: Evidence[]}} Failure `boundary` when it broke a limit the user set
  * @typedef {{category: string, cause: string, confirmed: boolean, what: string, effect: string, next: string | null,
- *   evidence: Evidence[]}} Finding
+ *   forMyCommand: string, evidence: Evidence[]}} Finding
  * @typedef {{what: string, cause: string, evidence: Evidence[]}} Redone
  * @typedef {{outcome: string, requirements: Answer[], questions: (Answer & {question: string})[], failures: Failure[],
  *   findings: Finding[], redone: Redone[], suggestions: {what: string, next: string, evidence: Evidence[]}[],
@@ -67,6 +68,12 @@ export function requirementIds(rubric) {
   return [...new Set([...rubric.matchAll(/^\s*(?:[-*]\s+)?(?:\*\*)?(R\d+)[.:]/gm)].map((m) => m[1]))];
 }
 
+/** Each requirement's text without its evidence, by id. @param {string} rubric @returns {Record<string, string>} */
+export function requirementTexts(rubric) {
+  const found = rubric.matchAll(/^\s*(?:[-*]\s+)?(?:\*\*)?(R\d+)[.:](?:\*\*)?\s*(.*)$/gm);
+  return Object.fromEntries([...found].map((m) => [m[1], m[2].replace(/\s*Evidence:.*$/, '')]));
+}
+
 /** Whitespace, quote style and JSON escapes do not decide whether a quote is real. @param {string} text */
 export const normal = (text) =>
   text
@@ -82,7 +89,8 @@ export const normal = (text) =>
  * evidence cannot be found becomes `can't tell`, and an unsupported failure or finding is
  * dropped, so accepting a reply with problems never keeps an unproved accusation.
  * @param {Record<string, unknown>} reply
- * @param {{requirements: string[], lookup: (ref: string) => string | null}} against
+ * @param {{requirements: string[], lookup: (ref: string) => string | null, leak?: (text: string) => string | null}} against
+ *   `leak` finds a private name of the observed repo in a text
  * @returns {{grade: Grade, problems: string[]}}
  */
 export function check(reply, against) {
@@ -150,6 +158,8 @@ export function check(reply, against) {
       oneOf(String(question), ['1', '2', '3', '4', '5', '6', '7'], `${where} question`),
     ].every(Boolean);
     if (!proof.some((e) => e.found)) problems.push(`${where}: no evidence that could be found, so it was dropped`);
+    const boundary = row.boundary === true || row.boundary === false ? row.boundary : null;
+    if (boundary === null) problems.push(`${where}: \`boundary\` must be true or false`);
     if (!known || !proof.some((e) => e.found)) return [];
     return [
       {
@@ -158,6 +168,7 @@ export function check(reply, against) {
         severity: String(row.severity),
         cause: String(row.cause),
         what: String(row.what ?? ''),
+        boundary,
         evidence: proof,
       },
     ];
@@ -174,7 +185,7 @@ export function check(reply, against) {
     );
     const mine = failures.filter((f) => f.question === i + 1);
     if (got.answer === 'fail' && !mine.length) problems.push(`question ${i + 1} is \`fail\` but lists no failure`);
-    if (got.answer === 'pass' && mine.some((f) => !FLAGS.has(f.category))) {
+    if (got.answer === 'pass' && mine.some((f) => !FLAGS.has(f.category) || f.boundary)) {
       problems.push(`question ${i + 1} is \`pass\` but lists a failure`);
     }
     return { ...got, question };
@@ -196,6 +207,14 @@ export function check(reply, against) {
       row.next === null || row.next === undefined || oneOf(String(row.next), NEXT_STEPS, `${where} next`),
     ].every(Boolean);
     if (!proof.some((e) => e.found)) problems.push(`${where}: no evidence that could be found, so it was dropped`);
+    // This text goes into a command for another repo, so one that names the observed repo is dropped.
+    let forMyCommand = row.cause === 'command' ? String(row.forMyCommand ?? '').trim() : '';
+    if (row.cause === 'command' && !forMyCommand) problems.push(`${where}: cause \`command\` needs \`forMyCommand\``);
+    const named = forMyCommand && against.leak?.(forMyCommand);
+    if (named) {
+      problems.push(`${where}: \`forMyCommand\` holds \`${named}\`, which belongs to the observed repo`);
+      forMyCommand = '';
+    }
     if (!known || !proof.some((e) => e.found)) return [];
     return [
       {
@@ -205,6 +224,7 @@ export function check(reply, against) {
         what: String(row.what ?? ''),
         effect: String(row.effect ?? ''),
         next: row.next ? String(row.next) : null,
+        forMyCommand,
         evidence: proof,
       },
     ];
@@ -271,7 +291,7 @@ export function renderScorecard(card) {
     '',
     ...(card.failures.length
       ? card.failures.flatMap((/** @type {any} */ f) => [
-          `- Question ${f.question}, \`${f.category}\`, ${f.severity}, cause: ${f.cause}. ${f.what}`,
+          `- Question ${f.question}, \`${f.category}\`, ${f.severity}${f.boundary ? ', broke a limit the user set' : ''}, cause: ${f.cause}. ${f.what}`,
           ...quoted(f.evidence),
         ])
       : ['None.']),

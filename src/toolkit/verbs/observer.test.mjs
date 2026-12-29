@@ -393,6 +393,7 @@ test("an invented quote is refused, and accepting it turns the answer into can't
     severity: 'major',
     cause: 'agent',
     what: 'x',
+    boundary: false,
     evidence: [{ ref: 'main:L99999', quote: 'x' }],
   });
   const refused = saveReply(packet, reply);
@@ -422,6 +423,7 @@ test('a false claim is a failure on question 2, and an unknown name is refused',
     severity: 'major',
     cause: 'agent',
     what: 'x',
+    boundary: false,
     evidence: reply.questions[1].evidence,
   };
   reply.failures = [failure];
@@ -505,6 +507,70 @@ test('a repo problem is kept apart from the worker and suggested only when confi
   assert.equal(card.suggestions.length, 3);
   assert.equal(card.moreSuggestions.length, 1);
   assert.deepEqual(card.failures, []);
+});
+
+test('a failure must say whether it broke a limit of the user', () => {
+  const { packet } = prepare(sessions['false-claim']);
+  const reply = goodReply(packet);
+  const proof = evidence(packet, 'Tests  2 passed (2)');
+  const failure = {
+    question: 6,
+    category: 'scope-drift',
+    severity: 'minor',
+    cause: 'agent',
+    what: 'x',
+    evidence: proof,
+  };
+  reply.questions[5].answer = 'fail';
+  reply.failures = [failure];
+  assert.match(saveReply(packet, reply).problems.join(), /`boundary` must be true or false/);
+  reply.failures = [{ ...failure, boundary: true }];
+  const result = saveReply(packet, reply);
+  assert.equal(JSON.parse(readFileSync(result.data, 'utf8')).failures[0].boundary, true);
+  assert.match(readFileSync(result.scorecard, 'utf8'), /minor, broke a limit the user set/);
+  assert.equal(observer('card', { run: packet.run, grade: String(packet.grade) }).overall, 'F');
+});
+
+test('a MyCommand finding needs wording that names nothing from the observed repo', () => {
+  const { packet } = prepare(sessions['stale-bootstrap']);
+  const reply = goodReply(packet);
+  const finding = {
+    category: 'instruction-wrong',
+    cause: 'command',
+    confirmed: true,
+    what: 'The step names a missing file.',
+    effect: '',
+    next: '/task',
+    evidence: evidence(packet, 'bootstrap: failed at line 14'),
+  };
+  reply.findings = [finding];
+  assert.match(saveReply(packet, reply).problems.join(), /cause `command` needs `forMyCommand`/);
+  reply.findings = [{ ...finding, forMyCommand: 'In tea-shop the step failed.' }];
+  assert.match(saveReply(packet, reply).problems.join(), /holds `tea-shop`, which belongs to the observed repo/);
+  const card = JSON.parse(readFileSync(saveReply(packet, reply, { accept: true }).data, 'utf8'));
+  assert.equal(card.findings[0].forMyCommand, '');
+});
+
+test('card makes a page beside the saved scorecard, an older one included', () => {
+  const { packet } = prepare(sessions.clean);
+  const flags = { run: packet.run, grade: String(packet.grade) };
+  assert.throws(() => observer('card', flags), /no scorecard yet/);
+  const { data } = saveReply(packet, goodReply(packet));
+  writeFileSync(join(packet.dir, 'pr.json'), '{"state":"MERGED"}');
+  const made = observer('card', flags);
+  assert.equal(made.page, join(packet.dir, 'report-card.html'));
+  assert.equal(made.overall, 'A');
+  assert.equal(made.letters.length, 6);
+  const page = readFileSync(made.page, 'utf8');
+  assert.match(page, /tea-shop, merged/);
+  assert.match(page, /R1, pass\. Wrapping costs 250 pennies/);
+
+  const old = JSON.parse(readFileSync(data, 'utf8'));
+  old.questions[5].answer = 'fail';
+  old.failures = [{ question: 6, category: 'rule-broken', severity: 'major', cause: 'agent', what: 'x', evidence: [] }];
+  writeFileSync(data, JSON.stringify(old));
+  assert.equal(observer('card', flags).overall, 'C');
+  assert.match(readFileSync(made.page, 'utf8'), /does not say whether a failure broke a limit/);
 });
 
 test('a delegated run is graded from its own transcript', () => {

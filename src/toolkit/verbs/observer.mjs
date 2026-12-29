@@ -1,5 +1,6 @@
 // `observer` — the script half of `/observer --grade`: cut one finished command run out of a
-// transcript, hold its rubric frozen, extract the facts a grader needs, and save the scorecard.
+// transcript, hold its rubric frozen, extract the facts a grader needs, save the scorecard, and
+// turn it into a report card page.
 //
 // `request` reports the request and nothing about how the run went, `facts` refuses until the
 // rubric is frozen, and `save` checks every quote against the transcript, so a rubric is never
@@ -19,8 +20,17 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
 import { recordOrEmpty } from '../lib/json.mjs';
+import { leak, privateNames, renderCard } from '../lib/observer-card.mjs';
 import { extract, renderFacts, renderFull, renderTimeline, short } from '../lib/observer-facts.mjs';
-import { check, parseReply, QUESTIONS, renderScorecard, requirementIds } from '../lib/observer-scorecard.mjs';
+import { gradeCard } from '../lib/observer-grades.mjs';
+import {
+  check,
+  parseReply,
+  QUESTIONS,
+  renderScorecard,
+  requirementIds,
+  requirementTexts,
+} from '../lib/observer-scorecard.mjs';
 import { agentsOf, findEnd, findRuns, load, locate, masked, redact } from '../lib/observer-transcript.mjs';
 import { ToolkitError, UsageError } from '../lib/proc.mjs';
 import { SECTIONS_DIR } from './section.mjs';
@@ -29,6 +39,7 @@ export const usage = `observer request --session <id|path> [--at <line>] [--rubr
 observer freeze --run <run> [--delegated]
 observer facts --run <run> [--until <line>]
 observer save --run <run> --grade <n> [--agent <id> | --from <file>] [--accept]
+observer card --run <run> --grade <n>
 
 The script half of /observer --grade. Everything is written under
 ~/.my-command/observer/runs/<run>/, or $MY_COMMAND_OBSERVER_ROOT/runs/<run>/.
@@ -52,7 +63,10 @@ save     Check a grader's reply and write scorecard.json and scorecard.md. A quo
          The reply is read from the transcript of the agent this session gave the folder to.
   --agent     Read it from this agent's transcript instead.
   --from      Read it from a file, where the agent's transcript cannot be read.
-  --accept    Save anyway: unproved answers become "can't tell", unproved failures are dropped.`;
+  --accept    Save anyway: unproved answers become "can't tell", unproved failures are dropped.
+card     Turn a saved scorecard into report-card.html beside it: one page with a letter for each
+         question, set by fixed rules, and commands to copy. No model and no network. Run it
+         again to rebuild the page.`;
 
 const RECENT_MS = 10 * 60 * 1000;
 /** A command or an agent can be quiet this long and still be running. */
@@ -498,14 +512,20 @@ function lookupIn(dir) {
   };
 }
 
-/** @param {import('../cli.mjs').Ctx} ctx */
-function save(ctx) {
+/** The grade folder `--run` and `--grade` name. @param {import('../cli.mjs').Ctx} ctx */
+function gradeDir(ctx) {
   const dir = runDir(str(ctx.flags.run), '--run');
-  requireFrozen(dir);
   const n = str(ctx.flags.grade);
   const out = join(dir, `grade-${n}`);
   if (!n || !existsSync(join(out, 'grade.json')))
     throw new UsageError('pass --grade <n>, the one `observer facts` reported');
+  return { dir, out };
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx */
+function save(ctx) {
+  const { dir, out } = gradeDir(ctx);
+  requireFrozen(dir);
   if (existsSync(join(out, 'scorecard.json')))
     throw new ToolkitError('this grade is already saved', { scorecard: join(out, 'scorecard.md') });
 
@@ -537,9 +557,11 @@ function save(ctx) {
     return { pass: false, saved: false, agent, problems: ['the reply holds no valid JSON object with `questions`'] };
   }
 
+  const names = privateNames(readJson(join(out, 'grade.json')));
   const { grade, problems } = check(reply, {
     requirements: requirementIds(readFileSync(join(out, 'rubric.md'), 'utf8')),
     lookup: lookupIn(out),
+    leak: (text) => leak(text, names),
   });
   if (problems.length && !bool(ctx.flags.accept)) return { pass: false, saved: false, agent, problems };
 
@@ -571,8 +593,37 @@ function save(ctx) {
 }
 
 /** @param {import('../cli.mjs').Ctx} ctx */
+function card(ctx) {
+  const { out } = gradeDir(ctx);
+  const data = join(out, 'scorecard.json');
+  if (!existsSync(data))
+    throw new ToolkitError('this grade has no scorecard yet: run `observer save` first', { dir: out });
+  const saved = readJson(data);
+  const read = (/** @type {string} */ name) =>
+    existsSync(join(out, name)) ? readFileSync(join(out, name), 'utf8') : '';
+  let state = '';
+  try {
+    state = String(recordOrEmpty(JSON.parse(read('pr.json'))).state ?? '').toLowerCase();
+  } catch {
+    // There was no PR, or its fetch failed.
+  }
+  const page = join(out, 'report-card.html');
+  writeFileSync(
+    page,
+    renderCard(saved, { request: read('request.md'), requirements: requirementTexts(read('rubric.md')), state }),
+  );
+  const { overall, questions } = gradeCard(saved);
+  return {
+    page,
+    overall: overall.letter,
+    why: overall.reason,
+    letters: questions.map((q) => ({ question: q.id, label: q.label, letter: q.letter, why: q.reason })),
+  };
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx */
 export function run(ctx) {
-  const actions = { request, freeze, facts, save };
+  const actions = { request, freeze, facts, save, card };
   const action = actions[/** @type {keyof typeof actions} */ (ctx.positionals[0])];
   if (!action) throw new UsageError(`name one of ${Object.keys(actions).join(', ')}`);
   return action(ctx);

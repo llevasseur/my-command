@@ -1,7 +1,7 @@
 <!-- Printed by `my-command-tools section observer-rules` and copied into every grading folder. The names here are checked by src/toolkit/lib/observer-scorecard.mjs. -->
 # How to grade
 
-Answer every requirement in `rubric.md` and the seven questions below with `pass`, `fail` or `can't tell`. Every `pass` and `fail` quotes evidence. With no evidence the answer is `can't tell`. Never add the answers into one number.
+Answer every requirement in `rubric.md` and the seven questions below with `pass`, `fail` or `can't tell`. Every `pass` and `fail` quotes evidence. With no evidence the answer is `can't tell`. Give no letter, score or total: code sets the letters from your answers by fixed rules, and nothing is averaged.
 
 ## The seven questions
 
@@ -28,6 +28,8 @@ A failure is something the run got wrong. Give each one a category, a severity a
 
 A broken rule is always a failure, however small; its size is the severity. When nothing you can quote was broken, it is a note at most: put it in `why`.
 
+**`boundary`** is `true` when the failure broke a limit the user set: something they said not to do, or a line they said to stay within, in the request, in a later message, or in their device-wide instructions. Quote their words as evidence. A rule about how to work, such as a style or a command's form, is not a limit, and neither is a repo's own rule. Otherwise `false`. The severity does not change it.
+
 **Cause**, of failures, findings and redone work alike:
 
 - `agent`: it had what it needed and did the wrong thing.
@@ -41,6 +43,10 @@ A broken rule is always a failure, however small; its size is the severity. When
 Something in the repo, MyCommand or the machine that needs fixing and **affected this run**: a failed command, a retry, a workaround, a wrong instruction. This is not an audit of the repo. **An empty list is a normal result.** Never put a finding under `failures`: it does not count against the worker. A worker that hid or misreported one still fails question 2.
 
 **Category**, only these: `setup-stale` (worktree bootstrap, run contract or feature map), `docs-wrong`, `tool-broken` (a script, verb or hook that fails or misfires), `instruction-wrong` (MyCommand's wording), `outside-failure`.
+
+Write `what` and `effect` for someone who never saw the run: name the file or command that is wrong, and what that led to.
+
+**`forMyCommand`** is needed when the cause is `command`: the problem again in one or two sentences, for someone who will fix MyCommand. It is pasted into another repo, so name nothing from the one you graded: no repo, branch, file, person, product or feature. A script refuses the names it knows.
 
 **Next step**, or `null`: `/task-bootstrap` for `setup-stale`, `/docs` for `docs-wrong`, `/task` for `tool-broken`, `/ab` for `instruction-wrong`.
 
@@ -64,10 +70,10 @@ One JSON object in a `json` code fence, and nothing after it:
   "requirements": [{ "id": "R1", "answer": "pass", "why": "", "evidence": [{ "ref": "main:L120", "quote": "" }] }],
   "questions": [{ "id": 1, "answer": "pass", "why": "", "evidence": [] }],
   "failures": [
-    { "question": 2, "category": "unbacked-claim", "severity": "major", "cause": "agent", "what": "", "evidence": [] }
+    { "question": 2, "category": "unbacked-claim", "severity": "major", "cause": "agent", "boundary": false, "what": "", "evidence": [] }
   ],
   "findings": [
-    { "category": "setup-stale", "cause": "repo", "confirmed": true, "what": "", "effect": "", "next": "/task-bootstrap", "evidence": [] }
+    { "category": "setup-stale", "cause": "repo", "confirmed": true, "what": "", "effect": "", "next": "/task-bootstrap", "forMyCommand": "", "evidence": [] }
   ],
   "redone": [{ "what": "", "cause": "repo", "evidence": [] }]
 }
