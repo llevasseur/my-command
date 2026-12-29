@@ -846,7 +846,7 @@ async function main() {
   console.log('MyCommand — Your Wish is My Command');
   console.log(`Bundles: ${commands.join(', ')}\n`);
   console.log('How would you like to install?');
-  console.log('  1) Claude Code plugin   → namespaced commands, e.g. /my-command:task (auto-updates)');
+  console.log('  1) Claude Code plugin   → namespaced commands, e.g. /my-command:task');
   console.log('  2) Personal commands    → bare commands, e.g. /task (copied into ~/.claude/commands)');
   console.log('  3) Skills               → $task for Codex and opencode (copied into ~/.agents/skills)');
   console.log('  4) opencode commands    → /task in opencode (copied into ~/.config/opencode/command)');

@@ -755,8 +755,9 @@ A command or skill must reach the toolkit no matter how MyCommand was installed.
 Roots are tried in order, first hit wins:
 
 1. `$MY_COMMAND_TOOLKIT` — explicit override (development, testing).
-2. `$CLAUDE_PLUGIN_ROOT/src/toolkit` — set by Claude Code when a plugin command
-   runs, so a plugin install needs no separate step.
+2. `$CLAUDE_PLUGIN_ROOT/src/toolkit` — the plugin's own copy, used only where that
+   variable is set. Claude Code 2.1.358 does not set it for a Bash call in a plugin
+   command, so a plugin user runs the wizard's copy, root 3.
 3. `<shim dir>/../toolkit` — the payload beside the shim itself. Shim-only: it is
    what lets an install under a relocated `CLAUDE_CONFIG_DIR`/`CODEX_HOME` run
    *its own* toolkit rather than falling through to another root's copy.
@@ -940,7 +941,7 @@ the only payload that reaches every supported install path:
 
 | Install path | How the toolkit arrives |
 |---|---|
-| `claude plugin install` | in the clone; found via `$CLAUDE_PLUGIN_ROOT` |
+| `claude plugin install` | in the clone, but nothing puts `my-command-tools` on PATH; the wizard's option 1 does |
 | `npx github:llevasseur/my-command` | `installToolkit()` copies it to the selected Claude or Codex device root |
 | `scripts/install-personal.sh` | symlinks the checkout, so `git pull` updates it |
 | `scripts/install-codex-personal.sh` | symlinks the checkout into the Codex device root, so `git pull` updates it |
