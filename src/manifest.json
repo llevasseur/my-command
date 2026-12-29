@@ -85,7 +85,7 @@
     },
     "correct": {
       "flags": ["--base", "--draft", "--here"],
-      "verbs": ["commit", "pr", "section", "state", "verify", "worktree"],
+      "verbs": [],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -277,6 +277,7 @@
         "app",
         "browser",
         "claims",
+        "cleanup",
         "commit",
         "doctor",
         "identity",

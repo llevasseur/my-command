@@ -151,6 +151,11 @@ sets it. The finisher runs those two commands only; `god`'s review is a separate
 subagent: [pr](pr.md) skips it whenever an invoking command owns it — dispatched as a
 subagent and inline alike — and Step 3 removes the worktree itself once the pair returns.
 
+**Criteria can put a check between `/clean` and `/pr`.** It runs once `/clean`'s edits are
+committed, and the PR waits until it passes. It runs again before any later `/pr` in the same
+run. The pair then runs inline even under `--sub`, because the finisher implements nothing.
+[correct](correct.md) uses this to prove its checks on the cleaned code.
+
 Step 3 is gated on the run having produced something: `state`'s `hasWork` answers it in
 one call — with `--base <ref>` when the run didn't branch off the default, since otherwise
 it is measured against the wrong base — counting this run's commits and tracked edits
@@ -158,7 +163,9 @@ while deliberately excluding
 untracked strays. When it comes back false the command skips `/clean` and `/pr` entirely,
 tears the worktree down, and reports that the criteria were already satisfied — no push,
 no empty PR. Conditional criteria ("do X if it isn't already the case") therefore
-terminate without inventing edits.
+terminate without inventing edits. `worktree end` refuses a branch that was never pushed, so on
+this path alone, with a clean tree, teardown uses `--force` and deletes the empty branch. A
+worktree with a commit or any changed file stays.
 
 **The report's claims are checked in Step 3,** after `/pr` and before the teardown. A fresh
 read-only agent compares the draft with a record of what the run's calls returned, and each claim
