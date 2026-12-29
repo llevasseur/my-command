@@ -2,7 +2,8 @@
 // model and no network. Every word on it that came from a transcript or a grader is escaped.
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
-import { gradeCard, INCOMPLETE, notTheAgent, REDONE_LABEL, RULES, rows } from './observer-grades.mjs';
+import { gradeCard, INCOMPLETE, LABELS, notTheAgent, REDONE_LABEL, RULES, rows } from './observer-grades.mjs';
+import { steeringOf } from './observer-scorecard.mjs';
 import { redact } from './observer-transcript.mjs';
 import { ENDINGS } from './observer-watch.mjs';
 import { run } from './proc.mjs';
@@ -198,7 +199,7 @@ summary{cursor:pointer}
 .q>summary{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:12px 14px;align-items:center}
 .q>summary::before,.act::before{content:'\\25B8';color:var(--o-mute);font-size:22px;line-height:1}.act::before{margin-right:6px}.q[open]>summary::before,[open]>.act::before{content:'\\25BE'}
 .q>div{padding:0 14px 14px;color:var(--o-mute);font-size:15px}
-.q p+p,.q p+ul,.q ul+ul,.fix p+ul{margin-top:8px}
+.q p+p,.fix>p+p,.q p+ul,.q ul+ul,.fix p+ul{margin-top:8px}
 ul{margin:0;padding-left:20px}li+li{margin-top:6px}
 .l{font-weight:700;font-size:20px;min-width:28px;text-align:center}
 .good{color:var(--o-good)}.warn{color:var(--o-warn)}.bad{color:var(--o-bad)}.none{color:var(--o-mute)}
@@ -330,6 +331,31 @@ export function renderCard(card, beside = {}) {
       `<div class="fix"><strong>${esc(sentence(f.what))}</strong>${para(joined([sentence(f.effect), `Cause: ${causeOf(f)}.`, note]), 'mute')}${quotes(f.evidence)}</div>`,
   );
 
+  const steering = steeringOf({ ...card, requirements: rows(card.requirements), questions: rows(card.questions) });
+  const names = (/** @type {string[]} */ of) =>
+    of
+      .map((name) => {
+        const id = Number(name.match(/^question (\d)$/)?.[1]);
+        return id === 7 ? '' : id ? LABELS[/** @type {keyof typeof LABELS} */ (id)] : name;
+      })
+      .filter(Boolean)
+      .join(', ') || 'nothing';
+  const steered = !steering
+    ? ''
+    : `<h2>Steering</h2>
+<div class="panel"><div class="fix">${
+        steering.messages.length
+          ? `${para(`Right on its own: ${names(steering.alone)}.`)}${para(`Right only after steering: ${names(steering.after)}.`)}${list(
+              steering.messages.map(
+                (/** @type {any} */ m) =>
+                  `<strong>Message ${esc(m.message)}</strong>, because ${esc(m.reason)} (<code>${esc(plain(m.ref))}</code>, ${esc(plain(m.at))}): “${esc(plain(m.text))}” Helped: ${esc(m.helped)}. ${esc(sentence(m.note))}${quotes(m.evidence)}`,
+              ),
+            )}`
+          : para('The run needed no steering.', 'mute')
+      }${steering.unlogged.length ? para(`The worker also got a message that the observer did not log: ${steering.unlogged.map(plain).join(', ')}.`, 'mute') : ''}</div></div>
+
+`;
+
   const observed = repoName(String(card.repo ?? ''));
   const fixes = fixesOf(card);
   const improve = fixes.map((f, i) => {
@@ -382,7 +408,7 @@ ${graded.join('\n')}
 </div>
 ${about.map((a) => para(a, 'mute')).join('')}
 
-<h2>${esc(REDONE_LABEL)}</h2>
+${steered}<h2>${esc(REDONE_LABEL)}</h2>
 <div class="panel"><div class="fix">${para(plain(whyOf(7).why) || (redone.length ? '' : 'Nothing.'), 'mute')}${list(redone)}</div></div>
 
 <h2>Not the agent's fault</h2>

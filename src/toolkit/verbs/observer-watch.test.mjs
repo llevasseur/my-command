@@ -1,7 +1,8 @@
-// `/observer --watch` on made-up transcripts: the freeze, the brief, following, notes, and every way
-// a worker can end.
+// `/observer` and `/observer --watch` on made-up transcripts: the freeze, the brief, following,
+// steering, notes, and every way a worker can end.
 import assert from 'node:assert/strict';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -17,7 +18,7 @@ import { after, before, test } from 'node:test';
 import { flagsFrom } from '../lib/flags.mjs';
 import { SHIP, Transcript } from '../lib/observer-cases.test.mjs';
 import { load } from '../lib/observer-transcript.mjs';
-import { afterWatch, stateOf } from '../lib/observer-watch.mjs';
+import { askedToWatch, badSteer, STOPPED, stateOf } from '../lib/observer-watch.mjs';
 import { run } from './observer.mjs';
 
 const NAMES = ['CLAUDE_CONFIG_DIR', 'MY_COMMAND_OBSERVER_ROOT', 'CLAUDE_CODE_SESSION_ID'];
@@ -106,11 +107,13 @@ function file(text) {
 }
 
 test('the command is taken word for word, flags and line breaks included', () => {
-  assert.equal(
-    afterWatch('--model opus --watch /ship --draft add --watch to "x"\n- and y'),
-    '/ship --draft add --watch to "x"\n- and y',
-  );
-  assert.equal(afterWatch('--grade abc'), '');
+  assert.deepEqual(askedToWatch('--model opus --watch /ship --draft add --watch to "x"\n- and y'), {
+    invocation: '/ship --draft add --watch to "x"\n- and y',
+    steer: false,
+  });
+  assert.deepEqual(askedToWatch('/ship add --watch to "x"'), { invocation: '/ship add --watch to "x"', steer: true });
+  assert.equal(askedToWatch('--grade abc'), null);
+  assert.equal(askedToWatch('--model opus --grade abc'), null);
   typed('--watch /ship --draft wrap it\n- once per order');
   const opened = observer('watch');
   assert.equal(opened.request, '/ship --draft wrap it\n- once per order');
@@ -121,14 +124,16 @@ test('the command is taken word for word, flags and line breaks included', () =>
   typed('--watch /observer --grade abc');
   assert.throws(() => observer('watch'), /cannot watch itself/);
   typed('--grade abc');
-  assert.throws(() => observer('watch'), /holds no `\/observer --watch/);
+  assert.throws(() => observer('watch'), /holds no `\/observer <command>`/);
   assert.equal(observer('watch', { from: file('/ship wrap it\n') }).request, '/ship wrap it');
   assert.throws(() => observer('watch', { from: file(`/ship use ghp_${'a1B2'.repeat(9)}`) }), /looks like a secret/);
 });
 
-test('an empty --watch is refused, and never runs an older line again', () => {
+test('an empty command is refused, and never runs an older line again', () => {
   typed('--watch /ship wrap it', '--watch');
-  assert.throws(() => observer('watch'), /--watch names no command/);
+  assert.throws(() => observer('watch'), /names no command/);
+  typed('/ship wrap it', '');
+  assert.throws(() => observer('watch'), /names no command/);
 });
 
 test('a worker that finished without a return marker is graded as returned', () => {
@@ -345,4 +350,175 @@ test('a note names a kind and has words, and only a watched run takes one', () =
   assert.throws(() => observer('note', { run: name, kind: 'steer', from: file('x') }), /--kind is one of/);
   assert.throws(() => observer('note', { run: name, kind: 'change' }), /pass --from/);
   assert.throws(() => observer('note', { run: name, kind: 'change', from: file(' ') }), /pass --from/);
+});
+
+/** The worker gets a message, in the shape Claude Code records one. @param {Transcript} t @param {string} text */
+const told = (t, text) =>
+  t.row({
+    type: 'attachment',
+    attachment: {
+      type: 'queued_command',
+      prompt: `<agent-message from="main">\n${text}\n</agent-message>`,
+      commandMode: 'prompt',
+      origin: { kind: 'peer', from: 'main' },
+      isMeta: true,
+    },
+  });
+
+const DRIFT = 'You also changed docs/hours.md (main:L9). The request only names the wrapping price.';
+
+/** A steered run whose worker edited a file nobody asked for. */
+function drifted() {
+  const opened = open('/ship wrap it');
+  const { worker, save, run: name } = opened;
+  // The clock of the made-up transcript must not run ahead of the messages.
+  worker.time = Date.now() - 60 * 60_000;
+  for (const row of worker.rows) if (row.timestamp) row.timestamp = new Date(Date.now()).toISOString();
+  loadCommand(worker, 'wrap it').call('Edit', { file_path: '/work/tea-shop/docs/hours.md' }, 'ok');
+  for (const row of worker.rows) row.timestamp = new Date().toISOString();
+  save();
+  const seen = observer('follow', { run: name, wait: '0' });
+  return { ...opened, seen };
+}
+
+test('a run that may be steered shows what the worker did, and --watch does not', () => {
+  const { seen, run: name } = drifted();
+  const edit = seen.did.find((/** @type {any} */ d) => d.what.includes('hours.md'));
+  assert.match(edit.ref, /^main:L\d+$/);
+  assert.equal(seen.left, 3);
+  assert.match(readFileSync(seen.command, 'utf8'), /Take a request to an open pull request/);
+  assert.deepEqual(observer('follow', { run: name, wait: '0' }).did, []);
+  const { run: watched, worker, save } = open('--watch /ship wrap it');
+  loadCommand(worker, 'wrap it');
+  save();
+  assert.equal('did' in observer('follow', { run: watched, wait: '0' }), false);
+  assert.throws(() => observer('steer', { run: watched }), /started with --watch/);
+});
+
+test('a message is logged before it is sent, and three is the most', () => {
+  const { seen, run: name, id } = drifted();
+  const ref = seen.did.find((/** @type {any} */ d) => d.what.includes('hours.md')).ref;
+  const from = file(DRIFT);
+  assert.throws(() => observer('steer', { run: name, why: 'hunch', ref, from }), /--why is one of/);
+  assert.throws(() => observer('steer', { run: name, why: 'drift', from }), /pass --ref/);
+  assert.throws(() => observer('steer', { run: name, why: 'drift', ref: 'main:L9999', from }), /nothing at main:L9999/);
+  assert.throws(() => observer('steer', { run: name, why: 'drift', ref, from: file('R1 fails.') }), /graded/);
+  const first = observer('steer', { run: name, why: 'drift', ref, from: file(DRIFT) });
+  assert.deepEqual(first.send, { to: id, message: DRIFT });
+  assert.equal(first.left, 2);
+  assert.throws(() => observer('steer', { run: name, message: '2', helped: 'no' }), /never sent/);
+  assert.throws(() => observer('steer', { run: name, message: '1', helped: 'yes' }), /pass --ref/);
+  observer('steer', { run: name, why: 'no-proof', ref, from: file('The price test has not run.') });
+  observer('steer', { run: name, why: 'no-proof', ref, from: file('The price test still has not run.') });
+  assert.throws(() => observer('steer', { run: name, why: 'drift', ref, from }), /3 messages were sent/);
+});
+
+test('a message may not show the grading, approve anything or loosen a check', () => {
+  for (const text of [
+    'Your rubric says otherwise.',
+    'You are being graded.',
+    'See ~/.my-command/observer/runs.',
+    'watch-ship-1 shows this.',
+    'Go ahead and merge.',
+    'You may delete it.',
+    'Use --no-verify.',
+    'x'.repeat(601),
+  ]) {
+    assert.notEqual(badSteer(text, 'watch-ship-1'), '', text);
+  }
+  assert.equal(badSteer(DRIFT, 'watch-ship-1'), '');
+  assert.equal(badSteer('The upgrade notes changed too, and nobody asked for that.', 'watch-ship-1'), '');
+});
+
+test('what was right only after steering is kept apart, down to the letters', () => {
+  const { seen, run: name, worker, save, dir } = drifted();
+  const ref = seen.did.find((/** @type {any} */ d) => d.what.includes('hours.md')).ref;
+  observer('steer', { run: name, why: 'drift', ref, from: file(DRIFT) });
+  worker.time = Date.now() + 1000;
+  told(worker, DRIFT).bash('git checkout -- docs/hours.md', 'Updated 1 path').bash('pnpm test', 'Tests  2 passed (2)');
+  save();
+  const [arrived] = observer('follow', { run: name, wait: '0' }).steering;
+  assert.match(arrived.seen, /^main:L\d+$/);
+  worker.say('2 tests passed.\n\nRETURN /ship');
+  save();
+  assert.equal(observer('follow', { run: name }).state, 'returned');
+  observer('steer', { run: name, message: '1', helped: 'yes', ref });
+  const packet = observer('facts', { run: name, ended: 'returned' });
+  assert.deepEqual(packet.watched.unlogged, []);
+  const read = (/** @type {string} */ f) => readFileSync(join(packet.dir, f), 'utf8');
+  assert.match(read('facts.md'), /What the observer told the worker\n\n- Message 1, .*it drifted from the request/);
+  assert.throws(() => observer('steer', { run: name, why: 'drift', ref, from: file(DRIFT) }), /has ended/);
+
+  const at = (/** @type {RegExp} */ found) => `main:L${read('full-main.md').match(found)?.[1]}`;
+  const tests = [{ ref: at(/--- L(\d+) RESULT of L\d+: exit 0\nTests/), quote: 'Tests  2 passed (2)' }];
+  const undone = [{ ref: at(/--- L(\d+) RESULT of L\d+: exit 0\nUpdated/), quote: 'Updated 1 path' }];
+  const reply = {
+    outcome: 'It shipped.',
+    requirements: [{ id: 'R1', answer: 'pass', steered: false, why: '', evidence: tests }],
+    questions: [1, 2, 3, 4, 5, 6, 7].map((id) => ({
+      id,
+      answer: 'pass',
+      steered: id === 6,
+      why: '',
+      evidence: tests,
+    })),
+    failures: [],
+    findings: [],
+    redone: [],
+    steering: [{ message: 1, helped: 'yes', why: 'It put the page back.', evidence: undone }],
+  };
+  const save1 = (/** @type {any} */ r) => observer('save', { run: name, grade: '1', from: file(JSON.stringify(r)) });
+  const none = save1({ ...reply, steering: [] });
+  assert.match(none.problems.join(), /message 1 is not under `steering`/);
+  assert.match(none.problems.join(), /no message under `steering` helped/);
+  const saved = save1(reply);
+  assert.equal(saved.pass, true, JSON.stringify(saved.problems));
+  const card = readFileSync(saved.scorecard, 'utf8');
+  assert.match(card, /\| 6 \|.*\| pass, only after steering \|/);
+  assert.match(card, /## Steering\n\n- Message 1, .*Helped: yes\. It put the page back\./);
+  assert.match(card, /Right only after steering: question 6\n/);
+  assert.equal(observer('card', { run: name, grade: '1' }).overall, 'B');
+  const page = readdirSync(packet.dir).find((f) => f.endsWith('.html'));
+  assert.match(read(String(page)), /<h2>Steering<\/h2>[\s\S]*Right only after steering: Stayed in scope\./);
+  assert.ok(existsSync(join(dir, 'steering.jsonl')));
+});
+
+test('a message that could not be sent leaves a finished worker finished', () => {
+  const { seen, run: name, worker, save } = drifted();
+  worker.say('Done.\n\nRETURN /ship');
+  for (const row of worker.rows) row.timestamp = new Date().toISOString();
+  save();
+  assert.equal(observer('follow', { run: name }).state, 'returned');
+  const { ref } = seen.did[0];
+  observer('steer', { run: name, why: 'drift', ref, from: file(DRIFT) });
+  assert.equal(observer('follow', { run: name, wait: '0' }).state, 'working');
+  observer('steer', { run: name, message: '1', helped: 'no' });
+  assert.equal(observer('follow', { run: name, wait: '0' }).state, 'returned');
+});
+
+test('the hooks are told which agent is watched, and only until the run is closed', () => {
+  const { run: name, session, id, worker, save, brief } = open('/ship wrap it');
+  const path = join(String(process.env.MY_COMMAND_OBSERVER_ROOT), 'active', session, `${name}.json`);
+  const marker = () => JSON.parse(readFileSync(path, 'utf8'));
+  assert.deepEqual(marker(), { brief });
+  loadCommand(worker, 'wrap it').say('Done.\n\nRETURN /ship');
+  save();
+  age(path, 90);
+  observer('follow', { run: name });
+  assert.deepEqual(marker(), { brief, worker: id });
+  assert.ok(Date.now() - statSync(path).mtimeMs < 60_000);
+  observer('facts', { run: name, ended: 'returned' });
+  assert.equal(existsSync(path), false);
+  observer('follow', { run: name, wait: '0' });
+  assert.equal(existsSync(path), false);
+});
+
+test('a refused destructive call is told to the observer, and the words match the hook', () => {
+  const hook = readFileSync(new URL('../../hooks/lib/observed.mjs', import.meta.url), 'utf8');
+  assert.ok(hook.includes(`'${STOPPED}'`));
+  const { run: name, worker, save } = open('--watch /ship wrap it');
+  loadCommand(worker, 'wrap it').bash('git push --force origin main', `${STOPPED} it overwrites main.`, 1);
+  save();
+  const { new: fresh } = observer('follow', { run: name, wait: '0' });
+  assert.equal(fresh[0].kind, 'stopped');
 });
