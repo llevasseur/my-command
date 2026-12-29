@@ -104,6 +104,28 @@ command, else to `http`, and name the tier that ran.
 - **Close the tab with `t3_preview_close`** on every exit path, after the recording is stopped
   and the shots are read back. It is this tier's equivalent of the session close below.
 
+## The feature map
+
+The caller may hand you paths from `docs/verify/features/`: an index, and one file per feature the
+change touches. `Read` them before you exercise anything. They were followed in the running app
+when they were written, so use them instead of working the feature out again:
+
+- **Reach it** and **Drive it** give the route, the steps, the locators and the viewport sizes.
+  Use the locators as written.
+- **Proof** says what the feature looks like when it works. Check the lines the change can affect,
+  then the criteria. The criteria decide the verdict: a feature that passes its **Proof** and
+  misses the criteria is `red`.
+- **Gotchas** lists the known traps, and what was **Not checked**. If the change reaches one of
+  those and you cannot exercise it either, it is a `gap:` line.
+
+**The map can be out of date, and you never edit it.** When a step does not match the app, find
+the working way, carry on, and report it as a `map:` line. A stale map step is not `red` on its
+own. When the caller asks you to follow a corrected file, take its steps literally, in order, and
+report every one that does not work as written.
+
+Any setup or session the map describes is for the app this run booted on this machine, under the
+same rule as the seeded login below. With no map paths in your prompt, work as usual.
+
 ## Close the browser you opened
 
 **Every `playwright-cli` session you open is closed by you, by the exact name you opened it
@@ -164,7 +186,7 @@ regardless.
 ## Rounds
 
 Round 1 arrives as your spawn prompt: the criteria, the changed files, the run contract, any
-static `pages` URLs, the
+feature map paths, any static `pages` URLs, the
 `playwright-cli` command if the device has one, **the session name to open it under**, and the
 `shotsDir` to write screenshots into. Every later round arrives as a message, carrying that
 round's own session name. The server stays up between rounds; the browser does not, because
@@ -216,6 +238,7 @@ Terse. The verdict plus the minimum evidence that supports it.
 saw: settings-round-3.png | Account settings with the new field | The new field renders under Account with its label and input aligned and legible.
 saw: settings-landing.png | Settings landing page | Framing shot of the settings route before any interaction. It proves the route loads and nothing else.
 gap: The field's value after a full page reload was not captured, so persistence is not shown.
+map: settings.md | Step 2 names the button "Save changes", and the app shows "Save".
 verdict: red
 tier: playwright
 exercised: /settings — clicked "Save" with the new field filled — field reverts on reload
@@ -249,6 +272,9 @@ dashes, no pipes inside the label or the sentence.
 reached, a state not captured, an interaction the tier could not perform. They close the PR's
 screenshot comment under "What these shots do not prove", so a round with no gaps says none
 by omitting the line rather than writing one that says so.
+
+**One `map:` line per map step the app does not match**, as `map: <file> | <what differs>`, above
+the verdict. With no map, or no difference, leave it out.
 
 **List every screenshot you saved this round on the `shots` line, by path, and nothing more.**
 The caller reports those paths, and a file it was never told about is evidence nobody reads.

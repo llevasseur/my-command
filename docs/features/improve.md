@@ -270,6 +270,8 @@ subagent's report is never that turn.
 
 ## Related
 
+- Sibling: [correct](correct.md) — works from git history, review comments and `AGENTS.md` instead of recorded
+  sessions, and turns the mistake into a check. It has a [comparison](correct.md#how-it-differs-from-improve).
 - Command source: `src/commands/improve.md`
 - Delegates to: [judge](judge.md) for the verdicts, and [task](task.md), which ends
   via [clean](clean.md) and [pr](pr.md)

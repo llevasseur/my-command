@@ -59,6 +59,19 @@ that suite on the `http` tier instead of ad hoc `curl`.
 
 Record which of the two paths ran. It goes in the report.
 
+### The feature map
+
+<!-- include-block: shared/feature-map.md -->
+**A repo with `docs/verify/features/README.md` has a feature map:** an index, plus one file per main feature that says how to reach it, drive it and prove it works. Use it like this:
+
+1. **Read the index before booting, then pick every file whose feature the change touches.** Match the changed files against the source paths under each file's **What it is**, and the changed routes against the index's **Start at** column. A shared module counts for each feature the change can affect through it.
+2. **Boot the way the index's *Start the app* section says.** Shell exports do not carry over to the next call, so put them in the same call as `my-command-tools app start`. Run its setup only against services on this machine, and run its cleanup after `app stop` on every exit path.
+3. **Give the verifier the absolute paths of the index and the picked files,** not their text. When no file matches, give it the index alone and say so in the report. Name the map files this branch added or changed, and ask it to follow each of those literally, in order.
+4. **The criteria decide the verdict, and the map only says how to get there.** A map step the app no longer matches comes back as a `map: <file> | <what differs>` line. When this branch caused the difference, correct the file, commit it, and have the verifier follow it once more. When it did not, name it in the report and leave the file alone.
+
+**Without a map nothing changes.** Only when the app was booted, add at most one line to the report suggesting `/my-command:task-bootstrap`.
+<!-- /include-block -->
+
 ## Step 3 — Boot the app
 
 `my-command-tools app start`. It picks an ephemeral port, waits on the health probe, and records
@@ -100,6 +113,7 @@ with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
 - the intent, stated as given or inferred,
 - the changed-file list,
 - the run contract, or the detected boot and port,
+- **the feature map paths Step 2 picked**, when the repo has a map,
 - **the `pages` URLs `app start --static` printed**, when Step 3 served any, stated as routes to
   open in the browser like any the contract mapped,
 - **the `playwright-cli` command, when `doctor` reports `playwright.installed`** — that is what
@@ -132,7 +146,8 @@ of those screenshots back, one `saw:` line per shot above the verdict, in three 
 makes the verdict `red` however the DOM assertions read. A reply with shots, a browser
 tier, and no `saw:` lines has not looked at its own evidence — message it back for them rather
 than accepting the verdict; so has one whose `saw:` lines carry a filename and nothing else. It
-also lists what the round could not prove, one `gap:` line each. **The `http` tier reads its
+also lists what the round could not prove, one `gap:` line each, and any map step the app no
+longer matches, one `map:` line each. **The `http` tier reads its
 screenshots back the same way**, and the same rule sends a reply with `http` shots and no `saw:`
 lines back for them. <!-- include: shared/http-tier-evidence.md -->**The `http` tier photographs its exchanges, not the app.** It writes every HTTP exchange it ran (method, URL, status, key headers, body, and each assertion with pass or fail) into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back as a `saw:` line plus `gap:` lines, exactly as `playwright` does. When the run contract declares an `api` object, it runs the repo's own `api.suite` instead of ad hoc `curl` and screenshots the `api.report` HTML and each `api.journal` URL. With no `playwright-cli` it records a `gap:` and saves no image, and it never installs one. `/my-command:pr` publishes an `http` run's screenshots only when they carry `saw:` lines, captioned as rendered from recorded HTTP exchanges and not loaded in a browser (ADR 0035).<!-- /include --> `static`
 and rounds that saved no screenshots carry neither. **Read the evidence path only when you need
@@ -147,6 +162,8 @@ Each round:
 
 1. `green` → stop. Go to Step 6.
 2. `unverified` or `skipped` → stop. Neither improves by repeating.
+   A `map:` line this branch caused is the exception to both stops: correct the file, commit it,
+   and spend one round having the verifier follow it.
 3. `red` → fix the code, commit it on this branch, then `SendMessage` the **same live verifier**
    to re-check against the same booted server. Read `my-command-tools browser session --round
    <n>` for that round's own name and send it along: one session per round, each closed by the
@@ -216,6 +233,8 @@ The report:
 - the `exercised` line for a `green`, or what stood in the way for anything else,
 - the intent, and whether it was given or inferred,
 - contract or detection,
+- the map files used and any `map:` line, or the one-line `/my-command:task-bootstrap` suggestion when the
+  repo has no map,
 - the evidence path, and on `t3-preview` each round's recording by path,
 - **each failure recorded, by id**, with its gate and its one-line message, and that its
   provenance is unset. An id nobody is told is an id nobody can resolve,

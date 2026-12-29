@@ -16,6 +16,7 @@ Add one with `okq new feature "<title>"`.
 | bundle | [bundle.md](bundle.md) |
 | changelog | [changelog.md](changelog.md) |
 | clean | [clean.md](clean.md) |
+| correct | [correct.md](correct.md) |
 | cp | [cp.md](cp.md) |
 | dev | [dev.md](dev.md) |
 | diagram | [diagram.md](diagram.md) |

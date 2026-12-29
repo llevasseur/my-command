@@ -4,7 +4,7 @@ title: task
 description: Carry a plain-language task from criteria to an open PR — isolated worktree, bootstrap, implement, verify, then clean + PR.
 tags: [command, workflow, git]
 timestamp: 2026-07-15
-updated: 2026-12-23
+updated: 2026-12-29
 dirty: true
 ---
 
@@ -116,6 +116,14 @@ sweep covers the rest. The gate on running at all is unchanged and still the scr
 skipped, never made runnable by adding the script, installing a plugin, or editing lint
 config. Scope is this run's own changes — a finding on a line the run never touched is named
 in the report rather than fixed, so the diff stays the task's.
+
+**A repo with a feature map gets it used and kept true.** Step 2.6 hands the verifier the files
+in `docs/verify/features/` that match the change, as [verify](verify.md#the-feature-map)
+describes. When the change alters how a mapped feature is reached, driven or proved, Step 2
+updates that file in the same PR, and a new user-facing feature gets its own file and index
+row. A step the verifier could not follow, because Step 2.6 was skipped, is marked **Not
+checked** in the file. A repo with no map runs as before, with at most one line in the report
+suggesting `/task-bootstrap`.
 
 Step 2.6 ends by recording the verifier's screenshots, and **every one needs a label and a
 sentence before it can be recorded.** The run saves the verifier's replies to a file and passes

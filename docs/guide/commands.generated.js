@@ -196,6 +196,56 @@ window.MC_GUIDE_COMMANDS = {
     "flags": [],
     "walkthrough": "walkthroughs/clean.html"
   },
+  "correct": {
+    "description": "Turn a mistake agents keep making into something the repo enforces — find it in git history, PR review comments and AGENTS.md, apply the strongest fix that works, prove the check fails on the mistake, and open a PR",
+    "argumentHint": "[--here|-h] [--base <branch>] [--draft|-d] [description of the mistake]",
+    "summary": "Turns a mistake agents keep making into something the repo enforces. With a description, it works on that mistake. Without one, it looks for mistakes that happened at least twice in git history, PR review comments and `AGENTS.md`. For each one it applies the strongest fix that works, proves the check fails on the mistake and passes on the default branch, and opens a PR with the proof in its description.",
+    "steps": [
+      {
+        "n": "1",
+        "title": "Set up the workspace"
+      },
+      {
+        "n": "2",
+        "title": "Find the mistakes"
+      },
+      {
+        "n": "3",
+        "title": "Choose the strongest fix that works"
+      },
+      {
+        "n": "4",
+        "title": "Build the checks"
+      },
+      {
+        "n": "5",
+        "title": "Prove each check"
+      },
+      {
+        "n": "6",
+        "title": "Delete the wording a check now enforces"
+      },
+      {
+        "n": "7",
+        "title": "Sweep, /clean, then /pr"
+      }
+    ],
+    "flags": [
+      [
+        "`--here` / `-h`",
+        "work on the current branch; no worktree."
+      ],
+      [
+        "`--base <branch>`",
+        "branch off `<branch>` instead of the default branch, and target the PR at it."
+      ],
+      [
+        "`--draft` / `-d`",
+        "open the PR as a draft (passed to `/pr`)."
+      ]
+    ],
+    "walkthrough": "walkthroughs/correct.html"
+  },
   "cp": {
     "description": "Compose another command's invocation and copy it to the clipboard, ready to paste into another agent — inside T3 Code, start it in a new thread instead",
     "argumentHint": "[--verbatim] [--clip] [--again [slot]] <command> <prompt>",
@@ -1180,9 +1230,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/task.html"
   },
   "task-bootstrap": {
-    "description": "Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a \"Worktree Setup\" doc section) that /task's Step 1.5 discovers and /verify reads. One-time per repo; keeps /task device- and project-agnostic.",
+    "description": "Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a \"Worktree Setup\" doc section) that /task's Step 1.5 discovers and /verify reads, plus a feature map of how to drive and prove its main features. One-time per repo; keeps /task device- and project-agnostic.",
     "argumentHint": "[--here|-h] [--base <branch>] [--draft|-d] [notes about the stack]",
-    "summary": "A one-time-per-repo setup command: it interviews the repo's stack and generates a `scripts/bootstrap-worktree.sh` and/or a \"Worktree Setup\" doc section so task can bootstrap fresh worktrees (env symlinks, install, lazy codegen) reliably.",
+    "summary": "A one-time-per-repo setup command: it interviews the repo's stack and generates a `scripts/bootstrap-worktree.sh` and/or a \"Worktree Setup\" doc section so task can bootstrap fresh worktrees (env symlinks, install, lazy codegen) reliably. It also writes a feature map, `docs/verify/features/`, that tells a verifier how to reach, drive and prove the app's main features.",
     "steps": [
       {
         "n": "1",
@@ -1217,11 +1267,28 @@ window.MC_GUIDE_COMMANDS = {
         "title": "Verify"
       },
       {
+        "n": "6.5",
+        "title": "Map the main features"
+      },
+      {
         "n": "7",
         "title": "Changelog, then /clean and /pr"
       }
     ],
-    "flags": [],
+    "flags": [
+      [
+        "`--here` / `-h`",
+        "work on the current branch; no worktree."
+      ],
+      [
+        "`--base <branch>`",
+        "branch the worktree off `<branch>` instead of `main`."
+      ],
+      [
+        "`--draft` / `-d`",
+        "open the PR as a draft (passed to `/pr`)."
+      ]
+    ],
     "walkthrough": "walkthroughs/task-bootstrap.html"
   },
   "teach": {

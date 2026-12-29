@@ -151,6 +151,7 @@ Same as `/task` Step 1, based on **live** git state from `my-command-tools state
 …
 Read the repo so you ask only about what you can't infer:
 …
+- **What is already here:** an existing bootstrap script, each contract flag it answers, a "Worktree Setup" section, and the files in `docs/verify/features/`. Later steps ask about and write only t …
 - **Package manager + install:** lockfile decides it — `pnpm-lock.yaml`→`pnpm install`, `package-lock.json`→`npm ci`, `yarn.lock`→`yarn install`, `bun.lockb`→`bun install`. Non-JS stacks: `Cargo.toml` …
 …
 - **Gitignored env files:** find `.env` / `.env.*`, then test each with `git check-ignore` — only the **gitignored** ones are symlink candidates (tracked env like `.env.example` stays put).
@@ -194,6 +195,16 @@ Design the bootstrap around these, and explain each as you apply it:
 …
 - **Dry-run the logic without a slow real install:** shim the package manager onto `PATH` (a stub that just echoes its args), run the script, and confirm — env symlinks point at the main checkout, mis …
 …
+## Step 6.5 — Map the main features
+…
+**Skip the map, and say why in the report and the PR,** when there is no app to boot, when the app does not come up after a repair, or when the app has a UI and this device has no browser to drive  …
+…
+1. **Start the app for real.** Run `bash scripts/bootstrap-worktree.sh` in this worktree (not under `--here`). Set up throwaway local data, because driving the pages writes to it, then `my-command- …
+2. **Draft the index and one file per confirmed feature** from the code, in the shape below. When `docs/` is an okq bundle, so its files open with `type:` frontmatter, give the index and every map f …
+3. **Follow each file in the running app** and correct it. Use the browser session name `my-command-tools browser session --round 1` prints, or T3 Code's preview tools; an app with no UI is followe …
+4. **Follow each file a second time, literally, on fresh data,** doing only what it says. The first pass misses steps you filled in from memory. Repeat until a pass corrects nothing. If the boot co …
+5. **Say what was not checked.** What cannot be exercised locally, such as a real third-party sign-in, goes under **Gotchas** as **Not checked**, with the reason. Never guess it.
+…
 ## Step 7 — Changelog, then /clean and /pr
 …
 - If the repo tracks a changelog, add an entry.
@@ -206,13 +217,15 @@ Only a message with text and zero tool calls ends the turn and records an outcom
 </script>
 <script type="text/plain" id="full-md">
 ---
-description: Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a "Worktree Setup" doc section) that /task's Step 1.5 discovers and /verify reads. One-time per repo; keeps /task device- and project-agnostic.
+description: Interview a repo's tech stack and its run contract, then generate that repo's own worktree bootstrap (scripts/bootstrap-worktree.sh and/or a "Worktree Setup" doc section) that /task's Step 1.5 discovers and /verify reads, plus a feature map of how to drive and prove its main features. One-time per repo; keeps /task device- and project-agnostic.
 argument-hint: "[--here|-h] [--base &lt;branch&gt;] [--draft|-d] [notes about the stack]"
 ---
 
 Set up a **repo-local worktree bootstrap** so a fresh `git worktree` behaves like the main checkout — and so the device-wide `/task` command never has to hardcode this repo's paths. `/task` Step 1.5 looks for exactly this: a `scripts/bootstrap-worktree.sh` (or a "Worktree Setup" section in `AGENTS.md`/`CLAUDE.md`).
 
-Run it **once per repo** — or to update an existing bootstrap when the stack changes.
+It also writes a **feature map**, `docs/verify/features/`: how a verifier reaches, drives and proves each main feature in the running app.
+
+Run it **once per repo** — or to update an existing bootstrap when the stack changes. **On a repo that already has a bootstrap, add only what is missing** and leave the rest as it is.
 
 The `&lt;command-args&gt;` block above: parse leading flags off the front; anything else is free-text **notes about the stack** that seed the interview.
 
@@ -221,7 +234,9 @@ The `&lt;command-args&gt;` block above: parse leading flags off the front; anyth
 Every step you enter gets its marker, a fractional one such as `2.5` included. Write it once per entry, including a re-entry after a correction, and still name the step in prose.
 &lt;!-- /include-block --&gt;
 
-## Flags (where the work happens — mirrors /task)
+## Flags
+
+Where the work happens, as in `/task`.
 
 - `--here` / `-h` — work on the current branch; no worktree.
 - `--base &lt;branch&gt;` — branch the worktree off `&lt;branch&gt;` instead of `main`.
@@ -232,6 +247,7 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 Same as `/task` Step 1, based on **live** git state from `my-command-tools state`:
 
 - **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`, then `EnterWorktree` at the `path` it reports. &lt;!-- include: shared/enter-worktree.md --&gt;**The `path` `worktree begin` printed is this run's working root: resolve every read, edit, commit and `--cwd` under it as an absolute path, whether or not the session itself ever moves.** That is the documented mode rather than a recovery from something refused. **`EnterWorktree` only moves the session, and only a run you invoked directly, in the repo this session started in, has any reason to call it.** A run dispatched with the `Agent` tool starts with its cwd already *at* a repository root, where the tool refuses — "the current working directory … is the repository root" — so a dispatched run does not call it at all and works by absolute path from its first call (ADR 0023). Where it is called, the form is `EnterWorktree({path: "&lt;absolute path&gt;"})` with the path copied byte for byte from the `path` field — never `name`, which asks for a *new* worktree and is refused for a session that already made one another way, and never a relative or reassembled path, which is not in `git worktree list`. **Decide teardown with entry, because it is not `ExitWorktree({action: "remove"})`:** a worktree `my-command-tools worktree begin` created is not the session tool's to remove, so step out with `ExitWorktree({action: "keep"})` and then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the path.&lt;!-- /include --&gt;
+- **That branch already exists from an earlier run,** locally or on origin: add `-2`, or the next free number.
 - **`--base &lt;branch&gt;`:** the same call plus `--base &lt;branch&gt;`.
 - **`--here`:** stay on the current branch; if `state` reports `onDefaultBranch`, create a feature branch first and say so.
 
@@ -241,6 +257,7 @@ Don't pass `--bootstrap` — the bootstrap you're creating doesn't exist yet, so
 
 Read the repo so you ask only about what you can't infer:
 
+- **What is already here:** an existing bootstrap script, each contract flag it answers, a "Worktree Setup" section, and the files in `docs/verify/features/`. Later steps ask about and write only the missing pieces. Change an existing piece only when it fails or the stack moved, and say so.
 - **Package manager + install:** lockfile decides it — `pnpm-lock.yaml`→`pnpm install`, `package-lock.json`→`npm ci`, `yarn.lock`→`yarn install`, `bun.lockb`→`bun install`. Non-JS stacks: `Cargo.toml`, `go.mod`, `pyproject.toml`/`poetry.lock`, `Gemfile`, etc.
 - **Monorepo layout:** `workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`.
 - **Gitignored env files:** find `.env` / `.env.*`, then test each with `git check-ignore` — only the **gitignored** ones are symlink candidates (tracked env like `.env.example` stays put).
@@ -268,7 +285,8 @@ four facts. Ask for them in one round; skip whatever Step 2 already settled.
 
 - **Boot** — the command that starts the app. `pnpm dev`, `make serve`, whatever it is.
 - **Health** — a URL that answers once the app is up, path included.
-- **Login** — a seeded dev account, in the repo's own shape. Optional. Say plainly when asking:
+- **Login** — a seeded dev account, in the repo's own shape. Optional: leave it out when the repo
+  has no account that is safe to commit, and let the map's sign-in file say how to get a session. Say plainly when asking:
   it is used only against a localhost URL the verification run itself booted, and never against
   any other host.
 - **Routes** — a map of source glob to route. `src/settings/**` → `/settings`. Several entries
@@ -279,9 +297,16 @@ four facts. Ask for them in one round; skip whatever Step 2 already settled.
   and an API-only change is then verified by that suite and photographed from its report rather
   than probed with ad hoc `curl`. Detect it first: a `test:api`, `test:e2e` or similar script, or
   a report directory the test config names.
+- **Features to map** — propose the 3 to 5 main features, from the routes and the navigation, and
+  have me confirm them. An app with one page has one feature. Step 6.5 writes the map.
+
+**A boot command that starts several servers prints the main one's address first.** `app start`
+takes the first address in the log and accepts any HTTP status as healthy, so a healthy boot
+proves neither the database nor the other servers. Say in the map what does prove them.
 
 Nothing to boot — a library, a CLI, a docs repo — is a real answer. Record it, emit no contract,
-and `/verify` skips. Never invent a boot command to fill the field.
+and `/verify` skips. Step 6.5 then skips the map too. Never invent a boot command to fill the
+field.
 
 **The browser driver is not a fifth fact, so never ask for one.** A verification run reads it
 off `my-command-tools doctor` as a device fact and reaches its browser tier through a global
@@ -476,17 +501,85 @@ cd "$WORKTREE_ROOT"
 - **Dry-run the logic without a slow real install:** shim the package manager onto `PATH` (a stub that just echoes its args), run the script, and confirm — env symlinks point at the main checkout, missing files are skipped, a re-run keeps existing files, target selection works, and it refuses to run from the main checkout.
 - Optionally offer a real run to confirm install + codegen actually succeed.
 
+## Step 6.5 — Map the main features
+
+`/verify` and `/task` Step 2.6 hand these files to the verifier, so each one has to work as written.
+
+**Skip the map, and say why in the report and the PR,** when there is no app to boot, when the app does not come up after a repair, or when the app has a UI and this device has no browser to drive it (`my-command-tools doctor` reports no `playwright.installed`, and no T3 Code preview tools are loaded). A file nobody followed is never committed.
+
+**With a map already there,** leave its files alone and add only the features it lacks.
+
+1. **Start the app for real.** Run `bash scripts/bootstrap-worktree.sh` in this worktree (not under `--here`). Set up throwaway local data, because driving the pages writes to it, then `my-command-tools app start` with any exports in the same call. Use made-up local values. Never read or edit a `.env` file, and never commit a secret.
+2. **Draft the index and one file per confirmed feature** from the code, in the shape below. When `docs/` is an okq bundle, so its files open with `type:` frontmatter, give the index and every map file the same frontmatter, and run `okq --bundle docs index` and `okq --bundle docs validate` before committing.
+3. **Follow each file in the running app** and correct it. Use the browser session name `my-command-tools browser session --round 1` prints, or T3 Code's preview tools; an app with no UI is followed with `curl`. Check every viewport the file names, phone width included where people use the feature on a phone.
+4. **Follow each file a second time, literally, on fresh data,** doing only what it says. The first pass misses steps you filled in from memory. Repeat until a pass corrects nothing. If the boot command changes later, start the app and follow the files again.
+5. **Say what was not checked.** What cannot be exercised locally, such as a real third-party sign-in, goes under **Gotchas** as **Not checked**, with the reason. Never guess it.
+6. **Clean up on every path:** `my-command-tools app stop`, close the browser session by name, and remove the throwaway data.
+7. **Point agents at it.** Add one line to `AGENTS.md` (or `CLAUDE.md`, whichever the repo uses): before verifying a change, read `docs/verify/features/README.md` and the matching file, and update that file in the same PR when the feature changes.
+
+`docs/verify/features/README.md`, the index:
+
+```markdown
+# Feature map
+
+How to reach, drive and prove each feature in the running app. Read the matching file before you verify a change, and update it in the same PR when the feature changes.
+
+| Feature | File | Start at |
+| --- | --- | --- |
+| Clients | [clients.md](clients.md) | `/clients` |
+
+Each file has the same five parts: **What it is**, **Reach it**, **Drive it**, **Proof**, **Gotchas**.
+
+## Start the app
+
+&lt;throwaway data, the exports it needs, the start command, what proves every server is up, and the cleanup&gt;
+
+## Conventions
+
+- Locators are written as Playwright's `role=button[name="Save"]`, from the page's own accessible names.
+- Phone width is 390 x 844. Desktop is 1280 x 800.
+```
+
+`docs/verify/features/&lt;feature&gt;.md`, one per feature:
+
+```markdown
+# Clients
+
+## What it is
+
+&lt;one or two sentences, then its pages, API routes and source paths, which is what a change is matched against&gt;
+
+## Reach it
+
+&lt;how a person gets there, from the navigation or a link&gt;
+
+## Drive it
+
+&lt;numbered steps with stable locators or routes, and the viewport sizes that matter&gt;
+
+## Proof
+
+&lt;the visible result that shows each step worked&gt;
+
+## Gotchas
+
+- &lt;a trap, and the way round it&gt;
+- **Not checked:** &lt;what, and why&gt;
+```
+
+Keep each file near 50 lines. Shared setup lives in the index and nowhere else.
+
 ## Step 7 — Changelog, then /clean and /pr
 
 - If the repo tracks a changelog, add an entry.
 - Commit only the files you created: `my-command-tools commit --message &lt;text&gt; &lt;path&gt; [&lt;path&gt;...]`, or `--message-file &lt;absolute path&gt;` for a multi-line message written out with `Write` — never a heredoc on stdin, which a `PreToolUse` gate refuses. Staging is always explicit — the verb refuses whole-tree staging — so nothing you didn't author comes along. Invoking this command is standing permission to commit on this branch (never on `main`).
   - &lt;!-- include: shared/signing-retry.md --&gt;`1Password: failed to fill whole buffer` with `fatal: failed to write commit object` is an unapproved signing prompt, not a repository problem: the commit did not happen and the tree is untouched. Retry the same commit once after the prompt is approved. Never rewrite the commit, pass `--no-gpg-sign`, or change the repo's signing configuration to get around it.&lt;!-- /include --&gt;
 - Run **`/clean`**, commit any edits it makes (it deliberately leaves them uncommitted for the invoker — that's you — and `/pr` never commits), then **`/pr`** (`/pr --draft` if `--draft`/`-d`).
-- **Tear the worktree down yourself** if Step 1 created one; `/pr` skips teardown for a worktree its session didn't create. &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt; Here that branch is `chore/worktree-bootstrap`.
+- **Tear the worktree down yourself** if Step 1 created one; `/pr` skips teardown for a worktree its session didn't create. &lt;!-- include: shared/worktree-ownership.md --&gt;**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch &lt;branch&gt;` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path &lt;worktree path&gt;` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.&lt;!-- /include --&gt; Here that branch is `chore/worktree-bootstrap`, or the numbered name Step 1 used.
 
 ## Notes
 
-- One-time per repo. If a bootstrap already exists, **update** it rather than scaffolding a new one — inspect it first.
+- One-time per repo. If a bootstrap already exists, **update** it rather than scaffolding a new one — inspect it first. Running this again is how an older repo gets a feature map.
 - Keep this command device- and project-agnostic: everything project-specific comes from detection + the interview, never hardcoded here.
 - Report the branch up front and the PR number/URL at the end. &lt;!-- include: shared/text-only-turn.md --&gt;Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.&lt;!-- /include --&gt;
 
@@ -508,7 +601,7 @@ Either way:
 &lt;!-- /include-block --&gt;
 </script>
 
-<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","commit":"../index.html#/tools/commit","clean":"../index.html#/clean","pr":"../index.html#/pr"}</script>
+<script type="application/json" id="node-links">{"state":"../index.html#/tools/state","wt":"../index.html#/tools/worktree","commit":"../index.html#/tools/commit","app":"../index.html#/tools/app","clean":"../index.html#/clean","pr":"../index.html#/pr"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
@@ -524,7 +617,8 @@ const NODES = [
   {"id":"state","label":"my-command-tools state","kind":"verb","x":500,"y":45},
   {"id":"wt","label":"my-command-tools worktree","kind":"verb","x":812,"y":133},
   {"id":"ignore","label":"git check-ignore","kind":"git","x":812,"y":308},
-  {"id":"commit","label":"my-command-tools commit","kind":"verb","x":500,"y":395},
+  {"id":"commit","label":"my-command-tools commit","kind":"verb","x":620,"y":395},
+  {"id":"app","label":"my-command-tools app","kind":"verb","x":340,"y":395},
   {"id":"clean","label":"/clean","kind":"command","x":188,"y":308},
   {"id":"pr","label":"/pr","kind":"command","x":188,"y":133},
 ];
@@ -533,20 +627,24 @@ const EDGES = [
   {"id":"e_wt","from":"tb","to":"wt","label":"worktree begin --no-bootstrap"},
   {"id":"e_ignore","from":"tb","to":"ignore","label":"check-ignore .env*"},
   {"id":"e_commit","from":"tb","to":"commit","label":"commit --message"},
+  {"id":"e_app","from":"tb","to":"app","label":"app start / stop"},
   {"id":"e_clean","from":"tb","to":"clean","label":"/clean"},
   {"id":"e_pr","from":"tb","to":"pr","label":"/pr"},
 ];
 const STEPS = [
-  {"t":"A worktree is cut without a bootstrap","b":"\u003ccode>worktree begin --branch chore/worktree-bootstrap --no-bootstrap\u003c/code>: there is no bootstrap yet to run.","nodes":["tb","state","wt"],"edges":["e_state","e_wt"],"packets":[{"p":["e_state","e_wt"],"c":"req"}],"ui":{"user":"/task-bootstrap pnpm monorepo with prisma","status":"STEP 1/9"},"code":{"f":"md","m":["## Step 1 — Set up the workspace","- **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:23"}},
-  {"t":"The stack is detected before anything is asked","b":"The lockfile decides the package manager, workspace files reveal a monorepo, and \u003ccode>git check-ignore\u003c/code> picks out which env files are gitignored.","nodes":["tb","ignore"],"edges":["e_ignore"],"packets":[{"p":["e_ignore"],"c":"req"}],"ui":{"status":"STEP 2/9"},"code":{"f":"md","m":["## Step 2 — Detect the stack (before asking anything)","- **Package manager + install:**","- **Gitignored env files:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:33"}},
-  {"t":"The interview confirms and fills gaps","b":"Detection proposes and you confirm: generation granularity, extra setup, and whether the output is a script, a doc section or both.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3/9"},"code":{"f":"md","m":["## Step 3 — Interview to confirm + fill gaps","- **Output form:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:46"}},
-  {"t":"A second round sets the run contract","b":"Boot command, health URL, optional login, and a map of source globs to routes. \u003ccode>/verify\u003c/code> reads this to boot the app.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3.5/9"},"code":{"f":"md","m":["## Step 3.5 — Second round: the run contract","- **Boot**","- **Routes**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:57"}},
-  {"t":"A third round, only with a Jira signal","b":"The Jira contract is asked for only when the repo shows a signal for it. A recorded opt-out outranks every signal.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3.6/9"},"code":{"f":"md","m":["## Step 3.6 — Third round: the Jira contract","- **A recorded opt-out outranks every one of those.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:85"}},
-  {"t":"The bootstrap follows fixed rules","b":"It finds the main checkout through \u003ccode>git rev-parse --git-common-dir\u003c/code>, symlinks gitignored env, installs, regenerates lazily, and refuses to run in the main checkout.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 4/9"},"code":{"f":"md","m":["## Step 4 — Recommendations (rules the generated bootstrap MUST follow)","- **Auto-detect the main checkout**","- **Refuse to run from the main checkout**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:192"}},
-  {"t":"The script is written and committed","b":"\u003ccode>scripts/bootstrap-worktree.sh\u003c/code> is committed, never gitignored, because only tracked files land in fresh worktrees.","nodes":["tb","commit"],"edges":["e_commit"],"packets":[{"p":["e_commit"],"c":"req"}],"ui":{"status":"STEP 5/9"},"code":{"f":"md","m":["## Step 5 — Write the bootstrap","- **Commit it, don't gitignore it.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:208"}},
-  {"t":"A dry run catches a broken script","b":"The script is run with the package manager shimmed onto PATH, so the logic is checked without a slow install. A failed check is fixed before the PR. The failure is an example.","nodes":["tb"],"edges":[],"ui":{"error":"dry run: env symlink target missing for apps/web/.env (example)","status":"STEP 6/9"},"code":{"f":"md","m":["## Step 6 — Verify","- **Dry-run the logic without a slow real install:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:265"}},
-  {"t":"Changelog, then /clean and /pr","b":"A changelog entry, then \u003ccode>/clean\u003c/code> and \u003ccode>/pr\u003c/code>. The run tears down the worktree it made, since \u003ccode>/pr\u003c/code> will not.","nodes":["tb","clean","pr"],"edges":["e_clean","e_pr"],"packets":[{"p":["e_clean","e_pr"],"c":"req"}],"ui":{"status":"STEP 7/9"},"code":{"f":"md","m":["## Step 7 — Changelog, then /clean and /pr","- **Tear the worktree down yourself**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:272"}},
-  {"t":"Close in a text-only turn","b":"The last message names the PR and ends with \u003ccode>RETURN /task-bootstrap\u003c/code>. The PR number is an example.","nodes":["tb"],"edges":[],"ui":{"reply":"Opened PR #12 adding scripts/bootstrap-worktree.sh with a run contract. RETURN /task-bootstrap","status":"STEP 7/9"},"code":{"f":"md","m":["## Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:286"}},
+  {"t":"A worktree is cut without a bootstrap","b":"\u003ccode>worktree begin --branch chore/worktree-bootstrap --no-bootstrap\u003c/code>: there is no bootstrap yet to run.","nodes":["tb","state","wt"],"edges":["e_state","e_wt"],"packets":[{"p":["e_state","e_wt"],"c":"req"}],"ui":{"user":"/task-bootstrap pnpm monorepo with prisma","status":"STEP 1/10"},"code":{"f":"md","m":["## Step 1 — Set up the workspace","- **Default:** `my-command-tools worktree begin --branch chore/worktree-bootstrap --no-bootstrap`"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:27"}},
+  {"t":"The stack is detected before anything is asked","b":"The lockfile decides the package manager, workspace files reveal a monorepo, and \u003ccode>git check-ignore\u003c/code> picks out which env files are gitignored. In a repo that already has a bootstrap, only the missing pieces are asked about and written.","nodes":["tb","ignore"],"edges":["e_ignore"],"packets":[{"p":["e_ignore"],"c":"req"}],"ui":{"status":"STEP 2/10"},"code":{"f":"md","m":["## Step 2 — Detect the stack (before asking anything)","- **What is already here:**","- **Package manager + install:**","- **Gitignored env files:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:38"}},
+  {"t":"The interview confirms and fills gaps","b":"Detection proposes and you confirm: generation granularity, extra setup, and whether the output is a script, a doc section or both.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3/10"},"code":{"f":"md","m":["## Step 3 — Interview to confirm + fill gaps","- **Output form:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:52"}},
+  {"t":"A second round sets the run contract","b":"Boot command, health URL, optional login, and a map of source globs to routes. \u003ccode>/verify\u003c/code> reads this to boot the app. You also confirm the 3 to 5 main features to map.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3.5/10"},"code":{"f":"md","m":["## Step 3.5 — Second round: the run contract","- **Boot**","- **Routes**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:63"}},
+  {"t":"A third round, only with a Jira signal","b":"The Jira contract is asked for only when the repo shows a signal for it. A recorded opt-out outranks every signal.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 3.6/10"},"code":{"f":"md","m":["## Step 3.6 — Third round: the Jira contract","- **A recorded opt-out outranks every one of those.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:99"}},
+  {"t":"The bootstrap follows fixed rules","b":"It finds the main checkout through \u003ccode>git rev-parse --git-common-dir\u003c/code>, symlinks gitignored env, installs, regenerates lazily, and refuses to run in the main checkout.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 4/10"},"code":{"f":"md","m":["## Step 4 — Recommendations (rules the generated bootstrap MUST follow)","- **Auto-detect the main checkout**","- **Refuse to run from the main checkout**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:206"}},
+  {"t":"The script is written and committed","b":"\u003ccode>scripts/bootstrap-worktree.sh\u003c/code> is committed, never gitignored, because only tracked files land in fresh worktrees.","nodes":["tb","commit"],"edges":["e_commit"],"packets":[{"p":["e_commit"],"c":"req"}],"ui":{"status":"STEP 5/10"},"code":{"f":"md","m":["## Step 5 — Write the bootstrap","- **Commit it, don't gitignore it.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:222"}},
+  {"t":"A dry run catches a broken script","b":"The script is run with the package manager shimmed onto PATH, so the logic is checked without a slow install. A failed check is fixed before the PR. The failure is an example.","nodes":["tb"],"edges":[],"ui":{"error":"dry run: env symlink target missing for apps/web/.env (example)","status":"STEP 6/10"},"code":{"f":"md","m":["## Step 6 — Verify","- **Dry-run the logic without a slow real install:**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:279"}},
+  {"t":"The main features are drafted as a map","b":"The app starts for real, on throwaway local data. \u003ccode>docs/verify/features/\u003c/code> gets an index and one file per confirmed feature: what it is, how to reach it, how to drive it, what proves it works, and the known traps. An app with one page gets one file.","nodes":["tb","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 6.5/10"},"code":{"f":"md","m":["## Step 6.5 — Map the main features","1. **Start the app for real.**","2. **Draft the index"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:286"}},
+  {"t":"Each file is followed twice in the app","b":"The first pass corrects the draft. The second follows the file literally on fresh data, because a draft has steps its author filled in from memory. What cannot be exercised locally is written down as \u003cb>Not checked\u003c/b>. The wrong step shown is an example.","nodes":["tb","app"],"edges":["e_app"],"packets":[{"p":["-e_app"],"c":"err"}],"ui":{"error":"clients.md step 2: no textbox named \"Phone\". The app says \"Phone (optional)\" (example)","status":"STEP 6.5/10"},"code":{"f":"md","m":["3. **Follow each file in the running app**","4. **Follow each file a second time","5. **Say what was not checked.**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:296"}},
+  {"t":"With no app to run, there is no map","b":"A library, a CLI or a docs repo has nothing to drive, so the map is skipped and the report and the PR say so. The same goes for an app that will not start, or a device with no browser for an app with a UI. A file nobody followed is never committed.","nodes":["tb"],"edges":[],"ui":{"status":"STEP 6.5/10"},"code":{"f":"md","m":["**Skip the map, and say why"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:290"}},
+  {"t":"Changelog, then /clean and /pr","b":"A changelog entry, then \u003ccode>/clean\u003c/code> and \u003ccode>/pr\u003c/code>. The run tears down the worktree it made, since \u003ccode>/pr\u003c/code> will not.","nodes":["tb","clean","pr"],"edges":["e_clean","e_pr"],"packets":[{"p":["e_clean","e_pr"],"c":"req"}],"ui":{"status":"STEP 7/10"},"code":{"f":"md","m":["## Step 7 — Changelog, then /clean and /pr","- **Tear the worktree down yourself**"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:354"}},
+  {"t":"Close in a text-only turn","b":"The last message names the PR and ends with \u003ccode>RETURN /task-bootstrap\u003c/code>. The PR number and the feature count are examples.","nodes":["tb"],"edges":[],"ui":{"reply":"Opened PR #12 adding scripts/bootstrap-worktree.sh with a run contract, and a feature map of 4 features. RETURN /task-bootstrap","status":"STEP 7/10"},"code":{"f":"md","m":["## Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/task-bootstrap.md:368"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

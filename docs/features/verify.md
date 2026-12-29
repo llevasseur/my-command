@@ -4,6 +4,8 @@ title: verify
 description: Close the loop on a branch by booting the repo's own app, having a long-lived agent exercise the change inside it, repairing what comes back, and re-checking until the verdict is green or the rounds run out.
 tags: [command, workflow, verification, agents]
 timestamp: 2026-10-31
+updated: 2026-12-29
+dirty: true
 ---
 
 # verify
@@ -57,7 +59,8 @@ tradeoff](#the-advisory-tradeoff).
    contract; see [task-bootstrap](task-bootstrap.md). **A changed `.html` page
    that no `routes` glob matches is served, not skipped**, because people open it
    in a browser. Such a page needs no contract and no repo config, so a repo whose
-   contract routes only its app still verifies its static docs pages.
+   contract routes only its app still verifies its static docs pages. A repo with a
+   feature map has its index read here too; see [The feature map](#the-feature-map).
 3. **Boot.** `my-command-tools app start` picks an ephemeral port, health-waits,
    and records the pid. A contract `health` URL is probed on the requested port
    from the first try, keeping its path, and moves again only if the startup log
@@ -101,6 +104,25 @@ because it is trusted.
 On the `playwright` tier `green` carries a second requirement — the screenshots
 that round saved have been looked at, and what they showed is stated. See
 [Looking at the screenshots](#looking-at-the-screenshots).
+
+## The feature map
+
+A repo can hold `docs/verify/features/`, which [task-bootstrap](task-bootstrap.md) writes: an
+index, and one file per main feature saying how to reach it, drive it and prove it works.
+When it is there, the run:
+
+- picks every file whose feature the change touches, by source path and by route,
+- boots the way the index says, with its throwaway data and exports, and cleans that up after,
+- gives the verifier the paths of the index and those files, and has it follow any map file
+  the branch added or changed literally, in order.
+
+**The criteria still decide the verdict.** The map says how to get to the feature and what
+"working" looks like. The verifier never edits it. A step the app no longer matches comes back
+as `map: <file> | <what differs>`. If this branch caused the difference, the run corrects the
+file and spends one round having the verifier follow it. If not, the report names it.
+
+A repo with no map is verified as before, with at most one line in the report suggesting
+`/task-bootstrap`. The shared rule is `src/shared/feature-map.md`.
 
 ## Driver tiers
 
@@ -314,5 +336,5 @@ apply.
 ## Related
 
 - [task](task.md) — Step 2.6 is this loop, default-on and self-skipping.
-- [task-bootstrap](task-bootstrap.md) — writes the run contract this reads.
+- [task-bootstrap](task-bootstrap.md) — writes the run contract and the feature map this reads.
 - [god](god.md) — merges regardless of the verdict, by design.

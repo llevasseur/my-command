@@ -17,7 +17,7 @@ window.MC_GUIDE_CURATED = {
     { title: 'Larger goals', pages: ['manage', 'wayfinder', 'work', 'dev'] },
     { title: 'Ideas and suggestions', pages: ['ideate', 'improve', 'judge'] },
     { title: 'Docs and explainers', pages: ['docs', 'truncate', 'artifact', 'bundle', 'use-bundle'] },
-    { title: 'Repo upkeep', pages: ['task-bootstrap', 'sync', 'standup', 'revive', 'ticket', 'health'] },
+    { title: 'Repo upkeep', pages: ['task-bootstrap', 'correct', 'sync', 'standup', 'revive', 'ticket', 'health'] },
     { title: 'Sessions', pages: ['cp', 'trim', 'warm', 'read-tweet', 'ab'] },
     { title: 'Naming things', pages: ['teach', 'learn', 'lookup'] },
     {
@@ -116,7 +116,13 @@ window.MC_GUIDE_CURATED = {
       'improve',
       'It runs [[judge]] first; run that alone to only check the findings.',
     ],
+    [
+      'Stop agents repeating a mistake in this repo',
+      'correct',
+      'Describe the mistake, or leave it out to find repeated ones.',
+    ],
     ['Teach my worktrees to set themselves up', 'task-bootstrap', 'Once per repo.'],
+    ['Write down how to drive and prove my main features', 'task-bootstrap', 'It adds only what is missing.'],
     ['Update the installed commands', 'sync', ''],
     ['Catch up on what changed while I was away', 'standup', ''],
     ['Resume a session that stopped partway', 'revive', ''],
@@ -196,7 +202,7 @@ window.MC_GUIDE_CURATED = {
     verify: {
       example: '/verify the toggle switches the theme and survives a reload',
       ends: ['idle', 'a verdict, with screenshots saved for the PR'],
-      runBy: ['task'],
+      runBy: ['task', 'correct'],
       note: [
         'Advisory by design',
         'A red verdict still opens the PR and is written into it. A check that can block shipping tends to get switched off, and one that is always on and always visible catches more over time.',
@@ -205,12 +211,12 @@ window.MC_GUIDE_CURATED = {
     clean: {
       example: '/clean',
       ends: ['idle', 'uncommitted comment edits, for you or the calling command to commit'],
-      runBy: ['task', 'task-bootstrap', 'revive'],
+      runBy: ['task', 'task-bootstrap', 'correct', 'revive'],
     },
     pr: {
       example: '/pr --draft',
       ends: ['open', 'an open or updated PR'],
-      runBy: ['task', 'task-bootstrap', 'revive', 'wayfinder'],
+      runBy: ['task', 'task-bootstrap', 'correct', 'revive', 'wayfinder'],
     },
     mc: {
       example: '/mc -t feat/dark-mode',
@@ -280,6 +286,15 @@ window.MC_GUIDE_CURATED = {
       example: '/improve --range 2-9',
       ends: ['open', 'one PR per repo, with the shipped suggestions flagged done'],
       runs: ['judge', 'task'],
+    },
+    correct: {
+      example: '/correct never import the sign-in code from the public page',
+      ends: ['open', 'one PR with up to three proved checks'],
+      runs: ['verify', 'clean', 'pr'],
+      note: [
+        'How it differs from /improve',
+        'This command reads git history, PR review comments and `AGENTS.md`, and changes the repo so the mistake fails a check. [[improve]] reads what claude-proxy found in recorded sessions, and mostly changes how agents are told to work.',
+      ],
     },
     judge: {
       example: '/judge --range 2-9',

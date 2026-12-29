@@ -150,6 +150,15 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
 …
 `bash scripts/bootstrap-worktree.sh --print-verify-contract` → `{boot, health, login, routes}`,
 …
+### The feature map
+…
+1. **Read the index before booting, then pick every file whose feature the change touches.** Match the changed files against the source paths under each file's **What it is**, and the changed route …
+2. **Boot the way the index's *Start the app* section says.** Shell exports do not carry over to the next call, so put them in the same call as `my-command-tools app start`. Run its setup only agai …
+3. **Give the verifier the absolute paths of the index and the picked files,** not their text. When no file matches, give it the index alone and say so in the report. Name the map files this branch added or changed, and ask it to follow each of those literally, in order.
+4. **The criteria decide the verdict, and the map only says how to get there.** A map step the app no longer matches comes back as a `map: &lt;file&gt; | &lt;what differs&gt;` line. When this branch caused the …
+…
+**Without a map nothing changes.** Only when the app was booted, add at most one line to the report suggesting `/task-bootstrap`.
+…
 ## Step 3 — Boot the app
 …
 `my-command-tools app start`. It picks an ephemeral port, waits on the health probe, and records
@@ -236,6 +245,19 @@ that suite on the `http` tier instead of ad hoc `curl`.
 
 Record which of the two paths ran. It goes in the report.
 
+### The feature map
+
+&lt;!-- include-block: shared/feature-map.md --&gt;
+**A repo with `docs/verify/features/README.md` has a feature map:** an index, plus one file per main feature that says how to reach it, drive it and prove it works. Use it like this:
+
+1. **Read the index before booting, then pick every file whose feature the change touches.** Match the changed files against the source paths under each file's **What it is**, and the changed routes against the index's **Start at** column. A shared module counts for each feature the change can affect through it.
+2. **Boot the way the index's *Start the app* section says.** Shell exports do not carry over to the next call, so put them in the same call as `my-command-tools app start`. Run its setup only against services on this machine, and run its cleanup after `app stop` on every exit path.
+3. **Give the verifier the absolute paths of the index and the picked files,** not their text. When no file matches, give it the index alone and say so in the report. Name the map files this branch added or changed, and ask it to follow each of those literally, in order.
+4. **The criteria decide the verdict, and the map only says how to get there.** A map step the app no longer matches comes back as a `map: &lt;file&gt; | &lt;what differs&gt;` line. When this branch caused the difference, correct the file, commit it, and have the verifier follow it once more. When it did not, name it in the report and leave the file alone.
+
+**Without a map nothing changes.** Only when the app was booted, add at most one line to the report suggesting `/task-bootstrap`.
+&lt;!-- /include-block --&gt;
+
 ## Step 3 — Boot the app
 
 `my-command-tools app start`. It picks an ephemeral port, waits on the health probe, and records
@@ -277,6 +299,7 @@ with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
 - the intent, stated as given or inferred,
 - the changed-file list,
 - the run contract, or the detected boot and port,
+- **the feature map paths Step 2 picked**, when the repo has a map,
 - **the `pages` URLs `app start --static` printed**, when Step 3 served any, stated as routes to
   open in the browser like any the contract mapped,
 - **the `playwright-cli` command, when `doctor` reports `playwright.installed`** — that is what
@@ -309,7 +332,8 @@ of those screenshots back, one `saw:` line per shot above the verdict, in three 
 makes the verdict `red` however the DOM assertions read. A reply with shots, a browser
 tier, and no `saw:` lines has not looked at its own evidence — message it back for them rather
 than accepting the verdict; so has one whose `saw:` lines carry a filename and nothing else. It
-also lists what the round could not prove, one `gap:` line each. **The `http` tier reads its
+also lists what the round could not prove, one `gap:` line each, and any map step the app no
+longer matches, one `map:` line each. **The `http` tier reads its
 screenshots back the same way**, and the same rule sends a reply with `http` shots and no `saw:`
 lines back for them. &lt;!-- include: shared/http-tier-evidence.md --&gt;**The `http` tier photographs its exchanges, not the app.** It writes every HTTP exchange it ran (method, URL, status, key headers, body, and each assertion with pass or fail) into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back as a `saw:` line plus `gap:` lines, exactly as `playwright` does. When the run contract declares an `api` object, it runs the repo's own `api.suite` instead of ad hoc `curl` and screenshots the `api.report` HTML and each `api.journal` URL. With no `playwright-cli` it records a `gap:` and saves no image, and it never installs one. `/pr` publishes an `http` run's screenshots only when they carry `saw:` lines, captioned as rendered from recorded HTTP exchanges and not loaded in a browser (ADR 0035).&lt;!-- /include --&gt; `static`
 and rounds that saved no screenshots carry neither. **Read the evidence path only when you need
@@ -324,6 +348,8 @@ Each round:
 
 1. `green` → stop. Go to Step 6.
 2. `unverified` or `skipped` → stop. Neither improves by repeating.
+   A `map:` line this branch caused is the exception to both stops: correct the file, commit it,
+   and spend one round having the verifier follow it.
 3. `red` → fix the code, commit it on this branch, then `SendMessage` the **same live verifier**
    to re-check against the same booted server. Read `my-command-tools browser session --round
    &lt;n&gt;` for that round's own name and send it along: one session per round, each closed by the
@@ -393,6 +419,8 @@ The report:
 - the `exercised` line for a `green`, or what stood in the way for anything else,
 - the intent, and whether it was given or inferred,
 - contract or detection,
+- the map files used and any `map:` line, or the one-line `/task-bootstrap` suggestion when the
+  repo has no map,
 - the evidence path, and on `t3-preview` each round's recording by path,
 - **each failure recorded, by id**, with its gate and its one-line message, and that its
   provenance is unset. An id nobody is told is an id nobody can resolve,
@@ -488,13 +516,15 @@ const EDGES = [
 const STEPS = [
   {"t":"The branch and the intent resolve","b":"\u003ccode>my-command-tools state\u003c/code> and \u003ccode>scope\u003c/code> give the branch and its changed files. With no intent in the arguments, it is inferred from the diff and the branch name.","nodes":["verify","state"],"edges":["e_state"],"packets":[{"p":["e_state"],"c":"req"}],"ui":{"user":"/verify the toggle switches the theme and survives a reload","status":"STEP 1/7"},"code":{"f":"md","m":["## Step 1 — Resolve the branch and the intent","1. `my-command-tools state`","2. `my-command-tools scope`"]},"claim":{"kind":"code","ref":"src/commands/verify.md:25"}},
   {"t":"The run contract says how to boot","b":"\u003ccode>bootstrap-worktree.sh --print-verify-contract\u003c/code> returns boot, health, login and routes. Without one, the run falls back to detection.","nodes":["verify"],"edges":[],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["## Step 2 — Read the run contract","`bash scripts/bootstrap-worktree.sh --print-verify-contract`"]},"claim":{"kind":"code","ref":"src/commands/verify.md:44"}},
-  {"t":"The app boots on an ephemeral port","b":"\u003ccode>app start\u003c/code> picks a port, waits on the health probe and records the pid.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["## Step 3 — Boot the app","`my-command-tools app start`."]},"claim":{"kind":"code","ref":"src/commands/verify.md:62"}},
-  {"t":"An unhealthy boot is repaired first","b":"With \u003ccode>healthy: false\u003c/code> no verifier is spawned. The run reads the log, repairs, and starts the app again. The log line is an example.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["-e_app"],"c":"err"}],"ui":{"error":"healthy: false — Error: Cannot find module ./theme (example)","status":"STEP 3/7"},"code":{"f":"md","m":["- `healthy: false`"]},"claim":{"kind":"code","ref":"src/commands/verify.md:70"}},
-  {"t":"Stale browsers are swept, then one verifier spawns","b":"\u003ccode>doctor\u003c/code> reports whether playwright is installed; if so, \u003ccode>browser sweep\u003c/code> closes old sessions from this repo. One \u003ccode>mycommand-verifier\u003c/code> is spawned for the whole loop.","nodes":["verify","browser","verifier"],"edges":["e_browser","e_ver"],"packets":[{"p":["e_browser","e_ver"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["## Step 4 — Spawn the verifier, once","**When it is true, sweep before any browser starts: `my-command-tools browser sweep`.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:75"}},
-  {"t":"Repair happens here, not in the verifier","b":"This run holds the intent, so it fixes and commits. The verifier never edits code; each re-check is a \u003ccode>SendMessage\u003c/code> to the same agent against the same server.","nodes":["verify","verifier"],"edges":["e_ver"],"packets":[{"p":["-e_ver"],"c":"err"},{"p":["e_ver"],"c":"req"}],"ui":{"error":"red: the theme resets after a reload (example)","status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Repair, then re-check","Repair happens **here**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:141"}},
-  {"t":"The app is always stopped","b":"\u003ccode>app stop\u003c/code> runs on every exit: green, red, skipped or refused. A booted server would outlive the run otherwise.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report","**`my-command-tools app stop`, always.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:162"}},
-  {"t":"The verdict is recorded for /pr","b":"\u003ccode>shots record\u003c/code> stores the tier, verdict, rounds and each screenshot’s caption. That record is what lets \u003ccode>/pr\u003c/code> publish the screenshots.","nodes":["verify","shots"],"edges":["e_shots"],"packets":[{"p":["e_shots"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report"]},"claim":{"kind":"code","ref":"src/commands/verify.md:162"}},
-  {"t":"Close in a text-only turn","b":"The verdict is advisory: it goes in the report and the PR, and blocks nothing. The last message ends with \u003ccode>RETURN /verify\u003c/code>. The round count is an example.","nodes":["verify"],"edges":[],"ui":{"reply":"Green on playwright after 2 rounds: the theme persists across a reload. RETURN /verify","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/verify.md:237"}},
+  {"t":"The feature map says how to drive it","b":"When the repo has \u003ccode>docs/verify/features/\u003c/code>, the run reads its index and picks the files whose feature the change touches. The verifier will get their paths. A repo with no map is verified the same way as always, and the report suggests \u003ccode>/task-bootstrap\u003c/code> in one line.","nodes":["verify"],"edges":[],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["1. **Read the index before booting","3. **Give the verifier the absolute paths","**Without a map nothing changes.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:67"}},
+  {"t":"The app boots on an ephemeral port","b":"\u003ccode>app start\u003c/code> picks a port, waits on the health probe and records the pid.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["## Step 3 — Boot the app","`my-command-tools app start`."]},"claim":{"kind":"code","ref":"src/commands/verify.md:75"}},
+  {"t":"An unhealthy boot is repaired first","b":"With \u003ccode>healthy: false\u003c/code> no verifier is spawned. The run reads the log, repairs, and starts the app again. The log line is an example.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["-e_app"],"c":"err"}],"ui":{"error":"healthy: false — Error: Cannot find module ./theme (example)","status":"STEP 3/7"},"code":{"f":"md","m":["- `healthy: false`"]},"claim":{"kind":"code","ref":"src/commands/verify.md:83"}},
+  {"t":"Stale browsers are swept, then one verifier spawns","b":"\u003ccode>doctor\u003c/code> reports whether playwright is installed; if so, \u003ccode>browser sweep\u003c/code> closes old sessions from this repo. One \u003ccode>mycommand-verifier\u003c/code> is spawned for the whole loop.","nodes":["verify","browser","verifier"],"edges":["e_browser","e_ver"],"packets":[{"p":["e_browser","e_ver"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["## Step 4 — Spawn the verifier, once","**When it is true, sweep before any browser starts: `my-command-tools browser sweep`.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:88"}},
+  {"t":"Repair happens here, not in the verifier","b":"This run holds the intent, so it fixes and commits. The verifier never edits code; each re-check is a \u003ccode>SendMessage\u003c/code> to the same agent against the same server.","nodes":["verify","verifier"],"edges":["e_ver"],"packets":[{"p":["-e_ver"],"c":"err"},{"p":["e_ver"],"c":"req"}],"ui":{"error":"red: the theme resets after a reload (example)","status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Repair, then re-check","Repair happens **here**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:156"}},
+  {"t":"A stale map step is corrected, not guessed around","b":"The criteria decide the verdict, and the map only says how to get there. A step the app no longer matches comes back as a \u003ccode>map:\u003c/code> line. If this branch caused it, the run fixes the file and the verifier follows it once more. The line shown is an example.","nodes":["verify","verifier"],"edges":["e_ver"],"packets":[{"p":["-e_ver"],"c":"res"},{"p":["e_ver"],"c":"req"}],"ui":{"reply":"map: settings.md | Step 2 names the button \"Save changes\", and the app shows \"Save\".","status":"STEP 5/7"},"code":{"f":"md","m":["4. **The criteria decide the verdict"]},"claim":{"kind":"code","ref":"src/commands/verify.md:70"}},
+  {"t":"The app is always stopped","b":"\u003ccode>app stop\u003c/code> runs on every exit: green, red, skipped or refused. A booted server would outlive the run otherwise.","nodes":["verify","app"],"edges":["e_app"],"packets":[{"p":["e_app"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report","**`my-command-tools app stop`, always.**"]},"claim":{"kind":"code","ref":"src/commands/verify.md:179"}},
+  {"t":"The verdict is recorded for /pr","b":"\u003ccode>shots record\u003c/code> stores the tier, verdict, rounds and each screenshot’s caption. That record is what lets \u003ccode>/pr\u003c/code> publish the screenshots.","nodes":["verify","shots"],"edges":["e_shots"],"packets":[{"p":["e_shots"],"c":"req"}],"ui":{"status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Stop the app, record the verdict, and report"]},"claim":{"kind":"code","ref":"src/commands/verify.md:179"}},
+  {"t":"Close in a text-only turn","b":"The verdict is advisory: it goes in the report and the PR, and blocks nothing. The last message ends with \u003ccode>RETURN /verify\u003c/code>. The round count is an example.","nodes":["verify"],"edges":[],"ui":{"reply":"Green on playwright after 2 rounds: the theme persists across a reload. RETURN /verify","status":"STEP 7/7"},"code":{"f":"md","m":["## Step 7 — Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/verify.md:256"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────
