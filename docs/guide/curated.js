@@ -138,7 +138,11 @@ window.MC_GUIDE_CURATED = {
     ['Read a post on X', 'read-tweet', ''],
     ['Compare two versions of a command on the same task', 'ab', ''],
     ['Check how a finished run really did', 'observer', 'It needs the session id of the run.'],
-    ['Run a command, have it kept on track, and graded', 'observer', 'Put the command after it. `--watch` leaves out the steering.'],
+    [
+      'Run a command, have it kept on track, and graded',
+      'observer',
+      'Put the command after it. `--watch` leaves out the steering.',
+    ],
     [
       'Learn the real name for something I can only describe',
       'teach',
