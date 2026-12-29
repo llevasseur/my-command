@@ -22,7 +22,7 @@ passes on the default branch, and opens a PR with the proof in its description.
 
 - `--here` / `-h` — work on the current branch; no worktree.
 - `--base <branch>` — branch off `<branch>` instead of the default branch, and target
-  the PR at it.
+  the PR at it. The history is read from that branch and the checks are proved against it.
 - `--draft` / `-d` — open the PR as a draft (passed to [pr](pr.md)).
 - Anything else is the **description of one mistake**.
 
@@ -51,8 +51,8 @@ decide what to do with it.
 
 **The proof.** Each check is run with the command CI runs. It has to fail on a real past
 mistake, or on a deliberate violation when there is none, with a message that names the
-fix. It has to pass on correct code that looks similar, and on the current default
-branch. The proof runs again after any later edit to the check, including a review fix.
+fix. It has to pass on correct code that looks similar, and on the current base
+branch: the default branch, or the one `--base` names. The proof runs again after any later edit to the check, including a review fix.
 
 **Existing violations.** When code already breaks the rule, a baseline lists today's
 violations and only new ones fail. The PR says how many there are and does not fix them.

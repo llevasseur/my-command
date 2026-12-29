@@ -113,7 +113,8 @@ When it is there, the run:
 
 - picks every file whose feature the change touches, by source path and by route,
 - boots the way the index says, with its throwaway data and exports, and cleans that up after,
-- gives the verifier the paths of the index and those files.
+- gives the verifier the paths of the index and those files, and has it follow any map file
+  the branch added or changed literally, in order.
 
 **The criteria still decide the verdict.** The map says how to get to the feature and what
 "working" looks like. The verifier never edits it. A step the app no longer matches comes back

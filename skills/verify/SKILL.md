@@ -33,8 +33,9 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
      its exports in the same shell call as `my-command-tools app start`, its setup run only
      against services on this machine, and its cleanup run after `app stop` on every path. Give
      the verification agent the absolute paths of the index and the picked files, not their text;
-     when no file matches, give it the index alone and say so in the report. The criteria decide
-     the verdict, and the map only says how to get there. A map step the app no longer matches
+     when no file matches, give it the index alone and say so in the report. Name the map files
+     this branch added or changed, and ask it to follow each of those literally, in order. The
+     criteria decide the verdict, and the map only says how to get there. A map step the app no longer matches
      comes back as a `map: <file> | <what differs>` line: when this branch caused the difference,
      correct the file, commit it, and have the agent follow it once more; when it did not, name it
      in the report and leave the file alone. Without a map nothing changes: only when the app was

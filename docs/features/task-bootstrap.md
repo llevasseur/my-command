@@ -73,6 +73,8 @@ parts:
 - **It uses throwaway local data** and made-up values. It never reads a `.env` file.
 - **It is skipped, and the report says so,** when there is no app to run, when the app does not
   come up, or when the device has no browser for an app with a UI.
+- **In a repo whose `docs/` is an okq bundle,** the map files carry the bundle's frontmatter, and
+  its validate command runs before the commit.
 - One line in `AGENTS.md` tells agents to read the matching file before verifying, and to
   update it in the same PR when the feature changes.
 
