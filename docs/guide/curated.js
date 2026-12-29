@@ -143,6 +143,8 @@ window.MC_GUIDE_CURATED = {
       'observer',
       'Put the command after it. `--watch` leaves out the steering.',
     ],
+    ['See which mistakes keep coming back across runs', 'observer', 'Use `--report`. It only reads.'],
+    ['Check the grader against my own judgement', 'observer', 'Use `--mine` with the name of a graded run.'],
     [
       'Learn the real name for something I can only describe',
       'teach',
@@ -392,7 +394,7 @@ window.MC_GUIDE_CURATED = {
       ends: ['idle', 'the command’s own result, plus a scorecard and a report card page on this machine'],
       note: [
         'It steers the run, and never fixes it',
-        'The worker gets at most three short messages, and none with `--watch`. A bad grade reverts nothing and starts no fix. The scorecard suggests at most three next steps, and you decide whether to run them.',
+        'The worker gets at most three short messages, and none with `--watch`. A bad grade reverts nothing and starts no fix. The scorecard suggests at most three next steps, and you decide whether to run them. `--report` and `--mine` only read scorecards and never change one.',
       ],
     },
     teach: {

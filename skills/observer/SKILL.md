@@ -1,6 +1,6 @@
 ---
 name: observer
-description: Grade a Claude Code workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy.
+description: Grade a Claude Code workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy. Also counts what came back across graded runs, and records the user's own answers beside the grader's.
 ---
 
 # Grade a Finished Run
@@ -17,10 +17,26 @@ entry, a re-entry after a correction included, and still name the step in prose.
 
 ## Flags
 
-- `--grade <session>` — the run to grade: a Claude Code session id, the id of a subagent that ran a command, the start of either, or a path to a `.jsonl` transcript. Required. Without it, say so and stop.
+- `--grade <session>` — the run to grade: a Claude Code session id, the id of a subagent that ran a command, the start of either, or a path to a `.jsonl` transcript.
 - `--at <line>` — which run, when the session holds several: the transcript line its request is on.
 - `--rubric <run>` — use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text, and `frozen.sha256`.
 - `--model <model>` — the grader's model, where this host can choose one per subagent. Otherwise say it was ignored.
+- `--report` — what the graded runs say together: failures that came back, and how each command did before and after its text changed. Starts and grades nothing.
+- `--mine <run>` — record the user's own answers for a graded run, a folder under `~/.my-command/observer/runs/`, and compare them with the grader's.
+
+Pass exactly one of `--grade`, `--report`, and `--mine`. With none or several, say so and stop.
+
+## With `--report`
+
+None of the steps below runs. Run `my-command-tools observer report` and give its `text` whole and unchanged. It has already counted everything: work out, round, average, or add no figure, and draw no conclusion where it says that there are too few runs. Run none of its suggestions. Then close the run.
+
+## With `--mine`
+
+None of the steps below runs. **The answers are the user's.** Never fill one in, guess it, or hint at one, and do not open or mention the scorecard, the report card, or the grader's answers before theirs are saved.
+
+1. Run `my-command-tools observer mine --run <run>`, give its `text` as an ordinary message, and wait for the reply. Where the user cannot answer, say that nothing was recorded and stop.
+2. Write the reply, word for word, to a file outside the repository, and run `my-command-tools observer mine --run <run> --save --from <file>`: the verb cannot read this host's transcript. When it says that something is missing or answered twice, ask the user for that and save again. When this conversation has already shown the grader's answers, tell the user that `seen yes` is the true answer.
+3. Give the `text` it returns, whole and unchanged. It keeps `can't tell` apart from a disagreement. Do not say who is right unless asked. The scorecard never changes. Then close the run.
 
 ## Step 1 — Find the run
 

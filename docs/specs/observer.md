@@ -1,7 +1,7 @@
 ---
 type: spec
 title: Observer grading
-description: How a run is watched, steered and graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, and where everything is stored.
+description: How a run is watched, steered and graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, how runs are counted together and compared with the user's own answers, and where everything is stored.
 tags: [process, commands, eval, agents, privacy]
 timestamp: 2026-12-29
 updated: 2026-12-29
@@ -15,7 +15,8 @@ dirty: true
 [observer](../features/observer.md) grades a run that finished, or one it ran in a worker and, unless told not to, steered. This spec
 holds the rules that keep a grade honest: the rubric is fixed before the result is read, the grader
 is separate and read-only, every accusation quotes a line a script can find, and what was right only
-after steering is kept apart.
+after steering is kept apart. It also says how graded runs are counted together, and how the user's
+own answers are kept.
 
 ## Order
 
@@ -31,6 +32,8 @@ after steering is kept apart.
 | Extract the facts | `facts` | the rubric is not frozen, a frozen file changed, or a watched run is said to have returned and has not |
 | Save the scorecard | `save` | a quote is not where it says, or a name is not in the fixed lists |
 | Make the report card | `card` | the scorecard is not saved |
+| Count what the runs say together | `report` | never |
+| Ask for and save the user's own answers | `mine` | the run was never extracted, the user typed no answer, or they did not say whether they had seen the grader's |
 
 `request` prints nothing about how the run went. That is what lets the session that writes
 the rubric stay blind to the result. When a session holds several runs it lists only their
@@ -55,6 +58,7 @@ lines, commands and times, because a later run's arguments can say how this one 
   what the observer thinks came of it.
 - `notes.jsonl`: what the user changed or answered, and problems the observer noticed.
 - `grade-<n>/`: one grading.
+- `mine.jsonl`: the user's own answers, a line for each time they gave some.
 
 `--rubric` accepts a folder with the first four files, made by hand or by an earlier run. It
 is tied to a run by the request's `uuid`. Its frozen files are never rewritten.
@@ -272,6 +276,67 @@ and never the name of the command that ran, which can be the observed repo's own
 script, invisible characters are removed from commands, and a content policy blocks every
 network request. When the clipboard is blocked, the page selects the text and says so.
 
+## Across runs
+
+`observer report` reads every scorecard and prints one text. No model works out a figure, nothing is
+averaged, every figure has its number of runs, and nothing is written. The rules live in
+`src/toolkit/lib/observer-history.mjs`.
+
+**One run counts once.** Gradings in one folder are one run, and so are folders whose scorecards name
+the same agent, or the same session and start time. The newest grading that can be read counts. The
+report lists each question where the gradings gave different answers.
+
+**Three kinds of run,** never put together in a comparison:
+
+| Kind | Which runs |
+|---|---|
+| observed | watched, and no message reached the worker |
+| steered | a message from the observer or another agent reached the worker |
+| graded | `--grade` on a run that nobody watched |
+
+An observed run could still have been steered when it was started without `--watch`. The ones that
+needed a message are in the steered group, so what is left looks better than it should. The report
+says how many of those there are.
+
+**What came back.** Failures and findings are matched by category and cause.
+
+- The same pair in two runs or more is a suggestion. Two in one run are still one run.
+- A finding that a grader confirmed, whose cause is not the agent, is a suggestion after one run.
+- Anything else is a note.
+- The next step is the one the graders named for a finding. For a failure: `/correct` for cause
+  `repo`, and for `rule-broken` and `repeated-failure` in a single repo, because a check there can
+  catch those. Otherwise a change to MyCommand's text, tested with `/ab`. `environment` has none.
+- A category is broad, so the report lists what each run did. Code cannot tell two mistakes in one
+  category apart.
+
+**Versions** of a command are told apart by a hash of the command text kept in the grade folder, or
+by the hash in the scorecard. For each question the report gives how many runs failed it, of how
+many, with `can't tell` and passes after steering beside that. A question is compared only with five
+settled answers or more on both sides. That limit is a plain rule and not a test of significance, so
+the report calls the figures counts and not proof. It names what else differs between the two sides:
+the repo, the models, the grading rules, or whether the run could be steered.
+
+**What is left out is said.** A scorecard that cannot be read, that a newer toolkit wrote, or that
+holds neither answers nor failures is left out with a reason. One with no command or version still
+counts for failures. A failure with an unknown category or cause is not matched.
+
+## The user's own answers
+
+`observer mine` keeps them, to show how far the grader can be trusted.
+
+- **They come from the user.** `--save` reads what the user typed after `/observer --mine <run>` in
+  the session's transcript, such as `2 fail it never ran the tests`. The agent passes no answer. Where
+  the host's transcript cannot be read, `--from` takes the user's words from a file, and the line in
+  `mine.jsonl` says `file`.
+- **They are asked for blind.** Without `--save` the verb prints the request, the requirements and the
+  questions, and nothing from a scorecard. The user says `seen yes` or `seen no`. An answer counts as
+  seen anyway when this session has shown the grade, or when the user has answered for the run before,
+  because saving shows the comparison.
+- **The scorecard never changes.** The user's newest answer to a question counts, with its own `seen`.
+- **Agreement** is counted over answers that are `pass` or `fail` on both sides, and apart for blind
+  and seen answers. `can't tell` from the grader, the user or both is neither agreement nor
+  disagreement and has its own counts and list.
+
 ## Privacy
 
 - Everything stays under `~/.my-command/observer/`. Nothing goes into a repo, a PR or a
@@ -283,9 +348,9 @@ network request. When the clipboard is blocked, the page selects the text and sa
   shortened timelines and the quotes stay.
 - Tests use made-up transcripts only, built with `src/toolkit/lib/observer-cases.test.mjs`.
 
-## Not built
+## Limits
 
-Comparing scorecards across runs, and reading claude-proxy for cost. Token counts come from the transcript.
+Token counts come from the transcript. claude-proxy is not read for cost, so `/observer` needs none.
 
 ## Acceptance criteria
 
@@ -304,6 +369,13 @@ Comparing scorecards across runs, and reading claude-proxy for cost. Token count
 - [ ] The report card's letters follow the table, and a problem the agent did not cause lowers none.
 - [ ] Transcript text on the page cannot become markup or close the script.
 - [ ] A command for MyCommand holds no name `save` knows from the observed repo.
+- [ ] The same category and cause in two runs is a suggestion that names both, and in one it is a note.
+- [ ] A version change shows counts for both sides, or says that there are too few runs.
+- [ ] A run graded twice counts once, and a steered run is never compared with an unsteered one.
+- [ ] A scorecard that cannot be read is left out, and the report says so.
+- [ ] `report` writes nothing, and `mine` never changes a scorecard.
+- [ ] An answer that only the agent wrote is not saved from a transcript.
+- [ ] `can't tell` is counted apart from a disagreement.
 
 ## Related
 
