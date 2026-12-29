@@ -187,7 +187,7 @@ code{font:14px/1.5 ui-monospace,Menlo,monospace}
 summary{cursor:pointer}
 .q,.fix{border-top:1px solid var(--o-line)}.panel>:first-child{border-top:0}
 .q>summary{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:12px 14px;align-items:center}
-.q>summary::before,.act::before{content:'\\25B8';color:var(--o-mute)}.act::before{margin-right:6px}.q[open]>summary::before,[open]>.act::before{content:'\\25BE'}
+.q>summary::before,.act::before{content:'\\25B8';color:var(--o-mute);font-size:22px;line-height:1}.act::before{margin-right:6px}.q[open]>summary::before,[open]>.act::before{content:'\\25BE'}
 .q>div{padding:0 14px 14px;color:var(--o-mute);font-size:15px}
 .q p+p,.q p+ul,.q ul+ul,.fix p+ul{margin-top:8px}
 ul{margin:0;padding-left:20px}li+li{margin-top:6px}
@@ -298,7 +298,7 @@ export function renderCard(card, beside = {}) {
     return `<details class="q"${q.letter === 'A' ? '' : ' open'}><summary><span>${esc(q.label)}</span><span class="l ${tone(q.letter)}">${esc(q.letter)}</span></summary><div>${body.join('')}</div></details>`;
   });
   const about = [
-    "A reference such as main:L12 is line 12 of the run's own transcript. Another name before the colon is an agent the run started.",
+    "A reference such as main:L12 is line 12 of the run's own transcript, and a1b2c3d4:L12 a line of an agent it started. A file name is a file beside this page.",
     unknownBoundary
       ? 'This scorecard does not say whether a failure broke a limit you set. A failure that did would be an F.'
       : '',
