@@ -1,9 +1,9 @@
 // `observer` — the script half of `/observer --grade`: cut one finished command run out of a
 // transcript, hold its rubric frozen, extract the facts a grader needs, and save the scorecard.
 //
-// The order is the point. `request` reports the request and nothing about how the run went,
-// `facts` refuses until the rubric is frozen, and `save` checks every quote against the
-// transcript, so a rubric is never fitted to a result and a grade never rests on an invented line.
+// `request` reports the request and nothing about how the run went, `facts` refuses until the
+// rubric is frozen, and `save` checks every quote against the transcript, so a rubric is never
+// fitted to a result and a grade never rests on an invented line.
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,

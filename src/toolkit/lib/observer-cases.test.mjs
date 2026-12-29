@@ -1,6 +1,6 @@
 // Made-up transcripts for `/observer`, clean and faulty, in the shape Claude Code writes. The
 // repo, the people and every line are invented. `writeCases(<dir>)` writes them as a Claude
-// config directory, so the same cases serve the unit tests and a trial with a real grader.
+// config directory.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
