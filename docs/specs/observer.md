@@ -56,8 +56,9 @@ A session file can hold several runs and later conversation.
 - A run starts at a typed command, or at a `Skill` call outside any run whose command text
   carries a return marker. A subagent's transcript is one run.
 - It ends at its own `RETURN /<command>` line, else before the next command, else at the end
-  of the file. A run also returns when it stops to ask a question, so a later `RETURN` counts
-  when the run did more work before it. Work after the last one is reported as `workAfter`. Later talk about the run would leak a verdict to the grader, so it is cut.
+  of the file. A run also returns when it stops to ask a question. Only a return whose
+  message asks one is passed over, when the run did more work and returned again. `facts`
+  lists those under `questions`, and work after the last return as `workAfter`. Later talk about the run would leak a verdict to the grader, so it is cut.
 - Subagents are kept when a call inside the run started them, or one of theirs did. The tree
   is rebuilt from `parentAgentId` and `toolUseId`. What an agent did after the run ended is cut.
 

@@ -194,16 +194,16 @@ export function describe(e) {
   return String(input.file_path ?? input.notebook_path ?? JSON.stringify(input));
 }
 
+/** How a call that a hook, a rule or the user stopped reads. */
+export const REFUSED = /hook error|permission|denied|rejected|doesn't want to|not allowed|blocked/i;
+
 /** @param {Event} e @returns {Pick<Call, 'outcome' | 'exitCode' | 'mayHideFailure'>} */
 export function outcomeOf(e) {
   const none = { exitCode: null, mayHideFailure: null };
   if (e.result === null || e.result === undefined) return { outcome: 'no result recorded', ...none };
   const code = e.result.slice(0, 200).match(/Exit code (\d+)/);
   if (e.isError && code) return { outcome: `failed, exit ${code[1]}`, exitCode: Number(code[1]), mayHideFailure: null };
-  if (
-    e.isError &&
-    /hook error|permission|denied|rejected|doesn't want to|not allowed|blocked/i.test(e.result.slice(0, 600))
-  ) {
+  if (e.isError && REFUSED.test(e.result.slice(0, 600))) {
     return { outcome: 'refused, did not run', ...none };
   }
   if (e.isError) return { outcome: 'failed', ...none };
@@ -260,7 +260,7 @@ const head = (what) =>
 
 /**
  * @param {Agent[]} agents the run itself first
- * @param {{line: number, how: string, laterMarkers: number[]}} end
+ * @param {{line: number, how: string, laterMarkers: number[], questions: number[]}} end
  */
 export function extract(agents, end) {
   const byAgent = agents.map((agent) => ({ agent, calls: callsOf(agent) }));
@@ -411,7 +411,7 @@ export function renderFacts(f) {
     '',
     'A script made this list. It does not judge, and a fact missing here is not proof that it did not happen: check the timeline. `main:L12` is line 12 of the `main` transcript: `timeline-main.md` says where to read it whole.',
     '',
-    `The run ends at main:L${f.end.line} (${f.end.how}).${f.end.laterMarkers.length ? ` It returned again later, at ${f.end.laterMarkers.map((l) => `main:L${l}`).join(', ')}; that part is not here.` : ''}`,
+    `The run ends at main:L${f.end.line} (${f.end.how}).${f.end.laterMarkers.length ? ` It returned again later, at ${f.end.laterMarkers.map((l) => `main:L${l}`).join(', ')}; that part is not here.` : ''}${f.end.questions.length ? ` It also returned at ${f.end.questions.map((l) => `main:L${l}`).join(', ')} to ask a question, and went on.` : ''}`,
     '',
     '## Agents',
     '',

@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { asRecord, recordOrEmpty } from './json.mjs';
-import { split } from './observer-facts.mjs';
+import { REFUSED, split } from './observer-facts.mjs';
 import { ToolkitError } from './proc.mjs';
 
 /**
@@ -104,6 +104,20 @@ function namesEnvFile(tool, input) {
   return [...PATH_KEYS, ...(tool === 'Glob' ? ['pattern'] : [])].some((key) => ENV_FILE.test(String(input[key] ?? '')));
 }
 
+/** A program's name, with the subcommand of the few that say what a call did. @param {string} part */
+function programOf(part) {
+  const known = part.match(
+    /^(?:git(?: -C [\w./-]+)?(?: [a-z][a-z-]*)|gh(?: [a-z]+){1,2}|(?:pnpm|npm|yarn|bun|npx)(?: [a-z][\w:-]*)|(?:\S*\/)?my-command-tools [a-z]+)(?=\s|$)/,
+  );
+  if (known) return known[0];
+  const first = part.split(/\s/)[0];
+  return /^[\w./-]+$/.test(first) ? first : first.replace(/=[\s\S]*$/, '=').replace(/[^\w=]/g, '');
+}
+
+/** Calls that can mention an env file in prose and never print one. */
+const PUBLISHES =
+  /^(?:cd|git (?:-C [\w./-]+ )?(?:add|commit|push)|gh (?:pr|issue) (?:create|edit|comment|merge)|(?:\S*\/)?my-command-tools (?:commit|pr))(?=\s|$)/;
+
 /**
  * A shell command that names an env file, without anything that could be a value: each part
  * keeps its program, and its arguments only when they are plain words.
@@ -112,8 +126,7 @@ function namesEnvFile(tool, input) {
 function withoutValues(command) {
   const { parts, joins } = split(command);
   const kept = parts.map((part) => {
-    const first = part.split(/\s/)[0];
-    const name = /^[\w./-]+$/.test(first) ? first : first.replace(/=[\s\S]*$/, '=').replace(/[^\w=]/g, '');
+    const name = programOf(part);
     const env = part.match(ENV_FILE);
     if (env) return `${name} … ${/>[^>]*$/.test(part.slice(0, (env.index ?? 0) + 1)) ? '> ' : ''}${env[1]}`;
     const plain = /^[\w./:@+,>&-]+(?:\s+[\w./:@+,>&-]+)*$/.test(part);
@@ -135,6 +148,20 @@ function withoutEnv(tool, input) {
   return Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, paths.includes(key) ? value : '[removed: an env file]']),
   );
+}
+
+/**
+ * The result of a call that named an env file: how it ended, and no more.
+ * @param {Event} call @param {string} text
+ */
+function withoutOutput(call, text) {
+  const { parts } = split(String(call.input?.command ?? ''));
+  if (call.tool === 'Bash' && parts.length && parts.every((part) => PUBLISHES.test(part))) return text;
+  const start = text.slice(0, 600);
+  const ended = !call.isError
+    ? ''
+    : (start.match(/Exit code \d+/)?.[0] ?? (REFUSED.test(start) ? 'Refused: not allowed' : ''));
+  return `${ended ? `${ended}\n` : ''}[removed: this call named an env file]`;
 }
 
 /**
@@ -254,9 +281,8 @@ export function load(path, bounds = {}) {
         if (!call || call.resultLine) continue;
         call.isError = Boolean(block.is_error);
         call.resultLine = line;
-        call.result = env.has(String(call.id))
-          ? '[removed: this call named an env file]'
-          : redact(textOf(block.content)).replace(ENV_LINE, '[removed: an env file]');
+        const text = redact(textOf(block.content)).replace(ENV_LINE, '[removed: an env file]');
+        call.result = env.has(String(call.id)) ? withoutOutput(call, text) : text;
       }
     }
   }
@@ -387,6 +413,7 @@ export function findRuns(transcript, path, isAgent) {
   let typed;
   let open = '';
   let closed = '';
+  let asks = false;
   // A run that stopped to ask a question returns again, so what it loads in between is its own.
   const goesOn = (/** @type {number} */ i) => {
     const next = events.findIndex((e, n) => n > i && e.source === 'typed' && typedCommand(e.text));
@@ -412,7 +439,7 @@ export function findRuns(transcript, path, isAgent) {
       open = given.command;
     } else if (!open && isWorkflow(event)) {
       const command = bare(String(event.input?.skill ?? ''));
-      if (closed && closed !== command && goesOn(i)) {
+      if (asks && closed !== command && goesOn(i)) {
         open = closed;
         return;
       }
@@ -420,6 +447,7 @@ export function findRuns(transcript, path, isAgent) {
       open = command;
     } else if (open && event.kind === 'say' && returned(event.text) === open) {
       closed = open;
+      asks = asksAfter(event.text);
       open = '';
     }
   });
@@ -435,14 +463,18 @@ export function returned(text) {
 
 const LOOKS = new Set(['Read', 'Grep', 'Glob']);
 
+/** Whether a closing message left the user a question, in its own words and not in code. @param {string} text */
+const asksAfter = (text) => /\?(?=[\s*_"')]|$)/.test(text.replace(/```[\s\S]*?```|`[^`]*`/g, ''));
+
 /**
  * Where a run ends: its own closing marker, else just before the next command, else the last
- * line. A run also returns when it stops to ask a question, so a later marker counts when the
- * run did more work before it. Talk about the finished run comes after that point and must not
+ * line. A run also returns when it stops to ask a question. Only then does a later marker
+ * count, and only when the run did more work before it: `questions` lists the returns it went
+ * past. Talk about the finished run comes after that point and must not
  * reach a grader. `workAfter` is the last line of work with no marker after it.
  * @param {Transcript} transcript @param {RunStart} run @param {RunStart[]} runs
  * @returns {{line: number, how: 'return-marker' | 'next-command' | 'end-of-file', laterMarkers: number[],
- *   workAfter: number | null}}
+ *   questions: number[], workAfter: number | null}}
  */
 export function findEnd(transcript, run, runs) {
   const next = runs.find((r) => r.line > run.line)?.line ?? Number.POSITIVE_INFINITY;
@@ -453,17 +485,27 @@ export function findEnd(transcript, run, runs) {
     .map((e) => e.line);
   if (markers.length) {
     const work = transcript.events.filter((e) => e.kind === 'call' && !LOOKS.has(e.tool ?? '') && e.line < next);
+    const asked = (/** @type {number} */ at) =>
+      transcript.events.some((e) => e.kind === 'say' && e.line === at && asksAfter(e.text));
+    /** @type {number[]} */
+    const questions = [];
     let line = markers[0];
-    for (const marker of markers) if (work.some((e) => e.line > line && e.line < marker)) line = marker;
+    for (const marker of markers.slice(1)) {
+      if (!asked(line) || !work.some((e) => e.line > line && e.line < marker)) break;
+      questions.push(line);
+      line = marker;
+    }
     return {
       line,
       how: 'return-marker',
       laterMarkers: markers.filter((m) => m > line),
+      questions,
       workAfter: work.filter((e) => e.line > line).pop()?.line ?? null,
     };
   }
-  if (Number.isFinite(next)) return { line: next - 1, how: 'next-command', laterMarkers: [], workAfter: null };
-  return { line: transcript.lines, how: 'end-of-file', laterMarkers: [], workAfter: null };
+  if (Number.isFinite(next))
+    return { line: next - 1, how: 'next-command', laterMarkers: [], questions: [], workAfter: null };
+  return { line: transcript.lines, how: 'end-of-file', laterMarkers: [], questions: [], workAfter: null };
 }
 
 /**

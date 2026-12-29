@@ -177,10 +177,10 @@ function requestIds(dir) {
  * @param {import('../lib/observer-transcript.mjs').Located} file
  * @param {import('../lib/observer-transcript.mjs').Transcript} transcript
  * @param {ReturnType<typeof findEnd>} end @param {number} from the run's first line
+ * @param {boolean} last whether no other command came after it
  */
-function stillGoing(file, transcript, end, from) {
-  const open = end.how === 'end-of-file' || (end.workAfter !== null && end.workAfter > end.line);
-  if (!open) return false;
+function stillGoing(file, transcript, end, from, last) {
+  if (!last || (end.how !== 'end-of-file' && end.workAfter === null)) return false;
   const calls = new Set(transcript.events.flatMap((e) => (e.kind === 'call' && e.line >= from ? [String(e.id)] : [])));
   const paths = [file.path, ...agentsOf(file.subagents, calls, file.isAgent ? file.id : '').map((a) => a.path)];
   const quiet = Date.now() - Math.max(...paths.map((path) => statSync(path).mtimeMs));
@@ -220,7 +220,7 @@ function request(ctx) {
   }
 
   const end = findEnd(transcript, run, runs);
-  if (stillGoing(file, transcript, end, run.line)) {
+  if (stillGoing(file, transcript, end, run.line, !runs.some((r) => r.line > run.line))) {
     throw new ToolkitError(
       'this run may still be going: it has not returned, and it was active a short while ago or waits on a call',
       {
@@ -362,7 +362,7 @@ function facts(ctx) {
   const until = str(ctx.flags.until);
   if (until && !(Number(until) > start.line)) throw new UsageError(`--until must be a line after ${start.line}`);
   const end = until
-    ? { line: Number(until), how: 'given', laterMarkers: [], workAfter: null }
+    ? { line: Number(until), how: 'given', laterMarkers: [], questions: [], workAfter: null }
     : findEnd(whole, start, runs);
 
   const cut = load(file.path, { until: end.line });
@@ -457,6 +457,7 @@ function facts(ctx) {
     grade: n,
     dir: out,
     endedHow: end.how,
+    questions: end.questions,
     workAfter: end.workAfter,
     repo: session.cwd,
     branch: session.branch,

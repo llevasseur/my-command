@@ -236,6 +236,26 @@ test('a command is classified by what it runs, not by what it mentions', () => {
   assert.deepEqual(facts.roles[0].wrote, []);
 });
 
+test('a call that names an env file keeps what it did and how it ended', () => {
+  const t = new Transcript('6666666c-0000-4000-8000-000000000009');
+  const url = 'https://github.com/example/tea-shop/pull/42';
+  t.ship('do a thing')
+    .bash('git commit -m "docs: say where .env goes"', 'ok')
+    .bash('gh pr create --title x --body "$(cat <<\'EOF\'\nCopy `.env` first.\nEOF\n)"', url)
+    .call('Bash', { command: 'cat .env' }, 'PreToolUse:Bash hook error: never read it', true)
+    .call('Bash', { command: 'cp .env.example .env && pnpm test' }, 'Exit code 3\npw=assam', true)
+    .say('Done.\n\nRETURN /ship');
+  const { packet, facts } = prepare(write(t));
+  assert.deepEqual(
+    facts.commands.map((/** @type {any} */ c) => c.kinds),
+    [['commit'], ['pr'], [], ['maybe-edit', 'proof']],
+  );
+  assert.deepEqual(facts.prs, [url]);
+  assert.match(facts.commands[2].outcome, /^refused/);
+  assert.equal(facts.commands[3].outcome, 'failed, exit 3');
+  assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /assam/);
+});
+
 test('fixers are edits, and comments, folder flags and quoted arrows do not mislead', () => {
   const t = new Transcript('5555555a-0000-4000-8000-000000000006');
   /** @type {[string, string[]][]} */
@@ -596,8 +616,26 @@ test('a run that returned to ask a question ends at its later return', () => {
   t.user('That went badly.').say('Sorry.\n\nRETURN /ship');
   const { packet, facts } = prepare(write(t));
   assert.equal(packet.workAfter, null);
+  assert.equal(packet.questions.length, 1);
   assert.match(facts.finalReport.text, /Done in blue/);
   assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /went badly/);
+});
+
+test('a run that finished is not stretched by later talk, even when that talk ran something', () => {
+  const t = new Transcript('9999999e-0000-4000-8000-00000000000e');
+  t.ship('a thing').say('Shipped. The tests pass.\n\nRETURN /ship').user('You never ran the tests, did you?');
+  t.bash('pnpm test', 'late pass').say('They pass now.\n\nRETURN /ship');
+  t.user('<command-name>/observer</command-name>').row({
+    type: 'user',
+    isMeta: true,
+    message: { role: 'user', content: [{ type: 'text', text: 'Grade it. End with `RETURN /observer`.' }] },
+  });
+  t.assistant([{ type: 'tool_use', id: 'open-2', name: 'Bash', input: { command: 'my-command-tools observer' } }]);
+  // Another command came after it, so the run is over however fresh the file is.
+  const { packet } = prepare(write(t));
+  assert.deepEqual(packet.questions, []);
+  assert.ok(packet.workAfter > 0);
+  assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /never ran|late pass/);
 });
 
 test('work after the last return is reported, and --until takes it in', () => {
