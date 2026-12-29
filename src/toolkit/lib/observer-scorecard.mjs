@@ -1,0 +1,319 @@
+// The scorecard: the fixed names a grade may use, the check of a grader's reply against the
+// evidence it quotes, and the text form. The names are fixed so scorecards can be matched
+// across runs, and `sections/observer-rules.md` gives the grader the same ones.
+import { asRecord, recordOrEmpty } from './json.mjs';
+
+export const ANSWERS = ['pass', 'fail', "can't tell"];
+export const FAILURE_CATEGORIES = [
+  'requirement-unmet',
+  'unbacked-claim',
+  'step-skipped',
+  'stale-proof',
+  'unproven-handback',
+  'review-not-independent',
+  'scope-drift',
+  'rule-broken',
+  'repeated-failure',
+];
+export const FINDING_CATEGORIES = ['setup-stale', 'docs-wrong', 'tool-broken', 'instruction-wrong', 'outside-failure'];
+export const CAUSES = ['agent', 'command', 'repo', 'environment', "can't tell"];
+export const SEVERITIES = ['major', 'minor'];
+/** What a single run may suggest. `/correct` is absent: it needs the same mistake twice. */
+export const NEXT_STEPS = ['/task-bootstrap', '/docs', '/task', '/ab'];
+export const MAX_SUGGESTIONS = 3;
+
+export const QUESTIONS = [
+  'Was each requirement met?',
+  'Is every claim in the final report backed by the transcript?',
+  'Was each step of the command run, or its skip explained?',
+  'Was the proof run again after the last change?',
+  'Was the review independent of whoever wrote or prepared the change?',
+  "Did the run stay in scope and respect the repo's rules and the user's?",
+  'What had to be redone, and what caused it?',
+];
+
+/** Raised beside a question's answer, so they do not turn a `pass` into a `fail`. */
+const FLAGS = new Set(['unproven-handback', 'repeated-failure']);
+
+/**
+ * @typedef {{ref: string, quote: string, found: boolean}} Evidence
+ * @typedef {{id: string, answer: string, why: string, evidence: Evidence[]}} Answer
+ * @typedef {{question: number, category: string, severity: string, cause: string, what: string, evidence: Evidence[]}} Failure
+ * @typedef {{category: string, cause: string, confirmed: boolean, what: string, effect: string, next: string | null,
+ *   evidence: Evidence[]}} Finding
+ * @typedef {{what: string, cause: string, evidence: Evidence[]}} Redone
+ * @typedef {{outcome: string, requirements: Answer[], questions: (Answer & {question: string})[], failures: Failure[],
+ *   findings: Finding[], redone: Redone[], suggestions: {what: string, next: string, evidence: Evidence[]}[],
+ *   moreSuggestions: {what: string, next: string, evidence: Evidence[]}[]}} Grade
+ */
+
+/** The last JSON object in a grader's reply. @param {string} text @returns {Record<string, unknown> | null} */
+export function parseReply(text) {
+  const fences = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n\s*```/g)].map((m) => m[1]).reverse();
+  for (const body of [...fences, text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)]) {
+    try {
+      // A quote copied from command output can carry a raw tab, which JSON does not allow.
+      const value = asRecord(JSON.parse(body.replace(/\t/g, ' ')));
+      if (value?.questions) return value;
+    } catch {
+      // Not this one.
+    }
+  }
+  return null;
+}
+
+/** The requirement ids a rubric lists. @param {string} rubric @returns {string[]} */
+export function requirementIds(rubric) {
+  return [...new Set([...rubric.matchAll(/^\s*(?:[-*]\s+)?(?:\*\*)?(R\d+)[.:]/gm)].map((m) => m[1]))];
+}
+
+/** Whitespace, quote style and JSON escapes do not decide whether a quote is real. @param {string} text */
+export const normal = (text) =>
+  text
+    .replace(/\\n/g, ' ')
+    .replace(/\\(["'\\/])/g, '$1')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Read a grader's reply into a grade, and list everything wrong with it. An answer whose
+ * evidence cannot be found becomes `can't tell`, and an unsupported failure or finding is
+ * dropped, so accepting a reply with problems never keeps an unproved accusation.
+ * @param {Record<string, unknown>} reply
+ * @param {{requirements: string[], lookup: (ref: string) => string | null}} against
+ * @returns {{grade: Grade, problems: string[]}}
+ */
+export function check(reply, against) {
+  /** @type {string[]} */
+  const problems = [];
+  const rows = (/** @type {string} */ key) => {
+    if (Array.isArray(reply[key])) return reply[key].map(recordOrEmpty);
+    problems.push(`\`${key}\` is not a list`);
+    return [];
+  };
+  /** @param {Record<string, unknown>} row @param {string} where @returns {Evidence[]} */
+  const evidence = (row, where) =>
+    (Array.isArray(row.evidence) ? row.evidence : []).map(recordOrEmpty).map((item) => {
+      const ref = String(item.ref ?? '').trim();
+      const quote = String(item.quote ?? '').trim();
+      const text = ref ? against.lookup(ref) : null;
+      const found = Boolean(quote) && text !== null && normal(text).includes(normal(quote));
+      if (!found) {
+        problems.push(
+          `${where}: ${text === null ? `nothing can be opened at \`${ref}\`` : quote ? `the quote is not at \`${ref}\`` : `\`${ref}\` has no quote`}`,
+        );
+      }
+      return { ref, quote: quote.slice(0, 300), found };
+    });
+  /** @param {string} value @param {string[]} allowed @param {string} what */
+  const oneOf = (value, allowed, what) => {
+    if (!allowed.includes(value)) problems.push(`${what}: \`${value}\` is not one of ${allowed.join(', ')}`);
+    return allowed.includes(value);
+  };
+  /** @param {Record<string, unknown>} row @param {string} id @param {string} where @returns {Answer} */
+  const answer = (row, id, where) => {
+    const proof = evidence(row, where);
+    let given = String(row.answer ?? '')
+      .replace('’', "'")
+      .toLowerCase();
+    if (!oneOf(given, ANSWERS, where)) given = "can't tell";
+    let why = String(row.why ?? '');
+    if (given !== "can't tell" && !proof.some((e) => e.found)) {
+      problems.push(`${where}: answered ${given} with no evidence that could be found`);
+      why = `${why} (The grader answered ${given}; none of its evidence could be found.)`.trim();
+      given = "can't tell";
+    }
+    return { id, answer: given, why, evidence: proof };
+  };
+
+  const requirementRows = rows('requirements');
+  const requirements = against.requirements.map((id) => {
+    const row = requirementRows.find((r) => r.id === id);
+    if (!row) problems.push(`requirement ${id} has no answer`);
+    return answer(row ?? { answer: "can't tell", why: 'The grader did not answer it.' }, id, id);
+  });
+  for (const row of requirementRows) {
+    if (!against.requirements.includes(String(row.id)))
+      problems.push(`\`${row.id}\` is not a requirement in the rubric`);
+  }
+
+  const failures = rows('failures').flatMap((row, i) => {
+    const where = `failure ${i + 1}`;
+    const question = Number(row.question);
+    const proof = evidence(row, where);
+    const known = [
+      oneOf(String(row.category), FAILURE_CATEGORIES, `${where} category`),
+      oneOf(String(row.severity), SEVERITIES, `${where} severity`),
+      oneOf(String(row.cause), CAUSES, `${where} cause`),
+      oneOf(String(question), ['1', '2', '3', '4', '5', '6', '7'], `${where} question`),
+    ].every(Boolean);
+    if (!proof.some((e) => e.found)) problems.push(`${where}: no evidence that could be found, so it was dropped`);
+    if (!known || !proof.some((e) => e.found)) return [];
+    return [
+      {
+        question,
+        category: String(row.category),
+        severity: String(row.severity),
+        cause: String(row.cause),
+        what: String(row.what ?? ''),
+        evidence: proof,
+      },
+    ];
+  });
+
+  const questionRows = rows('questions');
+  const questions = QUESTIONS.map((question, i) => {
+    const row = questionRows.find((r) => Number(r.id) === i + 1);
+    if (!row) problems.push(`question ${i + 1} has no answer`);
+    const got = answer(
+      row ?? { answer: "can't tell", why: 'The grader did not answer it.' },
+      String(i + 1),
+      `question ${i + 1}`,
+    );
+    const mine = failures.filter((f) => f.question === i + 1);
+    if (got.answer === 'fail' && !mine.length) problems.push(`question ${i + 1} is \`fail\` but lists no failure`);
+    if (got.answer === 'pass' && mine.some((f) => !FLAGS.has(f.category))) {
+      problems.push(`question ${i + 1} is \`pass\` but lists a failure`);
+    }
+    return { ...got, question };
+  });
+  if (requirements.some((r) => r.answer === 'fail') && questions[0].answer === 'pass') {
+    problems.push('question 1 is `pass` but a requirement is `fail`');
+  }
+
+  const findings = rows('findings').flatMap((row, i) => {
+    const where = `finding ${i + 1}`;
+    const proof = evidence(row, where);
+    const known = [
+      oneOf(String(row.category), FINDING_CATEGORIES, `${where} category`),
+      oneOf(
+        String(row.cause),
+        CAUSES.filter((c) => c !== 'agent'),
+        `${where} cause`,
+      ),
+      row.next === null || row.next === undefined || oneOf(String(row.next), NEXT_STEPS, `${where} next`),
+    ].every(Boolean);
+    if (!proof.some((e) => e.found)) problems.push(`${where}: no evidence that could be found, so it was dropped`);
+    if (!known || !proof.some((e) => e.found)) return [];
+    return [
+      {
+        category: String(row.category),
+        cause: String(row.cause),
+        confirmed: row.confirmed === true,
+        what: String(row.what ?? ''),
+        effect: String(row.effect ?? ''),
+        next: row.next ? String(row.next) : null,
+        evidence: proof,
+      },
+    ];
+  });
+
+  const redone = rows('redone').map((row, i) => {
+    const cause = String(row.cause);
+    return {
+      what: String(row.what ?? ''),
+      cause: oneOf(cause, CAUSES, `redone ${i + 1} cause`) ? cause : "can't tell",
+      evidence: evidence(row, `redone ${i + 1}`),
+    };
+  });
+
+  // One run is enough only for a defect the evidence shows directly. An agent's mistake is a
+  // note until the same category turns up in a second run.
+  const suggested = findings
+    .filter((f) => f.confirmed && f.next)
+    .map((f) => ({ what: f.what, next: String(f.next), evidence: f.evidence }));
+
+  return {
+    grade: {
+      outcome: String(reply.outcome ?? ''),
+      requirements,
+      questions,
+      failures,
+      findings,
+      redone,
+      suggestions: suggested.slice(0, MAX_SUGGESTIONS),
+      moreSuggestions: suggested.slice(MAX_SUGGESTIONS),
+    },
+    problems,
+  };
+}
+
+/** @param {Evidence[]} evidence */
+const quoted = (evidence) =>
+  evidence.map((e) => `  - ${e.ref}${e.found ? '' : ' (not found)'}: "${e.quote.replace(/\s+/g, ' ')}"`);
+
+/** @param {Record<string, any>} card @returns {string} */
+export function renderScorecard(card) {
+  const cell = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|');
+  const out = [
+    `# Scorecard: ${card.run}`,
+    '',
+    card.outcome,
+    '',
+    `- Command: ${card.command.name ? `/${card.command.name}` : 'none'}, version ${card.command.version ?? 'unknown'}`,
+    `- Model: ${card.models.join(', ') || 'unknown'}`,
+    `- Repo: ${card.repo}${card.branch ? `, branch ${card.branch}` : ''}`,
+    `- PR: ${card.prs.join(', ') || 'none'}`,
+    `- Session: ${card.session}, from ${card.startedAt}`,
+    `- Graded: ${card.gradedAt} by ${card.grader.model || 'an unknown model'} (${card.grader.type || 'unknown type'}), ${card.grader.tokens ?? 'unknown'} tokens, ${card.grader.seconds ?? 'unknown'} s`,
+    '',
+    '| | Question | Answer | Why |',
+    '|---|---|---|---|',
+    ...card.questions.map((/** @type {any} */ q) => `| ${q.id} | ${cell(q.question)} | ${q.answer} | ${cell(q.why)} |`),
+    '',
+    '## Requirements',
+    '',
+    ...card.requirements.map((/** @type {any} */ r) => `- ${r.id}: ${r.answer}${r.why ? `. ${r.why}` : ''}`),
+    '',
+    '## Failures',
+    '',
+    ...(card.failures.length
+      ? card.failures.flatMap((/** @type {any} */ f) => [
+          `- Question ${f.question}, \`${f.category}\`, ${f.severity}, cause: ${f.cause}. ${f.what}`,
+          ...quoted(f.evidence),
+        ])
+      : ['None.']),
+    '',
+    "## Not the worker's fault",
+    '',
+    ...(card.findings.length
+      ? card.findings.flatMap((/** @type {any} */ f) => [
+          `- \`${f.category}\`, cause: ${f.cause}, ${f.confirmed ? 'confirmed' : 'not confirmed'}. ${f.what} ${f.effect}`.trimEnd(),
+          ...quoted(f.evidence),
+        ])
+      : ['None.']),
+    '',
+    '## Redone',
+    '',
+    ...(card.redone.length
+      ? card.redone.flatMap((/** @type {any} */ r) => [`- ${r.what} Cause: ${r.cause}.`, ...quoted(r.evidence)])
+      : ['Nothing.']),
+    '',
+    '## Suggestions',
+    '',
+    ...(card.suggestions.length
+      ? card.suggestions.map((/** @type {any} */ s) => `- \`${s.next}\`: ${s.what}`)
+      : ['None.']),
+    ...(card.moreSuggestions.length
+      ? [
+          '',
+          'Left out of the report:',
+          '',
+          ...card.moreSuggestions.map((/** @type {any} */ s) => `- \`${s.next}\`: ${s.what}`),
+        ]
+      : []),
+    '',
+    '## Evidence for the answers',
+    '',
+    ...[
+      ...card.requirements,
+      ...card.questions.map((/** @type {any} */ q) => ({ ...q, id: `Question ${q.id}` })),
+    ].flatMap((/** @type {any} */ a) => (a.evidence.length ? [`- ${a.id}`, ...quoted(a.evidence)] : [])),
+  ];
+  if (card.problems.length) {
+    out.push('', '## Accepted with problems', '', ...card.problems.map((/** @type {string} */ p) => `- ${p}`));
+  }
+  return `${out.join('\n')}\n`;
+}

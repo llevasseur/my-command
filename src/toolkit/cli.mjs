@@ -21,6 +21,7 @@ import * as doctor from './verbs/doctor.mjs';
 import * as identity from './verbs/identity.mjs';
 import * as jevRecord from './verbs/jev-record.mjs';
 import * as judge from './verbs/judge.mjs';
+import * as observer from './verbs/observer.mjs';
 import * as pr from './verbs/pr.mjs';
 import * as prs from './verbs/prs.mjs';
 import * as rules from './verbs/rules.mjs';
@@ -71,6 +72,7 @@ const VERBS = {
   cleanup,
   identity,
   concepts,
+  observer,
   stash,
   artifact,
   doctor,
@@ -109,6 +111,8 @@ const SWITCHES = new Set([
   'no-git',
   'open',
   'list',
+  'accept',
+  'delegated',
 ]);
 
 /**
