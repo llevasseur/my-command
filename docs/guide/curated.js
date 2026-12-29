@@ -296,7 +296,7 @@ window.MC_GUIDE_CURATED = {
     correct: {
       example: '/correct never import the sign-in code from the public page',
       ends: ['open', 'one PR with up to three proved checks'],
-      runs: ['verify', 'clean', 'pr'],
+      runs: ['task'],
       note: [
         'How it differs from /improve',
         'This command reads git history, PR review comments and `AGENTS.md`, and changes the repo so the mistake fails a check. [[improve]] reads what claude-proxy found in recorded sessions, and mostly changes how agents are told to work.',

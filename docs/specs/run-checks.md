@@ -23,7 +23,7 @@ reads the deploy from GitHub. Neither one blocks or undoes a merge.
 | Run | Claims | Deploy |
 |---|---|---|
 | `/god`, started directly | Step 8, before its report | Step 8, after the claims |
-| `/task`, started by a person or by `/fb`, `/docs`, `/truncate`, `/improve` | Step 3, after `/pr` and before the teardown | none, because nothing merged |
+| `/task`, started by a person or by `/fb`, `/docs`, `/truncate`, `/improve`, `/correct` | Step 3, after `/pr` and before the teardown | none, because nothing merged |
 | `/god`, `/task` or `/fb` with `--defer-checks` | none: the report says they are not checked yet | the same |
 | `/manage`, `/work` | each unit's, beside the waves, then the lines its own summary adds | each merged unit's |
 | `/dev` | reuses `/manage`'s results, then the lines it adds | reuses `/manage`'s and `/god`'s |
