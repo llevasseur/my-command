@@ -968,9 +968,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/merge-deps.html"
   },
   "observer": {
-    "description": "Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker with --watch and follow it without steering, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy",
-    "argumentHint": "[--model <sonnet|opus|haiku|fable>] --watch <command> | --grade <session> [--at <line>] [--rubric <run>]",
-    "summary": "`/observer` judges how a run did, from its transcript instead of its own report. `--grade <session>` takes one that finished. `--watch <command>` runs the command in a separate worker, follows it to its end without steering it, and then grades it. Either way it writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer --watch /task add a dark-mode toggle /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
+    "description": "Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker, follow it and steer it with at most three short messages (none with --watch), extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy",
+    "argumentHint": "[--model <sonnet|opus|haiku|fable>] [--watch] <command> | --grade <session> [--at <line>] [--rubric <run>]",
+    "summary": "`/observer` judges how a run did, from its transcript instead of its own report. `--grade <session>` takes one that finished. `/observer <command>` runs the command in a separate worker, follows it to its end, sends it at most three short messages when it goes wrong, and then grades it. `--watch <command>` does the same without a message. Either way it writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer /task add a dark-mode toggle /observer --watch /task add a dark-mode toggle /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
     "steps": [
       {
         "n": "1",
@@ -1003,8 +1003,12 @@ window.MC_GUIDE_COMMANDS = {
     ],
     "flags": [
       [
+        "`<command>`",
+        "run it, such as `/task add a dark-mode toggle`, in a separate worker, follow it to its end, steer it when it goes wrong, then grade it."
+      ],
+      [
         "`--watch <command>`",
-        "run `<command>`, such as `/task add a dark-mode toggle`, in a separate worker, follow it to its end, then grade it."
+        "the same without steering, for a clean baseline of the command."
       ],
       [
         "`--grade <session>`",
