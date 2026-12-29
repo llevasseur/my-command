@@ -1,6 +1,5 @@
-// The evidence a claim check reads: what a run's calls did and what they returned, without
-// anything an agent said about it. An agent's own summary, a commit message and a PR body are
-// claims, so leaving them out keeps the checker honest and its reading short.
+// The evidence a claim check reads: what a run's calls did and what they returned. What an
+// agent said, commit messages and PR bodies included, is a claim and is left out.
 import { describe, extract, outcomeOf, short } from './observer-facts.mjs';
 
 /**
@@ -49,7 +48,7 @@ function entries(agent, max, at, acts) {
       continue;
     }
     const reported = tool === 'Agent' || tool === 'Task' ? ' (what that agent said, not proof of it)' : '';
-    // A shell call that only looks at files backs few claims, so it gets the least room.
+    // A shell call that only looks at files gets the least room.
     const room = tool !== 'Bash' || acts.has(`${agent.key}:L${e.line}`) ? max * 2 : Math.ceil(max / 3);
     const hidden = mayHideFailure ? ` (${mayHideFailure} can hide a failure)` : '';
     out.push(

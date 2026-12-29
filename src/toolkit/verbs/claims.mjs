@@ -3,7 +3,7 @@
 // which claims the record does not back.
 //
 // `observer` grades a finished run and refuses a live one. This reads a run that is about to
-// report, and leaves out everything an agent said, because a summary is not evidence.
+// report, and leaves out everything an agent said.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
