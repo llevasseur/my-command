@@ -9,6 +9,8 @@ Judge how a finished run did, from its transcript instead of its own report. The
 
 Parse the flags. There is no free-text argument: name anything left over and stop. Only Claude Code transcripts are read; a Codex session cannot be graded.
 
+**`--watch` works in Claude Code only.** `/observer --watch <command>` there runs a command in a worker and follows the worker's transcript. This host's agents write no transcript the verb can read. When the flag is given here, say so and stop: do not run the command.
+
 Open the first message of each step with `STEP <n>/<N>`: `<n>` copied from the
 step heading as written, `<N>` the number of step headings. Write it once per
 entry, a re-entry after a correction included, and still name the step in prose.
@@ -38,14 +40,14 @@ Write the file named by `rubric`, from `request` and `earlierMessages` alone: a 
 R1. <one checkable requirement>. Evidence: <what would prove it>.
 ```
 
-Take each from the user's words, limits and exclusions included. Add none, and leave out how the work is tested or reviewed unless the user asked for it: the fixed questions cover that. When the request names a file as part of itself, read that file and no other. When this conversation has already discussed the run, have a fresh subagent write the list from `request.jsonl` alone, and copy it unchanged.
+Take each from the user's words, limits and exclusions included. Add none, and leave out how the work is tested or reviewed unless the user asked for it: the fixed questions cover that. When the request names a file that says what is wanted, such as a brief or a spec, read that file and no other. When this conversation has already discussed the run, have a fresh subagent write the list from `request.jsonl` alone, and copy it unchanged.
 
 Freeze it with `my-command-tools observer freeze --run <run>`. It adds the seven fixed questions and records the hashes. Never edit the file after that.
 
 ## Step 3 — Extract the facts
 
 1. `my-command-tools observer facts --run <run>` writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. No model takes part, and the transcript is cut where the run ended. When it reports `workAfter`, the session did more work after the run returned. Ask the user whether the run had only stopped to ask a question, and if so which of `laterMarkers` ended it, giving the time of each. Never pick one yourself: talk about the finished run can end in a return too. Then run it again with `--until` and that line, or `workAfter` when there is none, and use the new `grade-<n>/`. Otherwise, or where no answer can be collected, keep the cut and say so in the report.
-2. For each pull request in `prs`, one call each: `gh pr view <url> --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/pr.json`, and `gh pr diff <url> > <dir>/diff.patch`. For a second one, use `pr-2.json` and `diff-2.patch`. Report a fetch that fails, and go on.
+2. For each pull request in `prs`, one call each: `gh pr view <url> --json url,title,body,state,isDraft,headRefName,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/pr.json`, and `gh pr diff <url> > <dir>/diff.patch`. For a second one, use `pr-2.json` and `diff-2.patch`. Report a fetch that fails, and go on.
 
 Do not judge the run yourself. This session never grades.
 
@@ -63,7 +65,7 @@ Save its final message, unchanged, to a file outside the repository, then run `m
 
 Run `my-command-tools observer card --run <run> --grade <n>`. It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page`, `overall`, and `letters`. Write no part of the page and change no letter.
 
-- **Where the T3 Code tools are available** → call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned.
+- **Where the T3 Code tools are available** → call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned, or 2000 when that is higher.
 - **Elsewhere** → open it in the browser (`open` on macOS, `xdg-open` on Linux). Where nothing can open it, the path in the report is enough.
 - **It fails** → say so and report anyway. The report stands on its own.
 
@@ -80,6 +82,7 @@ Read `scorecard.md` and report from it, with the letters from step 5:
 
 ## Notes
 
+- One grading can miss something. A `pass` on question 2 is not proof that every claim is true.
 - Scorecards and report cards stay on this machine. They quote private transcripts. Never commit one, or copy one into a pull request, an issue, or a hosted store.
 - Never open a `.env` file. The verb masks secrets and drops what a call read from one.
 

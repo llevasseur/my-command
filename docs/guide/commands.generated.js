@@ -956,17 +956,21 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/merge-deps.html"
   },
   "observer": {
-    "description": "Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy",
-    "argumentHint": "--grade <session> [--at <line>] [--rubric <run>] [--model <sonnet|opus|haiku|fable>]",
-    "summary": "`/observer --grade <session>` judges how a finished run did, from its transcript instead of its own report. It writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
+    "description": "Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker with --watch and follow it without steering, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy",
+    "argumentHint": "[--model <sonnet|opus|haiku|fable>] --watch <command> | --grade <session> [--at <line>] [--rubric <run>]",
+    "summary": "`/observer` judges how a run did, from its transcript instead of its own report. `--grade <session>` takes one that finished. `--watch <command>` runs the command in a separate worker, follows it to its end without steering it, and then grades it. Either way it writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer --watch /task add a dark-mode toggle /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
     "steps": [
       {
         "n": "1",
-        "title": "Find the run"
+        "title": "Find the run, or open one"
       },
       {
         "n": "2",
         "title": "Write the rubric from the request, then freeze it"
+      },
+      {
+        "n": "2.5",
+        "title": "Run the command in a worker and follow it"
       },
       {
         "n": "3",
@@ -987,16 +991,20 @@ window.MC_GUIDE_COMMANDS = {
     ],
     "flags": [
       [
+        "`--watch <command>`",
+        "run `<command>`, such as `/task add a dark-mode toggle`, in a separate worker, follow it to its end, then grade it."
+      ],
+      [
         "`--grade <session>`",
-        "the run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript."
+        "a finished run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript."
       ],
       [
         "`--at <line>`",
-        "which run, when the session holds several: the transcript line its request is on."
+        "with `--grade`: which run, when the session holds several: the transcript line its request is on."
       ],
       [
         "`--rubric <run>`",
-        "use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one."
+        "with `--grade`: use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one."
       ],
       [
         "`--model <sonnet|opus|haiku|fable>`",

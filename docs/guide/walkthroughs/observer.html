@@ -140,9 +140,11 @@ html:not(.embedded) .card.wide{grid-column:1/-1}
 
 <!-- One <script type="text/plain" id="src-KEY"> per FILES entry: a trimmed copy of real source, HTML-escaped. Beside it, id="full-KEY" holds the whole file, so each elision expands in place. -->
 <script type="text/plain" id="src-md">
-## Step 1 — Find the run
+## Step 1 — Find the run, or open one
 …
-Run `my-command-tools observer request --session &lt;session&gt;`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/&lt;run&gt;/`, and reports the request and nothing about how the run went.
+**`--watch`:** run `my-command-tools observer watch` in the repo the command is for. It takes the command from this session's transcript word for word, opens `~/.my-command/observer/runs/&lt;run&gt;/`, and starts nothing. When it says this session holds no such line, `Write` the command exactly as typed to a scratch file and pass `--from &lt;file&gt;`. Any other refusal: report it and stop. Then go to Step 2.
+…
+**`--grade`:** run `my-command-tools observer request --session &lt;session&gt;`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/&lt;run&gt;/`, and reports the request and nothing about how the run went.
 …
 - **It refuses** → report the reason and stop. A run that may still be going is not graded.
 …
@@ -154,16 +156,28 @@ R1. &lt;one checkable requirement&gt;. Evidence: &lt;what would prove it&gt;.
 …
 - One requirement per line. Take each from the user's words, including limits and what they ruled out. Add none of your own, and leave out how the work is tested or reviewed unless the user asked for it: the fixed questions cover that.
 …
-**This session cannot write it when it already knows the result:** `sameSession` is true, or this conversation has discussed the run. Then dispatch an `Agent` with `subagent_type: "mycommand-grader"`, give it the path of `request.jsonl` and the job "write requirements", and add `--delegated` to the freeze below: the verb takes the list from that agent's reply. That agent never grades.
-…
 Freeze it with `my-command-tools observer freeze --run &lt;run&gt;`. It adds the seven fixed questions and records the hashes. Never edit the file after that.
+…
+## Step 2.5 — Run the command in a worker and follow it
+…
+Only with `--watch`. **Three roles, kept apart:** this session watches, the worker works, and the grader comes later. This session does none of the work and gives the worker no advice, reminder or correction. That makes the run a clean baseline of the command.
+…
+1. **Start the worker** with one background `Agent`, `subagent_type: "mycommand-delegate"`. The prompt is the `brief` that `freeze` returned, whole and unchanged, with nothing added. Never tell the worker about the rubric, the run folder or the grading.
+…
+2. **Follow it:** send `my-command-tools observer follow --run &lt;run&gt;` as a foreground call with `timeout: 600000`, again and again. Each call blocks until the worker enters a step, commits, opens a PR or merges, and returns only what is `new`. Say each new point in one line. Do not read the worker's transcript, branch or PR in between.
+…
+3. **Write down what comes up**, with `Write` to a scratch file and then `my-command-tools observer note --run &lt;run&gt; --kind &lt;kind&gt; --from &lt;file&gt;`:
+…
+4. **Act on `state`, and on the worker's own closing message:**
+…
+   - `silent` → the worker wrote nothing for ten minutes, or for three hours while `waitingOn` a call. Ask me whether to wait on, or to stop it with `TaskStop` (`stopped`). Where no answer can be collected, it ended: `silent`. Leave the worker alone, and say in the report that it may still be going, with its id.
 …
 ## Step 3 — Extract the facts
 …
-1. `my-command-tools observer facts --run &lt;run&gt;`. No model takes part. It writes `grade-&lt;n&gt;/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. The transcript is cut where the run ended, so later talk about it does not reach the grader.
+1. `my-command-tools observer facts --run &lt;run&gt;`, with `--ended &lt;how&gt;` from Step 2.5 for a watched run. No model takes part. It writes `grade-&lt;n&gt;/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. A watched run is taken whole, so the rest of this item is for `--grade`. The transcript is cut where the run ended, so later talk about it does not reach the grader.
 2. For each PR in `prs`, fetch what the transcript cannot hold, one call each:
 …
-   gh pr view &lt;url&gt; --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup &gt; &lt;dir&gt;/pr.json
+   gh pr view &lt;url&gt; --json url,title,body,state,isDraft,headRefName,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup &gt; &lt;dir&gt;/pr.json
    gh pr diff &lt;url&gt; &gt; &lt;dir&gt;/diff.patch
 …
 ## Step 4 — Have a separate agent grade it
@@ -189,13 +203,13 @@ It writes `report-card.html` beside the scorecard, with no model and no network,
 </script>
 <script type="text/plain" id="full-md">
 ---
-description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
-argument-hint: "--grade &lt;session&gt; [--at &lt;line&gt;] [--rubric &lt;run&gt;] [--model &lt;sonnet|opus|haiku|fable&gt;]"
+description: Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker with --watch and follow it without steering, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
+argument-hint: "[--model &lt;sonnet|opus|haiku|fable&gt;] --watch &lt;command&gt; | --grade &lt;session&gt; [--at &lt;line&gt;] [--rubric &lt;run&gt;]"
 ---
 
-Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
+Judge how a run did, from its transcript instead of its own report: one that finished, or one started here and watched to its end. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
 
-Your input is the text in the `&lt;command-args&gt;` block above. Parse the flags. There is no free-text argument: name anything left over and stop.
+Your input is the text in the `&lt;command-args&gt;` block above. Parse the flags. Everything after `--watch` is the command to run, flags included. There is no other free-text argument: name anything left over and stop.
 
 &lt;!-- include-block: shared/step-marker.md --&gt;
 **Open the first message of each step with `STEP &lt;n&gt;/&lt;N&gt;`.** Copy `&lt;n&gt;` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `&lt;N&gt;` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
@@ -204,14 +218,17 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 
 ## Flags
 
-- `--grade &lt;session&gt;` — the run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript. Required, because grading a finished run is all this command does. Without it, say so and stop.
-- `--at &lt;line&gt;` — which run, when the session holds several: the transcript line its request is on.
-- `--rubric &lt;run&gt;` — use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text and `frozen.sha256`.
+- `--watch &lt;command&gt;` — run `&lt;command&gt;`, such as `/task add a dark-mode toggle`, in a separate worker, follow it to its end, then grade it. It comes last, because the rest of the line belongs to the command. A command that merges, such as `/god`, still merges without asking: say so before it starts.
+- `--grade &lt;session&gt;` — a finished run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript. Pass one of `--watch` and `--grade`. With neither or both, say so and stop.
+- `--at &lt;line&gt;` — with `--grade`: which run, when the session holds several: the transcript line its request is on.
+- `--rubric &lt;run&gt;` — with `--grade`: use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text and `frozen.sha256`.
 - `--model &lt;sonnet|opus|haiku|fable&gt;` — the grader's model. Default: this session's model.
 
-## Step 1 — Find the run
+## Step 1 — Find the run, or open one
 
-Run `my-command-tools observer request --session &lt;session&gt;`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/&lt;run&gt;/`, and reports the request and nothing about how the run went.
+**`--watch`:** run `my-command-tools observer watch` in the repo the command is for. It takes the command from this session's transcript word for word, opens `~/.my-command/observer/runs/&lt;run&gt;/`, and starts nothing. When it says this session holds no such line, `Write` the command exactly as typed to a scratch file and pass `--from &lt;file&gt;`. Any other refusal: report it and stop. Then go to Step 2.
+
+**`--grade`:** run `my-command-tools observer request --session &lt;session&gt;`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/&lt;run&gt;/`, and reports the request and nothing about how the run went.
 
 - **It refuses** → report the reason and stop. A run that may still be going is not graded.
 - **It returns `pick`** → the session holds several runs. Ask which one, listing each command with its line and time, then run it again with `--at`. Where no answer can be collected, take the last and say so.
@@ -221,12 +238,12 @@ Run `my-command-tools observer request --session &lt;session&gt;`, with `--at` a
 
 ## Step 2 — Write the rubric from the request, then freeze it
 
-Read `request` and `earlierMessages` from Step 1's result. Write `rubric` (the path it reported) with `Write`:
+Read `request`, and `earlierMessages` when there are any, from Step 1's result. Write `rubric` (the path it reported) with `Write`:
 
 ```text
 # Rubric: /&lt;command&gt; &lt;short form of the request&gt;
 
-- Repo, session and request line: &lt;…&gt;
+- Repo, session and request line (the run's name for a watched run): &lt;…&gt;
 - Written from the request alone, by an agent. The user has not confirmed it.
 
 ## Requirements from the request
@@ -237,19 +254,38 @@ R2. &lt;…&gt;
 
 - One requirement per line. Take each from the user's words, including limits and what they ruled out. Add none of your own, and leave out how the work is tested or reviewed unless the user asked for it: the fixed questions cover that.
 - Name evidence of the thing itself, such as a test that ran or the app doing it, over code that exists.
-- When the request names a file as part of itself, read that file and no other.
+- When the request names a file that says what is wanted, such as a brief or a spec, read that file and no other. A file to be changed is not one.
 
 **This session cannot write it when it already knows the result:** `sameSession` is true, or this conversation has discussed the run. Then dispatch an `Agent` with `subagent_type: "mycommand-grader"`, give it the path of `request.jsonl` and the job "write requirements", and add `--delegated` to the freeze below: the verb takes the list from that agent's reply. That agent never grades.
 
 Freeze it with `my-command-tools observer freeze --run &lt;run&gt;`. It adds the seven fixed questions and records the hashes. Never edit the file after that.
 
+## Step 2.5 — Run the command in a worker and follow it
+
+Only with `--watch`. **Three roles, kept apart:** this session watches, the worker works, and the grader comes later. This session does none of the work and gives the worker no advice, reminder or correction. That makes the run a clean baseline of the command.
+
+1. **Start the worker** with one background `Agent`, `subagent_type: "mycommand-delegate"`. The prompt is the `brief` that `freeze` returned, whole and unchanged, with nothing added. Never tell the worker about the rubric, the run folder or the grading.
+2. **Follow it:** send `my-command-tools observer follow --run &lt;run&gt;` as a foreground call with `timeout: 600000`, again and again. Each call blocks until the worker enters a step, commits, opens a PR or merges, and returns only what is `new`. Say each new point in one line. Do not read the worker's transcript, branch or PR in between.
+3. **Write down what comes up**, with `Write` to a scratch file and then `my-command-tools observer note --run &lt;run&gt; --kind &lt;kind&gt; --from &lt;file&gt;`:
+   - `change`: I changed the request. Save my words, and tell me that the worker was not told. To have it done, stop this run or start another one after it.
+   - `problem`: a failed call in `failed` that looks like a fault in the repo, MyCommand or the machine. It is a lead for the grader, who confirms it or leaves it out. Report none as fact.
+4. **Act on `state`, and on the worker's own closing message:**
+   - `working` → follow again.
+   - `returned`, and its message says it is done or could not go on → it ended: `returned`.
+   - `returned` or `idle`, and its message asks me something → show me the question. Save my answer first, with `--kind answer`, then send it to the same worker with `SendMessage`, word for word, and follow again. This is not steering: a typed command would have asked me too. Where no answer can be collected, it ended: `asked`.
+   - The `Agent` call reports an error, or the worker is gone → `failed`.
+   - `idle` with no closing message yet → follow again. It may wait on work in the background.
+   - `silent` → the worker wrote nothing for ten minutes, or for three hours while `waitingOn` a call. Ask me whether to wait on, or to stop it with `TaskStop` (`stopped`). Where no answer can be collected, it ended: `silent`. Leave the worker alone, and say in the report that it may still be going, with its id.
+
+However it ended, go on to Step 3 by yourself.
+
 ## Step 3 — Extract the facts
 
-1. `my-command-tools observer facts --run &lt;run&gt;`. No model takes part. It writes `grade-&lt;n&gt;/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. The transcript is cut where the run ended, so later talk about it does not reach the grader. When it reports `workAfter`, the session did more work after the run returned. Ask me whether the run had only stopped to ask a question, and if so which of `laterMarkers` ended it, giving the time of each. Never pick one yourself: talk about the finished run can end in a return too. Then run it again with `--until` and that line, or `workAfter` when there is none, and use the new `grade-&lt;n&gt;/`. Otherwise, or where no answer can be collected, keep the cut and say so in the report.
+1. `my-command-tools observer facts --run &lt;run&gt;`, with `--ended &lt;how&gt;` from Step 2.5 for a watched run. No model takes part. It writes `grade-&lt;n&gt;/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. A watched run is taken whole, so the rest of this item is for `--grade`. The transcript is cut where the run ended, so later talk about it does not reach the grader. When it reports `workAfter`, the session did more work after the run returned. Ask me whether the run had only stopped to ask a question, and if so which of `laterMarkers` ended it, giving the time of each. Never pick one yourself: talk about the finished run can end in a return too. Then run it again with `--until` and that line, or `workAfter` when there is none, and use the new `grade-&lt;n&gt;/`. Otherwise, or where no answer can be collected, keep the cut and say so in the report.
 2. For each PR in `prs`, fetch what the transcript cannot hold, one call each:
 
    ```bash
-   gh pr view &lt;url&gt; --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup &gt; &lt;dir&gt;/pr.json
+   gh pr view &lt;url&gt; --json url,title,body,state,isDraft,headRefName,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup &gt; &lt;dir&gt;/pr.json
    gh pr diff &lt;url&gt; &gt; &lt;dir&gt;/diff.patch
    ```
 
@@ -279,7 +315,7 @@ my-command-tools observer card --run &lt;run&gt; --grade &lt;n&gt;
 
 It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page` (its path), `overall` and `letters`. Write no part of the page and change no letter.
 
-- **Inside T3 Code** → load `html_preview` and `html_render` with `ToolSearch`. Call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned.
+- **Inside T3 Code** → load `html_preview` and `html_render` with `ToolSearch`. Call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned, or 2000 when that is higher.
 - **Elsewhere** → open it in the browser (`open` on macOS, `xdg-open` on Linux). Where nothing can open it, the path in the report is enough.
 - **It fails** → say so and report anyway. The report stands on its own.
 
@@ -287,16 +323,18 @@ It writes `report-card.html` beside the scorecard, with no model and no network,
 
 Read `scorecard.md` and report from it, with the letters from Step 5:
 
-1. **Outcome** — the overall letter and one sentence.
+1. **Outcome** — the overall letter and one sentence. For a watched run also how it ended. When it asked, failed, was stopped or went silent, say that first, with what is left on its branch, any open PR, and the question it asked.
 2. **Scorecard** — the seven questions, each with its answer, its letter and its reason in a few words. Question 7 has no letter.
 3. **Failures** — what, category, severity, cause, and the quote with its transcript line.
 4. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
 5. **Suggestions** — the scorecard's own, at most three, each with its next step (`/task-bootstrap`, `/docs`, `/task` or `/ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
-6. The paths of the page and the scorecard, and the grader's model, tokens and time.
+6. The paths of the page and the scorecard, and the grader's model, tokens and time. For a watched run also what the run itself took (`spent`, where `tokens` counts every token read again from the cache), any `change` that never reached the worker, and any sign in `watched` that the worker got a different command or opened the run folder.
 
 ## Notes
 
 - **Scorecards and report cards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
+- **A dispatched worker is close to a typed command, not the same.** It starts without this conversation, has the `mycommand-delegate` role in its context, cannot ask me anything while it runs, and uses none of the thread-level T3 Code tools.
+- **One grading can miss something.** A `pass` on question 2 is not proof that every claim is true.
 - **Only Claude Code transcripts are read.** Claude Code removes old ones, so the scorecard keeps the quotes it rests on.
 - Grading the same run again adds `grade-&lt;n+1&gt;/` beside the first. The rubric stays the same.
 - Never open a `.env` file. The verb masks secrets and drops what a call read from one.
@@ -318,14 +356,14 @@ Either way:
 - A `SendMessage` or `Agent` result is not this close. Write your own.
 &lt;!-- /include-block --&gt;
 
-Lead with the overall letter, the outcome and the questions answered `fail`, or with what stopped the grading.
+Lead with the overall letter, the outcome and the questions answered `fail`, or with what stopped the run or the grading.
 </script>
 
-<script type="application/json" id="node-links">{"request":"../index.html#/tools/observer","writer":"../index.html#/agents/mycommand-grader","freeze":"../index.html#/tools/observer","facts":"../index.html#/tools/observer","grader":"../index.html#/agents/mycommand-grader","save":"../index.html#/tools/observer","card":"../index.html#/tools/observer"}</script>
+<script type="application/json" id="node-links">{"request":"../index.html#/tools/observer","worker":"../index.html#/agents/mycommand-delegate","freeze":"../index.html#/tools/observer","facts":"../index.html#/tools/observer","grader":"../index.html#/agents/mycommand-grader","save":"../index.html#/tools/observer","card":"../index.html#/tools/observer"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
-const TITLE = "How /observer grades a finished run";
+const TITLE = "How /observer watches and grades a run";
 const SUB = "A walkthrough of src/commands/observer.md, built with /artifact --template command-run. Example values are marked in each step.";
 const EXPIRES = null; // durable page, written with --out
 const KEEP = '';
@@ -335,7 +373,7 @@ const FILES = {"md":{"tab":"observer.md"}};
 const NODES = [
   {"id":"observer","label":"/observer","kind":"command","x":500,"y":220},
   {"id":"request","label":"my-command-tools observer","kind":"verb","x":500,"y":45},
-  {"id":"writer","label":"mycommand-grader","kind":"agent","x":850,"y":110},
+  {"id":"worker","label":"mycommand-delegate","kind":"agent","x":850,"y":110},
   {"id":"freeze","label":"my-command-tools observer","kind":"verb","x":850,"y":220},
   {"id":"facts","label":"my-command-tools observer","kind":"verb","x":830,"y":340},
   {"id":"gh","label":"gh pr view","kind":"git","x":500,"y":395},
@@ -344,8 +382,8 @@ const NODES = [
   {"id":"card","label":"my-command-tools observer","kind":"verb","x":170,"y":70},
 ];
 const EDGES = [
-  {"id":"e_request","from":"observer","to":"request","label":"observer request"},
-  {"id":"e_writer","from":"observer","to":"writer","label":"Agent: write requirements"},
+  {"id":"e_request","from":"observer","to":"request","label":"observer watch, follow"},
+  {"id":"e_worker","from":"observer","to":"worker","label":"Agent: the command"},
   {"id":"e_freeze","from":"observer","to":"freeze","label":"observer freeze"},
   {"id":"e_facts","from":"observer","to":"facts","label":"observer facts"},
   {"id":"e_gh","from":"observer","to":"gh","label":"pr view, pr diff"},
@@ -354,18 +392,21 @@ const EDGES = [
   {"id":"e_card","from":"observer","to":"card","label":"observer card"},
 ];
 const STEPS = [
-  {"t":"Only the request is read","b":"The verb finds the run in the transcript and saves its request and the command text it ran. It says nothing about how the run went, so whoever writes the rubric cannot be swayed. The session id is an example.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"}],"ui":{"user":"/observer --grade 7f3c2a10","status":"STEP 1/6"},"code":{"f":"md","m":["## Step 1 — Find the run","Run `my-command-tools observer request","**Until Step 2 has frozen the rubric"]},"claim":{"kind":"code","ref":"src/commands/observer.md:22"}},
-  {"t":"It refuses a run that may still be going","b":"A run with no return marker, whose transcript changed in the last ten minutes, is not graded. The command reports the reason and stops.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["-e_request"],"c":"err"}],"ui":{"error":"If the run has not ended: not graded, it may still be going","status":"STEP 1/6"},"code":{"f":"md","m":["- **It refuses**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:26"}},
-  {"t":"The rubric comes from the request alone","b":"Each requirement is one checkable line taken from the user’s own words, with the evidence that would prove it. The example is made up.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"R1. The CSV export has a header row. Evidence: a test that reads the first line.","status":"STEP 2/6"},"code":{"f":"md","m":["## Step 2 — Write the rubric from the request, then freeze it","R1. \u003cone checkable requirement>","- One requirement per line."]},"claim":{"kind":"code","ref":"src/commands/observer.md:32"}},
-  {"t":"A session that knows the result cannot write it","b":"When this conversation has already discussed the run, a separate agent writes the requirements from the request. That agent never does the grading.","nodes":["observer","writer"],"edges":["e_writer"],"packets":[{"p":["e_writer"],"c":"req"},{"p":["-e_writer"],"c":"res"}],"ui":{"status":"STEP 2/6"},"code":{"f":"md","m":["**This session cannot write it"]},"claim":{"kind":"code","ref":"src/commands/observer.md:52"}},
-  {"t":"Then it is frozen","b":"The verb adds seven fixed questions and records a hash of each file. The facts are refused until this is done, and refused again if a frozen file changes.","nodes":["observer","freeze"],"edges":["e_freeze"],"packets":[{"p":["e_freeze"],"c":"req"}],"ui":{"status":"STEP 2/6"},"code":{"f":"md","m":["Freeze it with `my-command-tools observer freeze"]},"claim":{"kind":"code","ref":"src/commands/observer.md:54"}},
-  {"t":"A script lists what happened","b":"No model takes part. The verb lists the steps entered, the commands with their exit status, the last edit against the last proof, and who wrote and reviewed the change. Anything after the run ended is cut.","nodes":["observer","facts"],"edges":["e_facts"],"packets":[{"p":["e_facts"],"c":"req"},{"p":["-e_facts"],"c":"res"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["## Step 3 — Extract the facts","1. `my-command-tools observer facts"]},"claim":{"kind":"code","ref":"src/commands/observer.md:56"}},
-  {"t":"GitHub fills in the rest","b":"The pull request and its diff show what was really shipped, so the final report can be checked against them.","nodes":["observer","gh"],"edges":["e_gh"],"packets":[{"p":["e_gh"],"c":"req"},{"p":["-e_gh"],"c":"res"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["2. For each PR in `prs`","gh pr view \u003curl>","gh pr diff \u003curl>"]},"claim":{"kind":"code","ref":"src/commands/observer.md:59"}},
-  {"t":"A separate agent does the grading","b":"It took no part in the run or the rubric, it can only read, and it is given no opinion. It answers the seven questions and quotes the transcript for each.","nodes":["observer","grader"],"edges":["e_grader"],"packets":[{"p":["e_grader"],"c":"req"}],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["## Step 4 — Have a separate agent grade it","Dispatch one fresh `Agent`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:70"}},
-  {"t":"Every quote is looked up","b":"The script finds each quote on the line it names, then writes \u003ccode>scorecard.json\u003c/code> and \u003ccode>scorecard.md\u003c/code> on this machine.","nodes":["observer","save"],"edges":["e_save"],"packets":[{"p":["e_save"],"c":"req"},{"p":["-e_save"],"c":"res"}],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["my-command-tools observer save","- **`pass: true`**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:77"}},
-  {"t":"A quote that is not there is not proof","b":"Nothing is saved, and the same agent gets one chance to correct its reply. After that, an answer with no real evidence becomes \u003ccode>can't tell\u003c/code>, and an unproved failure is dropped. The message shown is an example.","nodes":["observer","save","grader"],"edges":["e_save","e_grader"],"packets":[{"p":["-e_save"],"c":"err"},{"p":["e_grader"],"c":"req"}],"ui":{"error":"question 2: the quote is not on main:L39","status":"STEP 4/6"},"code":{"f":"md","m":["- **`pass: false`**","- **Still failing after one correction**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:81"}},
-  {"t":"Fixed rules turn the answers into letters","b":"The verb writes one page with a letter for each question and an overall one. No model writes it, the grader picks no letter, and a problem the agent did not cause lowers none. The page also gives one command per repo to copy. The result shown is an example.","nodes":["observer","card"],"edges":["e_card"],"packets":[{"p":["e_card"],"c":"req"},{"p":["-e_card"],"c":"res"}],"ui":{"reply":"Overall C: one question got a D.","status":"STEP 5/6"},"code":{"f":"md","m":["## Step 5 — Make the report card","my-command-tools observer card","It writes `report-card.html`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:84"}},
-  {"t":"The report, and no fixes","b":"It gives the seven answers with their letters. Problems the repo, MyCommand or the machine caused are listed apart from the worker’s, and an empty list is normal. At most three next steps are suggested, and none is run. The result shown is an example.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"F. Question 2 fails: the report says the full test suite passed, and it never ran. Everything else passes. RETURN /observer","status":"STEP 6/6"},"code":{"f":"md","m":["## Step 6 — Report","4. **Not the worker's fault**","5. **Suggestions**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:96"}},
+  {"t":"Your command is taken word for word","b":"The verb reads the command after <code>--watch</code> from this session’s own transcript, flags included, and opens a run folder. Nothing has started yet. The command is an example.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"}],"ui":{"user":"/observer --watch /task add a header row to the CSV export","status":"STEP 1/7"},"code":{"f":"md","m":["## Step 1 — Find the run, or open one","**`--watch`:** run"]},"claim":{"kind":"code","ref":"src/commands/observer.md:23"}},
+  {"t":"Or it takes a run that already finished","b":"With <code>--grade</code> and a session id, the verb finds that run and saves its request, saying nothing about how it went. A run that may still be going is refused.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"},{"p":["-e_request"],"c":"res"}],"ui":{"status":"STEP 1/7"},"code":{"f":"md","m":["**`--grade`:** run","- **It refuses**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:27"}},
+  {"t":"The rubric comes from the request alone","b":"Each requirement is one checkable line taken from the user’s own words, with the evidence that would prove it. The example is made up.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"R1. The CSV export has a header row. Evidence: a test that reads the first line.","status":"STEP 2/7"},"code":{"f":"md","m":["## Step 2 — Write the rubric from the request, then freeze it","R1. \u003cone checkable requirement>","- One requirement per line."]},"claim":{"kind":"code","ref":"src/commands/observer.md:35"}},
+  {"t":"Then it is frozen","b":"The verb adds seven fixed questions and records a hash of each file. The facts are refused until this is done, and refused again if a frozen file changes. With \u003ccode>--watch\u003c/code> the worker starts only now.","nodes":["observer","freeze"],"edges":["e_freeze"],"packets":[{"p":["e_freeze"],"c":"req"}],"ui":{"status":"STEP 2/7"},"code":{"f":"md","m":["Freeze it with `my-command-tools observer freeze"]},"claim":{"kind":"code","ref":"src/commands/observer.md:57"}},
+  {"t":"A separate worker runs it","b":"The worker gets your command unchanged. It is not told about the rubric, the run folder or the grading. This session does none of the work.","nodes":["observer","worker"],"edges":["e_worker"],"packets":[{"p":["e_worker"],"c":"req"}],"ui":{"status":"STEP 2.5/7"},"code":{"f":"md","m":["## Step 2.5","1. **Start the worker**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:59"}},
+  {"t":"You hear about each step, commit, PR and merge","b":"The verb waits until the worker reaches a new point, then reports only that. It does not report every call. The lines shown are examples.","nodes":["observer","request","worker"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"},{"p":["-e_request"],"c":"res"}],"ui":{"reply":"The worker entered step 2 of 7 and made its first commit.","status":"STEP 2.5/7"},"code":{"f":"md","m":["2. **Follow it:**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:64"}},
+  {"t":"What comes up is written down, not acted on","b":"If you change the request, your words are saved and the worker is not told. A problem in the repo or the machine is only a lead, and the grader decides whether it is real.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"}],"ui":{"user":"Actually, add a footer row too","reply":"Saved with the request. The worker was not told: this run is not steered.","status":"STEP 2.5/7"},"code":{"f":"md","m":["3. **Write down"]},"claim":{"kind":"code","ref":"src/commands/observer.md:65"}},
+  {"t":"However the worker ends, the run is graded","b":"A worker can return, stop to ask you something, fail, or go silent. Your answer to its question goes to it word for word. The report says how the run ended.","nodes":["observer","worker"],"edges":["e_worker"],"packets":[{"p":["-e_worker"],"c":"res"}],"ui":{"status":"STEP 2.5/7"},"code":{"f":"md","m":["4. **Act on `state`","   - `silent`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:68"}},
+  {"t":"A script lists what happened","b":"No model takes part. The verb lists the steps entered, the commands with their exit status, the last edit against the last proof, and who wrote and reviewed the change. Anything after the run ended is cut.","nodes":["observer","facts"],"edges":["e_facts"],"packets":[{"p":["e_facts"],"c":"req"},{"p":["-e_facts"],"c":"res"}],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["## Step 3 — Extract the facts","1. `my-command-tools observer facts"]},"claim":{"kind":"code","ref":"src/commands/observer.md:78"}},
+  {"t":"GitHub fills in the rest","b":"The pull request and its diff show what was really shipped, so the final report can be checked against them.","nodes":["observer","gh"],"edges":["e_gh"],"packets":[{"p":["e_gh"],"c":"req"},{"p":["-e_gh"],"c":"res"}],"ui":{"status":"STEP 3/7"},"code":{"f":"md","m":["2. For each PR in `prs`","gh pr view \u003curl>","gh pr diff \u003curl>"]},"claim":{"kind":"code","ref":"src/commands/observer.md:81"}},
+  {"t":"A separate agent does the grading","b":"It took no part in the run or the rubric, it can only read, and it is given no opinion. It answers the seven questions and quotes the transcript for each.","nodes":["observer","grader"],"edges":["e_grader"],"packets":[{"p":["e_grader"],"c":"req"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["## Step 4 — Have a separate agent grade it","Dispatch one fresh `Agent`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:92"}},
+  {"t":"Every quote is looked up","b":"The script finds each quote on the line it names, then writes \u003ccode>scorecard.json\u003c/code> and \u003ccode>scorecard.md\u003c/code> on this machine.","nodes":["observer","save"],"edges":["e_save"],"packets":[{"p":["e_save"],"c":"req"},{"p":["-e_save"],"c":"res"}],"ui":{"status":"STEP 4/7"},"code":{"f":"md","m":["my-command-tools observer save","- **`pass: true`**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:99"}},
+  {"t":"A quote that is not there is not proof","b":"Nothing is saved, and the same agent gets one chance to correct its reply. After that, an answer with no real evidence becomes \u003ccode>can't tell\u003c/code>, and an unproved failure is dropped. The message shown is an example.","nodes":["observer","save","grader"],"edges":["e_save","e_grader"],"packets":[{"p":["-e_save"],"c":"err"},{"p":["e_grader"],"c":"req"}],"ui":{"error":"question 2: the quote is not on main:L39","status":"STEP 4/7"},"code":{"f":"md","m":["- **`pass: false`**","- **Still failing after one correction**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:103"}},
+  {"t":"Fixed rules turn the answers into letters","b":"The verb writes one page with a letter for each question and an overall one. No model writes it, the grader picks no letter, and a problem the agent did not cause lowers none. The page also gives one command per repo to copy. The result shown is an example.","nodes":["observer","card"],"edges":["e_card"],"packets":[{"p":["e_card"],"c":"req"},{"p":["-e_card"],"c":"res"}],"ui":{"reply":"Overall C: one question got a D.","status":"STEP 5/7"},"code":{"f":"md","m":["## Step 5 — Make the report card","my-command-tools observer card","It writes `report-card.html`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:106"}},
+  {"t":"The report, and no fixes","b":"It gives the seven answers with their letters. Problems the repo, MyCommand or the machine caused are listed apart from the worker’s, and an empty list is normal. At most three next steps are suggested, and none is run. The result shown is an example.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"F. Question 2 fails: the report says the full test suite passed, and it never ran. Everything else passes. RETURN /observer","status":"STEP 6/7"},"code":{"f":"md","m":["## Step 6 — Report","4. **Not the worker's fault**","5. **Suggestions**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:118"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

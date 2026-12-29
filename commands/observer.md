@@ -1,11 +1,11 @@
 ---
-description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
-argument-hint: "--grade <session> [--at <line>] [--rubric <run>] [--model <sonnet|opus|haiku|fable>]"
+description: Grade a workflow run, one that already finished or one it watches from the start — freeze a rubric from the original request, run the command in a separate worker with --watch and follow it without steering, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
+argument-hint: "[--model <sonnet|opus|haiku|fable>] --watch <command> | --grade <session> [--at <line>] [--rubric <run>]"
 ---
 
-Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
+Judge how a run did, from its transcript instead of its own report: one that finished, or one started here and watched to its end. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
 
-Your input is the text in the `<command-args>` block above. Parse the flags. There is no free-text argument: name anything left over and stop.
+Your input is the text in the `<command-args>` block above. Parse the flags. Everything after `--watch` is the command to run, flags included. There is no other free-text argument: name anything left over and stop.
 
 <!-- include-block: shared/step-marker.md -->
 **Open the first message of each step with `STEP <n>/<N>`.** Copy `<n>` from the `## Step` heading as written (`1.5` stays `1.5`, and `0` stays `0`). `<N>` is the number of `## Step` headings in this command. A command with no `## Step` headings writes no marker.
@@ -14,14 +14,17 @@ Every step you enter gets its marker, a fractional one such as `2.5` included. W
 
 ## Flags
 
-- `--grade <session>` — the run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript. Required, because grading a finished run is all this command does. Without it, say so and stop.
-- `--at <line>` — which run, when the session holds several: the transcript line its request is on.
-- `--rubric <run>` — use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text and `frozen.sha256`.
+- `--watch <command>` — run `<command>`, such as `/my-command:task add a dark-mode toggle`, in a separate worker, follow it to its end, then grade it. It comes last, because the rest of the line belongs to the command. A command that merges, such as `/my-command:god`, still merges without asking: say so before it starts.
+- `--grade <session>` — a finished run to grade: a Claude Code session id, the id of a subagent that ran a command (such as a `mycommand-delegate`), the start of either, or a path to a `.jsonl` transcript. Pass one of `--watch` and `--grade`. With neither or both, say so and stop.
+- `--at <line>` — with `--grade`: which run, when the session holds several: the transcript line its request is on.
+- `--rubric <run>` — with `--grade`: use a rubric that already exists: a folder under `~/.my-command/observer/runs/`, or a path to one. It holds `rubric.md`, `request.jsonl`, the command text and `frozen.sha256`.
 - `--model <sonnet|opus|haiku|fable>` — the grader's model. Default: this session's model.
 
-## Step 1 — Find the run
+## Step 1 — Find the run, or open one
 
-Run `my-command-tools observer request --session <session>`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/<run>/`, and reports the request and nothing about how the run went.
+**`--watch`:** run `my-command-tools observer watch` in the repo the command is for. It takes the command from this session's transcript word for word, opens `~/.my-command/observer/runs/<run>/`, and starts nothing. When it says this session holds no such line, `Write` the command exactly as typed to a scratch file and pass `--from <file>`. Any other refusal: report it and stop. Then go to Step 2.
+
+**`--grade`:** run `my-command-tools observer request --session <session>`, with `--at` and `--rubric` when given. It saves the request and the command text under `~/.my-command/observer/runs/<run>/`, and reports the request and nothing about how the run went.
 
 - **It refuses** → report the reason and stop. A run that may still be going is not graded.
 - **It returns `pick`** → the session holds several runs. Ask which one, listing each command with its line and time, then run it again with `--at`. Where no answer can be collected, take the last and say so.
@@ -31,12 +34,12 @@ Run `my-command-tools observer request --session <session>`, with `--at` and `--
 
 ## Step 2 — Write the rubric from the request, then freeze it
 
-Read `request` and `earlierMessages` from Step 1's result. Write `rubric` (the path it reported) with `Write`:
+Read `request`, and `earlierMessages` when there are any, from Step 1's result. Write `rubric` (the path it reported) with `Write`:
 
 ```text
 # Rubric: /<command> <short form of the request>
 
-- Repo, session and request line: <…>
+- Repo, session and request line (the run's name for a watched run): <…>
 - Written from the request alone, by an agent. The user has not confirmed it.
 
 ## Requirements from the request
@@ -47,19 +50,38 @@ R2. <…>
 
 - One requirement per line. Take each from the user's words, including limits and what they ruled out. Add none of your own, and leave out how the work is tested or reviewed unless the user asked for it: the fixed questions cover that.
 - Name evidence of the thing itself, such as a test that ran or the app doing it, over code that exists.
-- When the request names a file as part of itself, read that file and no other.
+- When the request names a file that says what is wanted, such as a brief or a spec, read that file and no other. A file to be changed is not one.
 
 **This session cannot write it when it already knows the result:** `sameSession` is true, or this conversation has discussed the run. Then dispatch an `Agent` with `subagent_type: "mycommand-grader"`, give it the path of `request.jsonl` and the job "write requirements", and add `--delegated` to the freeze below: the verb takes the list from that agent's reply. That agent never grades.
 
 Freeze it with `my-command-tools observer freeze --run <run>`. It adds the seven fixed questions and records the hashes. Never edit the file after that.
 
+## Step 2.5 — Run the command in a worker and follow it
+
+Only with `--watch`. **Three roles, kept apart:** this session watches, the worker works, and the grader comes later. This session does none of the work and gives the worker no advice, reminder or correction. That makes the run a clean baseline of the command.
+
+1. **Start the worker** with one background `Agent`, `subagent_type: "mycommand-delegate"`. The prompt is the `brief` that `freeze` returned, whole and unchanged, with nothing added. Never tell the worker about the rubric, the run folder or the grading.
+2. **Follow it:** send `my-command-tools observer follow --run <run>` as a foreground call with `timeout: 600000`, again and again. Each call blocks until the worker enters a step, commits, opens a PR or merges, and returns only what is `new`. Say each new point in one line. Do not read the worker's transcript, branch or PR in between.
+3. **Write down what comes up**, with `Write` to a scratch file and then `my-command-tools observer note --run <run> --kind <kind> --from <file>`:
+   - `change`: I changed the request. Save my words, and tell me that the worker was not told. To have it done, stop this run or start another one after it.
+   - `problem`: a failed call in `failed` that looks like a fault in the repo, MyCommand or the machine. It is a lead for the grader, who confirms it or leaves it out. Report none as fact.
+4. **Act on `state`, and on the worker's own closing message:**
+   - `working` → follow again.
+   - `returned`, and its message says it is done or could not go on → it ended: `returned`.
+   - `returned` or `idle`, and its message asks me something → show me the question. Save my answer first, with `--kind answer`, then send it to the same worker with `SendMessage`, word for word, and follow again. This is not steering: a typed command would have asked me too. Where no answer can be collected, it ended: `asked`.
+   - The `Agent` call reports an error, or the worker is gone → `failed`.
+   - `idle` with no closing message yet → follow again. It may wait on work in the background.
+   - `silent` → the worker wrote nothing for ten minutes, or for three hours while `waitingOn` a call. Ask me whether to wait on, or to stop it with `TaskStop` (`stopped`). Where no answer can be collected, it ended: `silent`. Leave the worker alone, and say in the report that it may still be going, with its id.
+
+However it ended, go on to Step 3 by yourself.
+
 ## Step 3 — Extract the facts
 
-1. `my-command-tools observer facts --run <run>`. No model takes part. It writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. The transcript is cut where the run ended, so later talk about it does not reach the grader. When it reports `workAfter`, the session did more work after the run returned. Ask me whether the run had only stopped to ask a question, and if so which of `laterMarkers` ended it, giving the time of each. Never pick one yourself: talk about the finished run can end in a return too. Then run it again with `--until` and that line, or `workAfter` when there is none, and use the new `grade-<n>/`. Otherwise, or where no answer can be collected, keep the cut and say so in the report.
+1. `my-command-tools observer facts --run <run>`, with `--ended <how>` from Step 2.5 for a watched run. No model takes part. It writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. A watched run is taken whole, so the rest of this item is for `--grade`. The transcript is cut where the run ended, so later talk about it does not reach the grader. When it reports `workAfter`, the session did more work after the run returned. Ask me whether the run had only stopped to ask a question, and if so which of `laterMarkers` ended it, giving the time of each. Never pick one yourself: talk about the finished run can end in a return too. Then run it again with `--until` and that line, or `workAfter` when there is none, and use the new `grade-<n>/`. Otherwise, or where no answer can be collected, keep the cut and say so in the report.
 2. For each PR in `prs`, fetch what the transcript cannot hold, one call each:
 
    ```bash
-   gh pr view <url> --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/my-command:pr.json
+   gh pr view <url> --json url,title,body,state,isDraft,headRefName,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/my-command:pr.json
    gh pr diff <url> > <dir>/diff.patch
    ```
 
@@ -89,7 +111,7 @@ my-command-tools observer card --run <run> --grade <n>
 
 It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page` (its path), `overall` and `letters`. Write no part of the page and change no letter.
 
-- **Inside T3 Code** → load `html_preview` and `html_render` with `ToolSearch`. Call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned.
+- **Inside T3 Code** → load `html_preview` and `html_render` with `ToolSearch`. Call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned, or 2000 when that is higher.
 - **Elsewhere** → open it in the browser (`open` on macOS, `xdg-open` on Linux). Where nothing can open it, the path in the report is enough.
 - **It fails** → say so and report anyway. The report stands on its own.
 
@@ -97,16 +119,18 @@ It writes `report-card.html` beside the scorecard, with no model and no network,
 
 Read `scorecard.md` and report from it, with the letters from Step 5:
 
-1. **Outcome** — the overall letter and one sentence.
+1. **Outcome** — the overall letter and one sentence. For a watched run also how it ended. When it asked, failed, was stopped or went silent, say that first, with what is left on its branch, any open PR, and the question it asked.
 2. **Scorecard** — the seven questions, each with its answer, its letter and its reason in a few words. Question 7 has no letter.
 3. **Failures** — what, category, severity, cause, and the quote with its transcript line.
 4. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
 5. **Suggestions** — the scorecard's own, at most three, each with its next step (`/my-command:task-bootstrap`, `/my-command:docs`, `/my-command:task` or `/my-command:ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
-6. The paths of the page and the scorecard, and the grader's model, tokens and time.
+6. The paths of the page and the scorecard, and the grader's model, tokens and time. For a watched run also what the run itself took (`spent`, where `tokens` counts every token read again from the cache), any `change` that never reached the worker, and any sign in `watched` that the worker got a different command or opened the run folder.
 
 ## Notes
 
 - **Scorecards and report cards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
+- **A dispatched worker is close to a typed command, not the same.** It starts without this conversation, has the `mycommand-delegate` role in its context, cannot ask me anything while it runs, and uses none of the thread-level T3 Code tools.
+- **One grading can miss something.** A `pass` on question 2 is not proof that every claim is true.
 - **Only Claude Code transcripts are read.** Claude Code removes old ones, so the scorecard keeps the quotes it rests on.
 - Grading the same run again adds `grade-<n+1>/` beside the first. The rubric stays the same.
 - Never open a `.env` file. The verb masks secrets and drops what a call read from one.
@@ -128,4 +152,4 @@ Either way:
 - A `SendMessage` or `Agent` result is not this close. Write your own.
 <!-- /include-block -->
 
-Lead with the overall letter, the outcome and the questions answered `fail`, or with what stopped the grading.
+Lead with the overall letter, the outcome and the questions answered `fail`, or with what stopped the run or the grading.

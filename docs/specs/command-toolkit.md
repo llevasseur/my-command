@@ -43,7 +43,7 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `jev-record start\|stop\|serve\|read\|label` | a loopback proxy between a caller and the System One endpoint, the whole of each exchange written down outside the Jev client, and `/ab`'s labelled trials in the same keep |
 | `sandbox init\|reset\|status\|destroy` | the two private GitHub repos `/ab` arms run against, generated from the fixture template, cloned, and reset to a named scenario |
 | `ab-diff` | one `/ab` arm's full diff for the blind judge: three-dot ranges joined in order, `--no-prefix`, and every name that would reveal the arm redacted |
-| `observer request\|freeze\|facts\|save\|card` | one finished run cut out of a Claude Code transcript for `/observer`: its request, a frozen rubric, the facts a grader needs, a scorecard whose every quote was found, and a report card page |
+| `observer request\|watch\|freeze\|follow\|note\|facts\|save\|card` | one run cut out of a Claude Code transcript for `/observer`, or followed while a worker does it: its request, a frozen rubric, the facts a grader needs, a scorecard whose every quote was found, and a report card page |
 | `workflow` | the repo's workflow contract, read from a never-committed file in the git common dir before the repo's own, and with `--spec` one spec folder's open clarifications, task progress and branch |
 | `doctor` | where the toolkit resolved from, what's on PATH, which clone it tracks, and which external tools this device has |
 
@@ -577,7 +577,12 @@ request, printing nothing about the result. `observer freeze` hashes the rubric,
 facts` extracts the run into a grade folder, and `observer save` checks the grader's reply and
 writes `scorecard.json` and `scorecard.md`. `save` returns `pass: false` with `problems` and
 writes nothing while a quote cannot be found. `observer card` turns the saved scorecard into
-`report-card.html` and reports its `page`, `overall` letter and `letters`. The rules are in
+`report-card.html` and reports its `page`, `overall` letter and `letters`.
+
+For `/observer --watch`, `observer watch` opens a run from the command the user typed and `freeze`
+returns the worker's `brief`. `observer follow` blocks until the worker reaches a new point, and
+reports `new`, `failed` and `state` (`working`, `returned`, `idle`, `silent`). `observer note` keeps
+a change, an answer or a problem, and `facts` takes `--ended <how>`. The rules are in
 [Observer grading](observer.md).
 
 ### Workflow contract

@@ -166,7 +166,7 @@
       "claudeProxy": "required"
     },
     "observer": {
-      "flags": ["--at", "--grade", "--model", "--rubric"],
+      "flags": ["--at", "--grade", "--model", "--rubric", "--watch"],
       "verbs": ["observer"],
       "stores": [],
       "claudeProxy": "none"
