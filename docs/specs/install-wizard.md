@@ -4,7 +4,8 @@ title: Install wizard
 description: The npx wizard that installs the command suite as a Claude Code plugin, bare personal commands, Codex Skills, or opencode commands, with per-item overwrite.
 tags: [process, wizard, install, codex]
 timestamp: 2026-07-28
-updated: 2026-08-22
+updated: 2026-12-29
+dirty: true
 ---
 
 # Install wizard
@@ -23,7 +24,11 @@ links it onto PATH when possible.
 - **Data-driven workflow lists.** The wizard enumerates `src/commands/*.md` for
   Claude and `skills/*/SKILL.md` for Codex—there are no hardcoded lists.
 - **Mode 1 — plugin.** `claude plugin marketplace add` + `plugin install`;
-  commands run namespaced (`/my-command:<cmd>`) and auto-update on push.
+  commands run namespaced (`/my-command:<cmd>`). The README gives this as the only way
+  to install the plugin, because the wizard also places the toolkit, hooks, reference
+  files and agents. Plugin auto-update, which is off for third-party marketplaces until
+  the user turns it on, refreshes only the plugin's own files. A wizard rerun refreshes
+  the rest.
 - **Mode 2 — personal.** Copies each `src/commands/*.md` into `~/.claude/commands`
   as a bare `/<cmd>`.
 - **Mode 3 — Skills, for Codex and opencode.** Copies each complete Codex-native

@@ -33,6 +33,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Fixed
 
+- **The Claude Code plugin loads again.** Claude Code rejected its manifest, so the plugin had no commands and no agents. Install it with `npx github:llevasseur/my-command`, option 1. The README no longer lists the two `claude plugin` commands, because they left out the toolkit, hooks, reference files and agents. Plugin auto-update does not refresh those either, so rerun the wizard now and then.
 - **`/task` removes the empty worktree when there was nothing to change.** The branch was never pushed, so the teardown was refused and the worktree stayed. The branch goes too, even when your local `main` is behind. A worktree with a commit or a changed file is still kept.
 - **Reports no longer say T3 Code removes its worktree with the thread.** T3 leaves it in place, so `/task`, `/pr` and `/god` give its path and say to remove it by hand.
 
