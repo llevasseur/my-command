@@ -29,6 +29,12 @@
     "doc": "c102c1fa631f",
     "walkthrough": "78a1451bf12f"
   },
+  "correct": {
+    "command": "342c178a5eb0",
+    "skill": "87d70ce92c6e",
+    "doc": "348890bf4251",
+    "walkthrough": "9b769bf01163"
+  },
   "cp": {
     "command": "75487398e07d",
     "skill": "cd70484907dd",
@@ -80,7 +86,7 @@
   "improve": {
     "command": "f73c3e45b8a8",
     "skill": "8599e94f6d8f",
-    "doc": "57f750096598",
+    "doc": "daa680de1371",
     "walkthrough": "bb4db96b2586"
   },
   "judge": {
@@ -156,16 +162,16 @@
     "walkthrough": "cadd59c4d55c"
   },
   "task": {
-    "command": "65f3a4bc9b1d",
-    "skill": "fac9879b62dd",
-    "doc": "8cb0f531d5df",
-    "walkthrough": "3a94408c6c1c"
+    "command": "88e9bfd03392",
+    "skill": "4565eba23fa1",
+    "doc": "941796b74c84",
+    "walkthrough": "8cf0975400b1"
   },
   "task-bootstrap": {
-    "command": "4082ade4c54c",
-    "skill": "6b888946ddb0",
-    "doc": "d644899470fe",
-    "walkthrough": "95cee1d89bff"
+    "command": "3460befb3f4e",
+    "skill": "30f4f42dd756",
+    "doc": "949030d0da1b",
+    "walkthrough": "3841dbef122b"
   },
   "teach": {
     "command": "68b93d7d1982",
@@ -230,10 +236,10 @@
     "walkthrough": "4f9f5bda3d09"
   },
   "verify": {
-    "command": "8278f2291c8a",
-    "skill": "2bc7406284fa",
-    "doc": "8e8d61c8c3ca",
-    "walkthrough": "47e79bc88f37"
+    "command": "451646668a1a",
+    "skill": "1a7f76db4095",
+    "doc": "a450ed7ffd32",
+    "walkthrough": "17f130ec65a3"
   },
   "warm": {
     "command": "04519a22221b",

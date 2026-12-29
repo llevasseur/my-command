@@ -21,7 +21,7 @@ decision and the alternatives it beat are in [ADR 0036](../adrs/0036-copilot-ski
 
 ## Scope
 
-**Installed:** `artifact`, `bundle`, `changelog`, `clean`, `cp`, `diagram`, `docs`, `fb`, `god`,
+**Installed:** `artifact`, `bundle`, `changelog`, `clean`, `correct`, `cp`, `diagram`, `docs`, `fb`, `god`,
 `manage`, `mc`, `merge-deps`, `pr`, `review`, `standup`, `task`, `task-bootstrap`, `ticket`,
 `truncate`, `use-bundle`, `verify`.
 `COPILOT_SKILLS` in `src/copilot/patch.mjs` is the list. `bundle` and `use-bundle` take no

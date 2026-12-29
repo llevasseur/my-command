@@ -60,6 +60,7 @@ window.MC_GUIDE_TOOLS = {
     "usedBy": [
       "artifact",
       "task",
+      "task-bootstrap",
       "verify"
     ],
     "walkthrough": "walkthroughs/tools/app.html"
@@ -104,6 +105,7 @@ window.MC_GUIDE_TOOLS = {
     "help": "browser session --round <n> [--branch <name>] [--cwd <path>]\nbrowser sweep [--older-than <minutes>] [--keep <session>] [--dry-run]\n\nName and reap the `playwright-cli` sessions a verification round opens.\n\n  session  Print the session name this run's round should open under, derived from the\n           branch and the round number. Prints {session, branch, round, open, close}.\n  sweep    Close `cliDaemon.js` daemons older than the threshold whose session name\n           matches the scheme `session` writes. Prints {swept, kept, thresholdSeconds}.\n\n  --round <n>          session: the round number, 1 or above.\n  --branch <name>      session: name against this branch instead of the checked-out one.\n  --older-than <mins>  sweep: age threshold in minutes (default 60).\n  --keep <session>     sweep: never reap this session. Repeatable — a concurrent run\n                       passes its own live names so a wave cannot reap its siblings.\n  --dry-run            sweep: report what would be reaped without signalling anything.\n\nA daemon is reaped by `playwright-cli -s=<name> close`, which takes its Chrome tree with\nit, and only signalled when that leaves it running — a bare SIGKILL on the daemon orphans\nten Chrome processes rather than ending them. `close-all` is never used: it would take a\nbrowser a human is driving, which is the one thing this must not do.",
     "usedBy": [
       "task",
+      "task-bootstrap",
       "verify"
     ],
     "walkthrough": null
@@ -171,6 +173,7 @@ window.MC_GUIDE_TOOLS = {
     "fields": [],
     "help": "commit (--message-file <path> | --message <text>) <path> [<path>...]\n\nStage the given paths and commit them.\n\n  --message-file <path>  Read the commit message from this file. The form to reach for\n                         whenever the message runs past one line: write the file with the\n                         `Write` tool and pass its path, with no shell in between.\n                         Composing a multi-line message on the command line means a\n                         heredoc, which the workflow gates refuse inside an isolated\n                         worktree.\n  --message <text>       A one-line message given inline.\n\n`--message -` reads the whole message from stdin, and the `PreToolUse` gate refuses\nthat form on sight — the only way to put a multi-line message on stdin is a heredoc,\nand a heredoc is refused wholesale inside an isolated worktree. Use `--message-file`.\n\nRefuses to commit on the default branch, and refuses `.`/`-A`-style whole-tree\nstaging — paths are always explicit so unrelated carryover files stay put.\n\nAn unapproved commit-signing prompt is retried once, here, rather than returned as an\nerror to interpret. The signing configuration is never touched.",
     "usedBy": [
+      "correct",
       "task",
       "task-bootstrap"
     ],
@@ -504,6 +507,7 @@ window.MC_GUIDE_TOOLS = {
     "fields": [],
     "help": "section <name> | section --list\n\nPrint a section a command keeps out of its own text, as plain Markdown. Follow it as\npart of the command that named it.\n\n  --list   Name every section instead.\n  --json   Print {name, path, text} instead of the text alone.",
     "usedBy": [
+      "correct",
       "fb",
       "god",
       "improve",
@@ -625,6 +629,7 @@ window.MC_GUIDE_TOOLS = {
       "ab",
       "artifact",
       "changelog",
+      "correct",
       "dev",
       "diagram",
       "docs",
@@ -694,6 +699,7 @@ window.MC_GUIDE_TOOLS = {
     "fields": [],
     "help": "verify [--only <script,...>] [--tail <n>] [--background] [--wait [<verdict>]]\n\nRun the repo's verification scripts and report which passed.\n\n  --only <script,...>  Run just these package.json scripts, in the order given.\n  --tail <n>           Lines of output kept for a failing gate (default 40).\n  --background         Start the same run detached and return immediately with the\n                       one call that waits for it.\n  --wait [<verdict>]   Block until a detached run finishes, then print its whole report\n                       and exit on its verdict — one call, no polling, no watch to arm.\n                       With no argument it waits on the most recent detached run.\n  --wait-timeout <s>   Give up waiting after this many seconds (default 570, which lands\n                       inside the Bash tool's 600s ceiling). Timing out reports the run as\n                       still going; it never kills it.\n\nThe wait is the point. A detached run writes its JSON report and *then* its verdict file,\nso there is provably nothing to read before the verdict appears — polling the report early\nreturns the same nothing every time. `--wait` is the call that ends when the gates do.",
     "usedBy": [
+      "correct",
       "dev",
       "god",
       "mc",
@@ -775,6 +781,7 @@ window.MC_GUIDE_TOOLS = {
     "help": "worktree begin --branch <name> [--base <ref>] [--existing] [--adopt] [--no-bootstrap] [--host <host>]\nworktree end --branch <name> [--force] [--no-stop] [--no-reap] [--drop-shots]\nworktree reap [--branch <name> | --path <dir>]\nworktree list\n\n  begin   Fetch, then create a worktree for <name> under <host dir>/worktrees/ in the\n          repo's main checkout, wherever it is run from.\n          --host <host>  claude (.claude/), codex (.codex/) or copilot (.copilot/).\n                         Default: $MY_COMMAND_HOST, else claude.\n          --base <ref>   Branch off <ref> instead of origin/<default-branch>.\n          --existing     Check out an existing branch instead of creating one.\n                         Mutually exclusive with --base.\n          --adopt        Reuse the worktree that already has <name> checked out,\n                         wherever it lives (a T3 Code thread's, for one), instead\n                         of creating one. Creates nothing; reports `adopted`.\n                         Mutually exclusive with --base.\n          --no-bootstrap Skip the repo's scripts/bootstrap-worktree.sh, which runs by\n                         default when the repo has one. --bootstrap is accepted as a no-op.\n          Reports `shotsDir` — ~/.my-command/shots/<repo>/<branch>/run-N/, this run's\n          own directory in the device-wide keep, created either way, for whatever\n          captures the running app. Outside the checkout, so the images survive any\n          teardown, `end` or not.\n  end     Remove the worktree for <name>, refusing unless HEAD is on origin.\n          Reports the branch's keep as `shotsKept`. Anything a tool still wrote to\n          .my-command/shots/ in the checkout is swept into a run directory of its own\n          first, reported as `shotsMigrated`. Then it ages the keep out and reports\n          that as `shotsPruned`. See `shots prune`. Before the reap it runs the\n          `stop` command the worktree's run contract declares, inside the worktree,\n          and reports it as `stopped` — null when the contract declares none.\n          --force        Remove even with unpushed commits or a dirty tree.\n          --no-stop      Skip the run contract's `stop`.\n          --no-reap      Leave processes rooted in the worktree running. Skips\n                         `stop` too, since stopping them is what it is for.\n          --drop-shots   Delete this worktree's screenshots instead of keeping them.\n  reap    Stop processes rooted in a worktree without removing it — the step\n          ExitWorktree does not take. Names it by --branch or by --path.\n  list    Report every registered worktree, each marked `reclaimable` when its\n          branch has already merged into origin/<default-branch>.",
     "usedBy": [
       "ab",
+      "correct",
       "dev",
       "fb",
       "god",

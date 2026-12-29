@@ -17,6 +17,7 @@ export const COPILOT_SKILLS = [
   'bundle',
   'changelog',
   'clean',
+  'correct',
   'cp',
   'diagram',
   'docs',

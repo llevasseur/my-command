@@ -83,6 +83,12 @@
       "stores": [],
       "claudeProxy": "none"
     },
+    "correct": {
+      "flags": ["--base", "--draft", "--here"],
+      "verbs": ["commit", "pr", "section", "state", "verify", "worktree"],
+      "stores": [],
+      "claudeProxy": "none"
+    },
     "cp": {
       "flags": ["--again", "--clip", "--verbatim"],
       "verbs": ["stash"],
@@ -241,7 +247,7 @@
     },
     "task-bootstrap": {
       "flags": ["--base", "--draft", "--here"],
-      "verbs": ["commit", "doctor", "state", "worktree"],
+      "verbs": ["app", "browser", "commit", "doctor", "state", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },

@@ -5,6 +5,17 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-29
+
+### Added
+
+- **`/correct` turns a repeated mistake into a check.** Describe the mistake, or let it find ones that happened at least twice in git history, PR review comments and `AGENTS.md`. It applies the strongest fix that works, proves the check fails on the mistake and passes on the default branch, and opens a PR. It needs no claude-proxy. See [correct](docs/features/correct.md).
+- **`/task-bootstrap` writes a feature map.** `docs/verify/features/` says how to reach, drive and prove each main feature, and every file is followed twice in the running app first. On a repo that already has a bootstrap, run it again to add only the map. See [task-bootstrap](docs/features/task-bootstrap.md#the-feature-map).
+
+### Changed
+
+- **`/verify` and `/task` use the feature map.** The verifier gets the files that match the change, and `/task` updates them in the same PR when a feature changes. A repo without a map is verified as before. See [verify](docs/features/verify.md#the-feature-map).
+
 ## 2026-12-23
 
 ### Changed
