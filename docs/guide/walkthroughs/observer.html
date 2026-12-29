@@ -176,18 +176,24 @@ my-command-tools observer save --run &lt;run&gt; --grade &lt;n&gt;
 - **`pass: false`** → nothing was saved. Send `problems` to the same agent with `SendMessage`, by the `agent` id the verb reported, asking for the whole reply again with only those things corrected, then save again. Never correct the reply yourself.
 - **Still failing after one correction** → add `--accept`. An answer with no findable evidence becomes `can't tell`, an unproved failure is dropped, and the scorecard lists the problems.
 …
-## Step 5 — Report
+## Step 5 — Make the report card
+…
+my-command-tools observer card --run &lt;run&gt; --grade &lt;n&gt;
+…
+It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page` (its path), `overall` and `letters`. Write no part of the page and change no letter.
+…
+## Step 6 — Report
 …
 4. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
 5. **Suggestions** — the scorecard's own, at most three, each with its next step (`/task-bootstrap`, `/docs`, `/task` or `/ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
 </script>
 <script type="text/plain" id="full-md">
 ---
-description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, and save a scorecard
+description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
 argument-hint: "--grade &lt;session&gt; [--at &lt;line&gt;] [--rubric &lt;run&gt;] [--model &lt;sonnet|opus|haiku|fable&gt;]"
 ---
 
-Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. It is there to make the next run better.
+Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
 
 Your input is the text in the `&lt;command-args&gt;` block above. Parse the flags. There is no free-text argument: name anything left over and stop.
 
@@ -265,20 +271,32 @@ my-command-tools observer save --run &lt;run&gt; --grade &lt;n&gt;
 - **`pass: false`** → nothing was saved. Send `problems` to the same agent with `SendMessage`, by the `agent` id the verb reported, asking for the whole reply again with only those things corrected, then save again. Never correct the reply yourself.
 - **Still failing after one correction** → add `--accept`. An answer with no findable evidence becomes `can't tell`, an unproved failure is dropped, and the scorecard lists the problems.
 
-## Step 5 — Report
+## Step 5 — Make the report card
 
-Read `scorecard.md` and report from it:
+```bash
+my-command-tools observer card --run &lt;run&gt; --grade &lt;n&gt;
+```
 
-1. **Outcome** — one sentence.
-2. **Scorecard** — the seven questions, each with its answer and its reason in a few words. Never a total or a score.
+It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page` (its path), `overall` and `letters`. Write no part of the page and change no letter.
+
+- **Inside T3 Code** → load `html_preview` and `html_render` with `ToolSearch`. Call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned.
+- **Elsewhere** → open it in the browser (`open` on macOS, `xdg-open` on Linux). Where nothing can open it, the path in the report is enough.
+- **It fails** → say so and report anyway. The report stands on its own.
+
+## Step 6 — Report
+
+Read `scorecard.md` and report from it, with the letters from Step 5:
+
+1. **Outcome** — the overall letter and one sentence.
+2. **Scorecard** — the seven questions, each with its answer, its letter and its reason in a few words. Question 7 has no letter.
 3. **Failures** — what, category, severity, cause, and the quote with its transcript line.
 4. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
 5. **Suggestions** — the scorecard's own, at most three, each with its next step (`/task-bootstrap`, `/docs`, `/task` or `/ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
-6. The scorecard's path, and the grader's model, tokens and time.
+6. The paths of the page and the scorecard, and the grader's model, tokens and time.
 
 ## Notes
 
-- **Scorecards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
+- **Scorecards and report cards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
 - **Only Claude Code transcripts are read.** Claude Code removes old ones, so the scorecard keeps the quotes it rests on.
 - Grading the same run again adds `grade-&lt;n+1&gt;/` beside the first. The rubric stays the same.
 - Never open a `.env` file. The verb masks secrets and drops what a call read from one.
@@ -300,10 +318,10 @@ Either way:
 - A `SendMessage` or `Agent` result is not this close. Write your own.
 &lt;!-- /include-block --&gt;
 
-Lead with the outcome and the questions answered `fail`, or with what stopped the grading.
+Lead with the overall letter, the outcome and the questions answered `fail`, or with what stopped the grading.
 </script>
 
-<script type="application/json" id="node-links">{"request":"../index.html#/tools/observer","writer":"../index.html#/agents/mycommand-grader","freeze":"../index.html#/tools/observer","facts":"../index.html#/tools/observer","grader":"../index.html#/agents/mycommand-grader","save":"../index.html#/tools/observer"}</script>
+<script type="application/json" id="node-links">{"request":"../index.html#/tools/observer","writer":"../index.html#/agents/mycommand-grader","freeze":"../index.html#/tools/observer","facts":"../index.html#/tools/observer","grader":"../index.html#/agents/mycommand-grader","save":"../index.html#/tools/observer","card":"../index.html#/tools/observer"}</script>
 <script>
 (() => {
 // ── Data: the only part a build replaces ──────────────────────────────
@@ -322,7 +340,8 @@ const NODES = [
   {"id":"facts","label":"my-command-tools observer","kind":"verb","x":830,"y":340},
   {"id":"gh","label":"gh pr view","kind":"git","x":500,"y":395},
   {"id":"grader","label":"mycommand-grader","kind":"agent","x":170,"y":340},
-  {"id":"save","label":"my-command-tools observer","kind":"verb","x":150,"y":150},
+  {"id":"save","label":"my-command-tools observer","kind":"verb","x":150,"y":195},
+  {"id":"card","label":"my-command-tools observer","kind":"verb","x":170,"y":70},
 ];
 const EDGES = [
   {"id":"e_request","from":"observer","to":"request","label":"observer request"},
@@ -332,19 +351,21 @@ const EDGES = [
   {"id":"e_gh","from":"observer","to":"gh","label":"pr view, pr diff"},
   {"id":"e_grader","from":"observer","to":"grader","label":"Agent: grade"},
   {"id":"e_save","from":"observer","to":"save","label":"observer save"},
+  {"id":"e_card","from":"observer","to":"card","label":"observer card"},
 ];
 const STEPS = [
-  {"t":"Only the request is read","b":"The verb finds the run in the transcript and saves its request and the command text it ran. It says nothing about how the run went, so whoever writes the rubric cannot be swayed. The session id is an example.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"}],"ui":{"user":"/observer --grade 7f3c2a10","status":"STEP 1/5"},"code":{"f":"md","m":["## Step 1 — Find the run","Run `my-command-tools observer request","**Until Step 2 has frozen the rubric"]},"claim":{"kind":"code","ref":"src/commands/observer.md:22"}},
-  {"t":"It refuses a run that may still be going","b":"A run with no return marker, whose transcript changed in the last ten minutes, is not graded. The command reports the reason and stops.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["-e_request"],"c":"err"}],"ui":{"error":"If the run has not ended: not graded, it may still be going","status":"STEP 1/5"},"code":{"f":"md","m":["- **It refuses**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:26"}},
-  {"t":"The rubric comes from the request alone","b":"Each requirement is one checkable line taken from the user’s own words, with the evidence that would prove it. The example is made up.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"R1. The CSV export has a header row. Evidence: a test that reads the first line.","status":"STEP 2/5"},"code":{"f":"md","m":["## Step 2 — Write the rubric from the request, then freeze it","R1. \u003cone checkable requirement>","- One requirement per line."]},"claim":{"kind":"code","ref":"src/commands/observer.md:32"}},
-  {"t":"A session that knows the result cannot write it","b":"When this conversation has already discussed the run, a separate agent writes the requirements from the request. That agent never does the grading.","nodes":["observer","writer"],"edges":["e_writer"],"packets":[{"p":["e_writer"],"c":"req"},{"p":["-e_writer"],"c":"res"}],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["**This session cannot write it"]},"claim":{"kind":"code","ref":"src/commands/observer.md:52"}},
-  {"t":"Then it is frozen","b":"The verb adds seven fixed questions and records a hash of each file. The facts are refused until this is done, and refused again if a frozen file changes.","nodes":["observer","freeze"],"edges":["e_freeze"],"packets":[{"p":["e_freeze"],"c":"req"}],"ui":{"status":"STEP 2/5"},"code":{"f":"md","m":["Freeze it with `my-command-tools observer freeze"]},"claim":{"kind":"code","ref":"src/commands/observer.md:54"}},
-  {"t":"A script lists what happened","b":"No model takes part. The verb lists the steps entered, the commands with their exit status, the last edit against the last proof, and who wrote and reviewed the change. Anything after the run ended is cut.","nodes":["observer","facts"],"edges":["e_facts"],"packets":[{"p":["e_facts"],"c":"req"},{"p":["-e_facts"],"c":"res"}],"ui":{"status":"STEP 3/5"},"code":{"f":"md","m":["## Step 3 — Extract the facts","1. `my-command-tools observer facts"]},"claim":{"kind":"code","ref":"src/commands/observer.md:56"}},
-  {"t":"GitHub fills in the rest","b":"The pull request and its diff show what was really shipped, so the final report can be checked against them.","nodes":["observer","gh"],"edges":["e_gh"],"packets":[{"p":["e_gh"],"c":"req"},{"p":["-e_gh"],"c":"res"}],"ui":{"status":"STEP 3/5"},"code":{"f":"md","m":["2. For each PR in `prs`","gh pr view \u003curl>","gh pr diff \u003curl>"]},"claim":{"kind":"code","ref":"src/commands/observer.md:59"}},
-  {"t":"A separate agent does the grading","b":"It took no part in the run or the rubric, it can only read, and it is given no opinion. It answers the seven questions and quotes the transcript for each.","nodes":["observer","grader"],"edges":["e_grader"],"packets":[{"p":["e_grader"],"c":"req"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["## Step 4 — Have a separate agent grade it","Dispatch one fresh `Agent`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:70"}},
-  {"t":"Every quote is looked up","b":"The script finds each quote on the line it names, then writes \u003ccode>scorecard.json\u003c/code> and \u003ccode>scorecard.md\u003c/code> on this machine.","nodes":["observer","save"],"edges":["e_save"],"packets":[{"p":["e_save"],"c":"req"},{"p":["-e_save"],"c":"res"}],"ui":{"status":"STEP 4/5"},"code":{"f":"md","m":["my-command-tools observer save","- **`pass: true`**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:77"}},
-  {"t":"A quote that is not there is not proof","b":"Nothing is saved, and the same agent gets one chance to correct its reply. After that, an answer with no real evidence becomes \u003ccode>can't tell\u003c/code>, and an unproved failure is dropped. The message shown is an example.","nodes":["observer","save","grader"],"edges":["e_save","e_grader"],"packets":[{"p":["-e_save"],"c":"err"},{"p":["e_grader"],"c":"req"}],"ui":{"error":"question 2: the quote is not on main:L39","status":"STEP 4/5"},"code":{"f":"md","m":["- **`pass: false`**","- **Still failing after one correction**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:81"}},
-  {"t":"The report, and no fixes","b":"It gives the seven answers, never one number. Problems the repo, MyCommand or the machine caused are listed apart from the worker’s, and an empty list is normal. At most three next steps are suggested, and none is run. The result shown is an example.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"Question 2 fails: the report says the full test suite passed, and it never ran. Everything else passes. RETURN /observer","status":"STEP 5/5"},"code":{"f":"md","m":["## Step 5 — Report","4. **Not the worker's fault**","5. **Suggestions**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:84"}},
+  {"t":"Only the request is read","b":"The verb finds the run in the transcript and saves its request and the command text it ran. It says nothing about how the run went, so whoever writes the rubric cannot be swayed. The session id is an example.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["e_request"],"c":"req"}],"ui":{"user":"/observer --grade 7f3c2a10","status":"STEP 1/6"},"code":{"f":"md","m":["## Step 1 — Find the run","Run `my-command-tools observer request","**Until Step 2 has frozen the rubric"]},"claim":{"kind":"code","ref":"src/commands/observer.md:22"}},
+  {"t":"It refuses a run that may still be going","b":"A run with no return marker, whose transcript changed in the last ten minutes, is not graded. The command reports the reason and stops.","nodes":["observer","request"],"edges":["e_request"],"packets":[{"p":["-e_request"],"c":"err"}],"ui":{"error":"If the run has not ended: not graded, it may still be going","status":"STEP 1/6"},"code":{"f":"md","m":["- **It refuses**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:26"}},
+  {"t":"The rubric comes from the request alone","b":"Each requirement is one checkable line taken from the user’s own words, with the evidence that would prove it. The example is made up.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"R1. The CSV export has a header row. Evidence: a test that reads the first line.","status":"STEP 2/6"},"code":{"f":"md","m":["## Step 2 — Write the rubric from the request, then freeze it","R1. \u003cone checkable requirement>","- One requirement per line."]},"claim":{"kind":"code","ref":"src/commands/observer.md:32"}},
+  {"t":"A session that knows the result cannot write it","b":"When this conversation has already discussed the run, a separate agent writes the requirements from the request. That agent never does the grading.","nodes":["observer","writer"],"edges":["e_writer"],"packets":[{"p":["e_writer"],"c":"req"},{"p":["-e_writer"],"c":"res"}],"ui":{"status":"STEP 2/6"},"code":{"f":"md","m":["**This session cannot write it"]},"claim":{"kind":"code","ref":"src/commands/observer.md:52"}},
+  {"t":"Then it is frozen","b":"The verb adds seven fixed questions and records a hash of each file. The facts are refused until this is done, and refused again if a frozen file changes.","nodes":["observer","freeze"],"edges":["e_freeze"],"packets":[{"p":["e_freeze"],"c":"req"}],"ui":{"status":"STEP 2/6"},"code":{"f":"md","m":["Freeze it with `my-command-tools observer freeze"]},"claim":{"kind":"code","ref":"src/commands/observer.md:54"}},
+  {"t":"A script lists what happened","b":"No model takes part. The verb lists the steps entered, the commands with their exit status, the last edit against the last proof, and who wrote and reviewed the change. Anything after the run ended is cut.","nodes":["observer","facts"],"edges":["e_facts"],"packets":[{"p":["e_facts"],"c":"req"},{"p":["-e_facts"],"c":"res"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["## Step 3 — Extract the facts","1. `my-command-tools observer facts"]},"claim":{"kind":"code","ref":"src/commands/observer.md:56"}},
+  {"t":"GitHub fills in the rest","b":"The pull request and its diff show what was really shipped, so the final report can be checked against them.","nodes":["observer","gh"],"edges":["e_gh"],"packets":[{"p":["e_gh"],"c":"req"},{"p":["-e_gh"],"c":"res"}],"ui":{"status":"STEP 3/6"},"code":{"f":"md","m":["2. For each PR in `prs`","gh pr view \u003curl>","gh pr diff \u003curl>"]},"claim":{"kind":"code","ref":"src/commands/observer.md:59"}},
+  {"t":"A separate agent does the grading","b":"It took no part in the run or the rubric, it can only read, and it is given no opinion. It answers the seven questions and quotes the transcript for each.","nodes":["observer","grader"],"edges":["e_grader"],"packets":[{"p":["e_grader"],"c":"req"}],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["## Step 4 — Have a separate agent grade it","Dispatch one fresh `Agent`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:70"}},
+  {"t":"Every quote is looked up","b":"The script finds each quote on the line it names, then writes \u003ccode>scorecard.json\u003c/code> and \u003ccode>scorecard.md\u003c/code> on this machine.","nodes":["observer","save"],"edges":["e_save"],"packets":[{"p":["e_save"],"c":"req"},{"p":["-e_save"],"c":"res"}],"ui":{"status":"STEP 4/6"},"code":{"f":"md","m":["my-command-tools observer save","- **`pass: true`**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:77"}},
+  {"t":"A quote that is not there is not proof","b":"Nothing is saved, and the same agent gets one chance to correct its reply. After that, an answer with no real evidence becomes \u003ccode>can't tell\u003c/code>, and an unproved failure is dropped. The message shown is an example.","nodes":["observer","save","grader"],"edges":["e_save","e_grader"],"packets":[{"p":["-e_save"],"c":"err"},{"p":["e_grader"],"c":"req"}],"ui":{"error":"question 2: the quote is not on main:L39","status":"STEP 4/6"},"code":{"f":"md","m":["- **`pass: false`**","- **Still failing after one correction**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:81"}},
+  {"t":"Fixed rules turn the answers into letters","b":"The verb writes one page with a letter for each question and an overall one. No model writes it, the grader picks no letter, and a problem the agent did not cause lowers none. The page also gives one command per repo to copy. The result shown is an example.","nodes":["observer","card"],"edges":["e_card"],"packets":[{"p":["e_card"],"c":"req"},{"p":["-e_card"],"c":"res"}],"ui":{"reply":"Overall C: one question got a D.","status":"STEP 5/6"},"code":{"f":"md","m":["## Step 5 — Make the report card","my-command-tools observer card","It writes `report-card.html`"]},"claim":{"kind":"code","ref":"src/commands/observer.md:84"}},
+  {"t":"The report, and no fixes","b":"It gives the seven answers with their letters. Problems the repo, MyCommand or the machine caused are listed apart from the worker’s, and an empty list is normal. At most three next steps are suggested, and none is run. The result shown is an example.","nodes":["observer"],"edges":[],"packets":[],"ui":{"reply":"F. Question 2 fails: the report says the full test suite passed, and it never ran. Everything else passes. RETURN /observer","status":"STEP 6/6"},"code":{"f":"md","m":["## Step 6 — Report","4. **Not the worker's fault**","5. **Suggestions**"]},"claim":{"kind":"code","ref":"src/commands/observer.md:96"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

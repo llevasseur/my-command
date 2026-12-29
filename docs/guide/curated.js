@@ -382,7 +382,7 @@ window.MC_GUIDE_CURATED = {
     },
     observer: {
       example: '/observer --grade 7f3c2a10',
-      ends: ['idle', 'a scorecard saved on this machine, and nothing changed'],
+      ends: ['idle', 'a scorecard and a report card page on this machine, and nothing changed'],
       note: [
         'It only judges',
         'A bad grade reverts nothing and starts no fix. The scorecard suggests at most three next steps, and you decide whether to run them.',

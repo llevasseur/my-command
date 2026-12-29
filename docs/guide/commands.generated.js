@@ -956,9 +956,9 @@ window.MC_GUIDE_COMMANDS = {
     "walkthrough": "walkthroughs/merge-deps.html"
   },
   "observer": {
-    "description": "Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, and save a scorecard",
+    "description": "Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy",
     "argumentHint": "--grade <session> [--at <line>] [--rubric <run>] [--model <sonnet|opus|haiku|fable>]",
-    "summary": "`/observer --grade <session>` judges how a finished run did, from its transcript instead of its own report. It writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
+    "summary": "`/observer --grade <session>` judges how a finished run did, from its transcript instead of its own report. It writes a rubric from the original request and freezes it before anything reads the result. A script then extracts the facts, and a separate read-only agent answers seven fixed questions with a quote for each. The scorecard is saved on this machine and turned into a report card page. The grade changes nothing: no merge is reverted and no fix is started. ```text /observer --grade 7f3c2a10 /observer --grade 7f3c2a10 --at 126 --model opus ```",
     "steps": [
       {
         "n": "1",
@@ -978,6 +978,10 @@ window.MC_GUIDE_COMMANDS = {
       },
       {
         "n": "5",
+        "title": "Make the report card"
+      },
+      {
+        "n": "6",
         "title": "Report"
       }
     ],

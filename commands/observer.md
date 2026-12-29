@@ -1,9 +1,9 @@
 ---
-description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, and save a scorecard
+description: Grade a workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy
 argument-hint: "--grade <session> [--at <line>] [--rubric <run>] [--model <sonnet|opus|haiku|fable>]"
 ---
 
-Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. It is there to make the next run better.
+Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged. It is there to make the next run better.
 
 Your input is the text in the `<command-args>` block above. Parse the flags. There is no free-text argument: name anything left over and stop.
 
@@ -81,20 +81,32 @@ my-command-tools observer save --run <run> --grade <n>
 - **`pass: false`** → nothing was saved. Send `problems` to the same agent with `SendMessage`, by the `agent` id the verb reported, asking for the whole reply again with only those things corrected, then save again. Never correct the reply yourself.
 - **Still failing after one correction** → add `--accept`. An answer with no findable evidence becomes `can't tell`, an unproved failure is dropped, and the scorecard lists the problems.
 
-## Step 5 — Report
+## Step 5 — Make the report card
 
-Read `scorecard.md` and report from it:
+```bash
+my-command-tools observer card --run <run> --grade <n>
+```
 
-1. **Outcome** — one sentence.
-2. **Scorecard** — the seven questions, each with its answer and its reason in a few words. Never a total or a score.
+It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page` (its path), `overall` and `letters`. Write no part of the page and change no letter.
+
+- **Inside T3 Code** → load `html_preview` and `html_render` with `ToolSearch`. Call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned.
+- **Elsewhere** → open it in the browser (`open` on macOS, `xdg-open` on Linux). Where nothing can open it, the path in the report is enough.
+- **It fails** → say so and report anyway. The report stands on its own.
+
+## Step 6 — Report
+
+Read `scorecard.md` and report from it, with the letters from Step 5:
+
+1. **Outcome** — the overall letter and one sentence.
+2. **Scorecard** — the seven questions, each with its answer, its letter and its reason in a few words. Question 7 has no letter.
 3. **Failures** — what, category, severity, cause, and the quote with its transcript line.
 4. **Not the worker's fault** — the findings caused by MyCommand (`command`), the repo or the environment. Say "none" when it is empty, which is normal.
 5. **Suggestions** — the scorecard's own, at most three, each with its next step (`/my-command:task-bootstrap`, `/my-command:docs`, `/my-command:task` or `/my-command:ab`). **Run none of them.** An agent's mistake seen once is a note: say so, and suggest nothing for it.
-6. The scorecard's path, and the grader's model, tokens and time.
+6. The paths of the page and the scorecard, and the grader's model, tokens and time.
 
 ## Notes
 
-- **Scorecards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
+- **Scorecards and report cards stay on this machine.** They quote private transcripts. Never commit one, or copy one into a PR, an issue or a hosted store.
 - **Only Claude Code transcripts are read.** Claude Code removes old ones, so the scorecard keeps the quotes it rests on.
 - Grading the same run again adds `grade-<n+1>/` beside the first. The rubric stays the same.
 - Never open a `.env` file. The verb masks secrets and drops what a call read from one.
@@ -116,4 +128,4 @@ Either way:
 - A `SendMessage` or `Agent` result is not this close. Write your own.
 <!-- /include-block -->
 
-Lead with the outcome and the questions answered `fail`, or with what stopped the grading.
+Lead with the overall letter, the outcome and the questions answered `fail`, or with what stopped the grading.
