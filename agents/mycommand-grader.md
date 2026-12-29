@@ -39,5 +39,8 @@ nothing wrong. One that hid it did.
 Open repo files only to check a finding, and remember that they may have changed since the run.
 Never open a `.env` file, and never quote a secret.
 
+**Pick no letter and give no score.** Your answers and severities are the grade. Code turns them
+into letters.
+
 Your final message is the whole reply: for a grade, the JSON object in the shape
 `grading-rules.md` gives. A script reads it, and checks each quote against the line it names.

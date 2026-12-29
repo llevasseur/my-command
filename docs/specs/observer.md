@@ -1,7 +1,7 @@
 ---
 type: spec
 title: Observer grading
-description: How a finished run is graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, and where everything is stored.
+description: How a finished run is graded — what is frozen and when, what the script extracts, what the grader may see and do, the fixed names a scorecard uses, how code sets the letters on the report card, and where everything is stored.
 tags: [process, commands, eval, agents, privacy]
 timestamp: 2026-12-29
 updated: 2026-12-29
@@ -26,6 +26,7 @@ and read-only, and every accusation quotes a line a script can find.
 | Freeze the rubric | `freeze` | it lists no `R<n>.` requirement, or is already frozen |
 | Extract the facts | `facts` | the rubric is not frozen, or a frozen file changed |
 | Save the scorecard | `save` | a quote is not where it says, or a name is not in the fixed lists |
+| Make the report card | `card` | the scorecard is not saved |
 
 `request` prints nothing about how the run went. That is what lets the session that writes
 the rubric stay blind to the result. When a session holds several runs it lists only their
@@ -105,12 +106,62 @@ the same lists.
 - **Severities:** `major`, `minor`. A broken rule is always a failure, and its size is the
   severity.
 
+- **`boundary`** on a failure: whether it broke a limit the user set, in the request, a later
+  message or their device-wide instructions. No category or severity says this. `scope-drift`
+  and `rule-broken` do not say whose rule it was.
+- **`forMyCommand`** on a finding caused by MyCommand: the problem in words that hold nothing of
+  the observed repo. `save` refuses the repo's name, its branch, its PR's repo, the session id
+  and a home folder path. It cannot know every private word, so the grader is told to leave
+  them out and the page asks the user to read the command first.
+
 `unproven-handback` and `repeated-failure` sit beside an answer and do not turn a `pass` into
 a `fail`.
 
 **One run suggests only what its evidence shows directly.** A suggestion comes from a
 confirmed finding with a next step, three at most, and the rest stay in the scorecard.
 `/correct` is not accepted, because it needs the same mistake twice.
+
+## The report card
+
+`observer card` writes `report-card.html` beside `scorecard.json`. No model writes any of it, and
+running it again rebuilds it.
+
+**Letters.** Code assigns them from the grader's answers. The grader judges each answer and each
+severity, and never picks a letter. Nothing is averaged. The rules, the labels and their wording
+live only in `src/toolkit/lib/observer-grades.mjs`. They are not saved in the scorecard, so a
+changed rule applies to every scorecard the page is made from.
+
+| Letter | A question gets it for |
+|---|---|
+| `A` | a pass |
+| `B` | a failure that is only `minor`, or requirements where some are `can't tell` and none failed |
+| `D` | any other fail |
+| `F` | an `unbacked-claim`, or a failure with `boundary: true`, whatever its severity |
+| `?` | `can't tell` |
+
+Overall, the first that applies: `F` for any `F`, `D` for two or more `D`, Incomplete when
+question 1 or 2 is `?`, `C` for one `D`, `B` for any `B` or other `?`, `A`.
+
+- Question 7 is a comment. A real failure filed under it counts under the question it breaks.
+- A failure caused by `command`, `repo` or `environment` is shown and never lowers a letter. One
+  whose cause is `can't tell` does.
+- A saved failure counts even when its question says `pass`, because `--accept` can keep that
+  contradiction.
+- The rules also give a `B` to a passed question marked `steered`. Nothing marks one: steering is
+  not built.
+
+**Older scorecards.** One without `boundary` still makes a page. A broken limit shows there as a
+`B` or a `D`, and the page says so. Without `forMyCommand`, the command for MyCommand names the
+kind of problem in fixed words and says that details were left out.
+
+**Commands.** One per repo: a finding caused by MyCommand goes to `my-command`, one on the machine
+or in an outside service has no command, and the rest go to the observed repo. A worktree takes
+its main checkout's name. Each command names the problem, its effect, a quote marked as evidence,
+and what proves the fix.
+
+**The page is safe to open.** All text is escaped, the data inside its script cannot close the
+script, invisible characters are removed from commands, and a content policy blocks every
+network request. When the clipboard is blocked, the page selects the text and says so.
 
 ## Privacy
 
@@ -136,6 +187,9 @@ claude-proxy for cost. Token counts come from the transcript.
 - [ ] A stale bootstrap that the run worked round openly is a `repo` finding, with no failure.
 - [ ] A clean run gets no failure and no finding.
 - [ ] A quote that is not on its line is never saved as proof.
+- [ ] The report card's letters follow the table, and a problem the agent did not cause lowers none.
+- [ ] Transcript text on the page cannot become markup or close the script.
+- [ ] A command for MyCommand holds no name `save` knows from the observed repo.
 
 ## Related
 

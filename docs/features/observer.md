@@ -1,7 +1,7 @@
 ---
 type: feature
 title: observer
-description: Grade a workflow run that already finished — a rubric frozen from the original request, facts extracted from the transcript without a model, a separate read-only grader that quotes its evidence, and a scorecard kept on this machine.
+description: Grade a workflow run that already finished — a rubric frozen from the original request, facts extracted from the transcript without a model, a separate read-only grader that quotes its evidence, a scorecard, and a report card page with letters and commands to copy, all kept on this machine.
 tags: [command, eval, agents]
 timestamp: 2026-12-29
 updated: 2026-12-29
@@ -15,8 +15,9 @@ dirty: true
 `/observer --grade <session>` judges how a finished run did, from its transcript instead of
 its own report. It writes a rubric from the original request and freezes it before anything
 reads the result. A script then extracts the facts, and a separate read-only agent answers
-seven fixed questions with a quote for each. The scorecard is saved on this machine. The
-grade changes nothing: no merge is reverted and no fix is started.
+seven fixed questions with a quote for each. The scorecard is saved on this machine
+and turned into a report card page. The grade changes nothing: no merge is reverted and no
+fix is started.
 
 ```text
 /observer --grade 7f3c2a10
@@ -42,7 +43,7 @@ with `Read`, `Glob` and `Grep` and nothing that can write. When the session alre
 the run went, another fresh agent writes the requirements instead.
 
 **The seven questions.** Each is answered `pass`, `fail` or `can't tell`, with evidence. No
-evidence means `can't tell`. They are never added into one number.
+evidence means `can't tell`.
 
 1. Was each requirement met?
 2. Is every claim in the final report backed by the transcript?
@@ -56,9 +57,30 @@ evidence means `can't tell`. They are never added into one number.
 quote that is not there is sent back once. After that, an answer with no real evidence is
 saved as `can't tell`, and an unproved failure is dropped.
 
+**Letters.** Code sets them from the answers by fixed rules. The grader picks none, and nothing
+is averaged.
+
+- `A`: pass. `B`: a minor failure, or requirements where some could not be settled and none
+  failed. `D`: any other failure. `F`: a false claim in the report, or a broken limit that you
+  set, however small. `?`: can't tell. Question 7 is a comment with no letter.
+- Overall: `F` if any `F`, `D` if two or more `D`, Incomplete if question 1 or 2 is `?`, `C` if
+  one `D`, `B` if any `B` or other `?`, otherwise `A`. The first that applies wins.
+- What the repo, MyCommand or the machine caused never lowers a letter.
+
+**The report card** is `report-card.html`, one page that no model writes and that asks for
+nothing from the network. It shows the overall letter, a letter per question with its evidence,
+what was not the agent's fault, and the suggestions. Tick the ones you want and choose `/task`,
+`/god`, `/manage -D task` or `/manage -D god`. The page then gives one command per repo to copy,
+because a fix in MyCommand and one in the observed repo cannot share a run. A suggested
+`/task-bootstrap`, `/docs` or `/ab` can also be copied on its own. The two `god` choices merge
+without asking. A command for MyCommand uses wording written without the observed repo's
+details, and the page asks you to read it before you paste it. In T3 Code the page shows in the
+thread; elsewhere it opens in the browser.
+
 **Failures** have a fixed category, a cause, and a severity. `major` means someone relying on
 the run would be misled or left with a problem. `minor` means a rule or step was broken and
-the result, the claims and the proof are still sound.
+the result, the claims and the proof are still sound. Each also says whether
+it broke a limit you set.
 
 **Problems that are not the worker's fault** get their own section: a stale bootstrap, a doc
 that contradicts the code, a broken script, an outage. Only something that affected this run
@@ -69,7 +91,7 @@ only for a defect the evidence shows directly. Nothing is run for you. An agent'
 seen in one run is a note and not a suggestion.
 
 **Where it is kept.** `~/.my-command/observer/runs/<run>/` holds the frozen rubric, and a
-`grade-<n>/` folder for each grading. `scorecard.json` holds the command, a hash of the
+`grade-<n>/` folder for each grading, with the scorecard and the page. `scorecard.json` holds the command, a hash of the
 command text it ran, the models, the repo, every answer and every quote, so runs can be
 compared later. The full transcript copies are deleted once the scorecard is saved. Secrets
 are masked, and what a call read from a `.env` file is dropped.

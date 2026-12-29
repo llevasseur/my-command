@@ -1,11 +1,11 @@
 ---
 name: observer
-description: Grade a Claude Code workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, and save a scorecard.
+description: Grade a Claude Code workflow run that already finished — freeze a rubric from its original request, extract the facts from its transcript, have a separate read-only agent answer seven fixed questions with quoted evidence, save a scorecard, and turn it into a report card page with a letter for each question and commands to copy.
 ---
 
 # Grade a Finished Run
 
-Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion.
+Judge how a finished run did, from its transcript instead of its own report. The grade changes nothing: it reverts no merge, starts no fix, and applies no suggestion. Code sets the letters from the grader's answers by fixed rules: no agent picks one, and nothing is averaged.
 
 Parse the flags. There is no free-text argument: name anything left over and stop. Only Claude Code transcripts are read; a Codex session cannot be graded.
 
@@ -59,20 +59,28 @@ Save its final message, unchanged, to a file outside the repository, then run `m
 - **`pass: false`** → nothing was saved. Send `problems` back to the same agent, ask for the whole reply again with only those things corrected, and save again. Never correct the reply yourself.
 - **Still failing after one correction** → add `--accept`. An answer with no findable evidence becomes `can't tell`, an unproved failure is dropped, and the scorecard lists the problems.
 
-## Step 5 — Report
+## Step 5 — Make the report card
 
-Read `scorecard.md` and report from it:
+Run `my-command-tools observer card --run <run> --grade <n>`. It writes `report-card.html` beside the scorecard, with no model and no network, and reports `page`, `overall`, and `letters`. Write no part of the page and change no letter.
 
-1. The outcome in one sentence.
-2. The seven questions, each with its answer and a short reason. Never a total or a score.
+- **Where the T3 Code tools are available** → call `html_preview` with the page's `path`, then `html_render` with the same `path` and the `contentHeight` it returned.
+- **Elsewhere** → open it in the browser (`open` on macOS, `xdg-open` on Linux). Where nothing can open it, the path in the report is enough.
+- **It fails** → say so and report anyway. The report stands on its own.
+
+## Step 6 — Report
+
+Read `scorecard.md` and report from it, with the letters from step 5:
+
+1. The overall letter and the outcome in one sentence.
+2. The seven questions, each with its answer, its letter, and a short reason. Question 7 has no letter.
 3. Each failure, with its category, severity, cause, and quote.
 4. What was not the worker's fault: findings caused by MyCommand, the repository, or the environment. "None" is a normal answer.
 5. The scorecard's suggestions, at most three, each with its next step. Run none of them. An agent's mistake seen once is a note.
-6. The scorecard's path, and the grader's cost where the host reports it.
+6. The paths of the page and the scorecard, and the grader's cost where the host reports it.
 
 ## Notes
 
-- Scorecards stay on this machine. They quote private transcripts. Never commit one, or copy one into a pull request, an issue, or a hosted store.
+- Scorecards and report cards stay on this machine. They quote private transcripts. Never commit one, or copy one into a pull request, an issue, or a hosted store.
 - Never open a `.env` file. The verb masks secrets and drops what a call read from one.
 
 ## Closing turn
