@@ -117,6 +117,7 @@ const SWITCHES = new Set([
   'list',
   'accept',
   'delegated',
+  'save',
 ]);
 
 /**

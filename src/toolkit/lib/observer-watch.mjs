@@ -48,7 +48,7 @@ const IDLE_MS = 90 * 1000;
 
 /**
  * The command after `/observer`'s own flags, exactly as typed, and whether to steer it. Everything
- * from the command on belongs to it. Null for a line that grades a finished run.
+ * from the command on belongs to it. Null for a line that runs none.
  * @param {string} args @returns {{invocation: string, steer: boolean} | null}
  */
 export function askedToWatch(args) {
@@ -60,7 +60,7 @@ export function askedToWatch(args) {
     if (own[1]) steer = false;
     rest = rest.slice(own[0].length);
   }
-  return /^--(?:grade|at|rubric)\b/.test(rest) ? null : { invocation: rest.trim(), steer };
+  return /^--(?:grade|at|rubric|report|mine)\b/.test(rest) ? null : { invocation: rest.trim(), steer };
 }
 
 /**
