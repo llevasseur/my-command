@@ -59,7 +59,7 @@ export function redact(text) {
 }
 
 /** A real env file, or a pattern that takes one in, but not the committed example. */
-const ENV_FILE = /(?:^|[\s/'"`=(<>{,:@])(\.env(?!\.example\b)(?:[.*?[{][^\s'"`;|&)]*)?)(?=$|[\s'"`;|&)},])/;
+const ENV_FILE = /(?:^|\s-\w|[\s/'"`=(<>{,:@])(\.env(?!\.example\b)(?:[.*?[{][^\s'"`;|&)]*)?)(?=$|[\s'"`;|&)},])/;
 /** A line of search output that comes from an env file. */
 const ENV_LINE = /^(?:\S*\/)?\.env(?!\.example\b)(?:\.[\w-]+)?[:-].*$/gm;
 
@@ -114,10 +114,6 @@ function programOf(part) {
   return /^[\w./-]+$/.test(first) ? first : first.replace(/=[\s\S]*$/, '=').replace(/[^\w=]/g, '');
 }
 
-/** Calls that can mention an env file in prose and never print one. */
-const PUBLISHES =
-  /^(?:cd|git (?:-C [\w./-]+ )?(?:add|commit|push)|gh (?:pr|issue) (?:create|edit|comment|merge)|(?:\S*\/)?my-command-tools (?:commit|pr))(?=\s|$)/;
-
 /**
  * A shell command that names an env file, without anything that could be a value: each part
  * keeps its program, and its arguments only when they are plain words.
@@ -151,17 +147,17 @@ function withoutEnv(tool, input) {
 }
 
 /**
- * The result of a call that named an env file: how it ended, and no more.
+ * The result of a call that named an env file: how it ended, any pull request it opened, and no
+ * more. A commit can print a line of the file back, so its output is not kept either.
  * @param {Event} call @param {string} text
  */
 function withoutOutput(call, text) {
-  const { parts } = split(String(call.input?.command ?? ''));
-  if (call.tool === 'Bash' && parts.length && parts.every((part) => PUBLISHES.test(part))) return text;
   const start = text.slice(0, 600);
   const ended = !call.isError
     ? ''
     : (start.match(/Exit code \d+/)?.[0] ?? (REFUSED.test(start) ? 'Refused: not allowed' : ''));
-  return `${ended ? `${ended}\n` : ''}[removed: this call named an env file]`;
+  const prs = text.match(/https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\/\d+/g) ?? [];
+  return [ended, '[removed: this call named an env file]', ...prs].filter(Boolean).join('\n');
 }
 
 /**
@@ -413,7 +409,6 @@ export function findRuns(transcript, path, isAgent) {
   let typed;
   let open = '';
   let closed = '';
-  let asks = false;
   // A run that stopped to ask a question returns again, so what it loads in between is its own.
   const goesOn = (/** @type {number} */ i) => {
     const next = events.findIndex((e, n) => n > i && e.source === 'typed' && typedCommand(e.text));
@@ -439,7 +434,7 @@ export function findRuns(transcript, path, isAgent) {
       open = given.command;
     } else if (!open && isWorkflow(event)) {
       const command = bare(String(event.input?.skill ?? ''));
-      if (asks && closed !== command && goesOn(i)) {
+      if (closed && closed !== command && goesOn(i)) {
         open = closed;
         return;
       }
@@ -447,7 +442,6 @@ export function findRuns(transcript, path, isAgent) {
       open = command;
     } else if (open && event.kind === 'say' && returned(event.text) === open) {
       closed = open;
-      asks = asksAfter(event.text);
       open = '';
     }
   });
@@ -463,18 +457,14 @@ export function returned(text) {
 
 const LOOKS = new Set(['Read', 'Grep', 'Glob']);
 
-/** Whether a closing message left the user a question, in its own words and not in code. @param {string} text */
-const asksAfter = (text) => /\?(?=[\s*_"')]|$)/.test(text.replace(/```[\s\S]*?```|`[^`]*`/g, ''));
-
 /**
  * Where a run ends: its own closing marker, else just before the next command, else the last
- * line. A run also returns when it stops to ask a question. Only then does a later marker
- * count, and only when the run did more work before it: `questions` lists the returns it went
- * past. Talk about the finished run comes after that point and must not
- * reach a grader. `workAfter` is the last line of work with no marker after it.
+ * line. Talk about the finished run comes after that point and must not reach a grader. A run
+ * also returns when it stops to ask a question, and a script cannot tell the two apart, so what
+ * followed is reported and not taken in: `workAfter` is the last line of later work.
  * @param {Transcript} transcript @param {RunStart} run @param {RunStart[]} runs
  * @returns {{line: number, how: 'return-marker' | 'next-command' | 'end-of-file', laterMarkers: number[],
- *   questions: number[], workAfter: number | null}}
+ *   workAfter: number | null}}
  */
 export function findEnd(transcript, run, runs) {
   const next = runs.find((r) => r.line > run.line)?.line ?? Number.POSITIVE_INFINITY;
@@ -484,28 +474,19 @@ export function findEnd(transcript, run, runs) {
     )
     .map((e) => e.line);
   if (markers.length) {
-    const work = transcript.events.filter((e) => e.kind === 'call' && !LOOKS.has(e.tool ?? '') && e.line < next);
-    const asked = (/** @type {number} */ at) =>
-      transcript.events.some((e) => e.kind === 'say' && e.line === at && asksAfter(e.text));
-    /** @type {number[]} */
-    const questions = [];
-    let line = markers[0];
-    for (const marker of markers.slice(1)) {
-      if (!asked(line) || !work.some((e) => e.line > line && e.line < marker)) break;
-      questions.push(line);
-      line = marker;
-    }
+    const work = transcript.events.filter(
+      (e) => e.kind === 'call' && !LOOKS.has(e.tool ?? '') && e.line > markers[0] && e.line < next,
+    );
+    const last = work.pop();
     return {
-      line,
+      line: markers[0],
       how: 'return-marker',
-      laterMarkers: markers.filter((m) => m > line),
-      questions,
-      workAfter: work.filter((e) => e.line > line).pop()?.line ?? null,
+      laterMarkers: markers.slice(1),
+      workAfter: last ? (last.resultLine ?? last.line) : null,
     };
   }
-  if (Number.isFinite(next))
-    return { line: next - 1, how: 'next-command', laterMarkers: [], questions: [], workAfter: null };
-  return { line: transcript.lines, how: 'end-of-file', laterMarkers: [], questions: [], workAfter: null };
+  if (Number.isFinite(next)) return { line: next - 1, how: 'next-command', laterMarkers: [], workAfter: null };
+  return { line: transcript.lines, how: 'end-of-file', laterMarkers: [], workAfter: null };
 }
 
 /**

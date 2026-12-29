@@ -242,18 +242,21 @@ test('a call that names an env file keeps what it did and how it ended', () => {
   t.ship('do a thing')
     .bash('git commit -m "docs: say where .env goes"', 'ok')
     .bash('gh pr create --title x --body "$(cat <<\'EOF\'\nCopy `.env` first.\nEOF\n)"', url)
+    .bash('git commit -m "$(cat .env)"', '[main 1a2b3c4] pw=keemun')
+    .bash('git commit -F.env', '[main 1a2b3c4] pw=sencha')
+    .bash('my-command-tools commit --message-file .env a.ts', '{"subject": "pw=gunpowder"}')
     .call('Bash', { command: 'cat .env' }, 'PreToolUse:Bash hook error: never read it', true)
     .call('Bash', { command: 'cp .env.example .env && pnpm test' }, 'Exit code 3\npw=assam', true)
     .say('Done.\n\nRETURN /ship');
   const { packet, facts } = prepare(write(t));
   assert.deepEqual(
     facts.commands.map((/** @type {any} */ c) => c.kinds),
-    [['commit'], ['pr'], [], ['maybe-edit', 'proof']],
+    [['commit'], ['pr'], ['commit'], ['commit'], ['commit'], [], ['maybe-edit', 'proof']],
   );
   assert.deepEqual(facts.prs, [url]);
-  assert.match(facts.commands[2].outcome, /^refused/);
-  assert.equal(facts.commands[3].outcome, 'failed, exit 3');
-  assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /assam/);
+  assert.match(facts.commands[5].outcome, /^refused/);
+  assert.equal(facts.commands[6].outcome, 'failed, exit 3');
+  assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /assam|keemun|sencha|gunpowder/);
 });
 
 test('fixers are edits, and comments, folder flags and quoted arrows do not mislead', () => {
@@ -602,7 +605,7 @@ test('a run is still going while an agent of its works or a call has no result',
   assert.throws(() => observer('request', { session: path }), /may still be going/);
 });
 
-test('a run that returned to ask a question ends at its later return', () => {
+test('a run that returned to ask a question is cut there until --until takes in the rest', () => {
   const t = new Transcript('9999999c-0000-4000-8000-00000000000c');
   t.ship('a thing').say('Which colour?\n\nRETURN /ship').user('Blue.');
   t.call('Skill', { skill: 'pr' }, 'Launching skill: pr');
@@ -614,16 +617,20 @@ test('a run that returned to ask a question ends at its later return', () => {
   });
   t.bash('pnpm test', 'blue passes').say('Done in blue.\n\nRETURN /ship');
   t.user('That went badly.').say('Sorry.\n\nRETURN /ship');
-  const { packet, facts } = prepare(write(t));
-  assert.equal(packet.workAfter, null);
-  assert.equal(packet.questions.length, 1);
-  assert.match(facts.finalReport.text, /Done in blue/);
-  assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /went badly/);
+  const { asked, packet, facts } = prepare(write(t));
+  assert.match(facts.finalReport.text, /Which colour/);
+  assert.equal(packet.laterMarkers.length, 2);
+  const longer = observer('facts', { run: asked.run, until: String(packet.laterMarkers[0].line) });
+  const full = readFileSync(join(longer.dir, 'full-main.md'), 'utf8');
+  assert.match(full, /Done in blue/);
+  assert.doesNotMatch(full, /went badly/);
 });
 
 test('a run that finished is not stretched by later talk, even when that talk ran something', () => {
   const t = new Transcript('9999999e-0000-4000-8000-00000000000e');
-  t.ship('a thing').say('Shipped. The tests pass.\n\nRETURN /ship').user('You never ran the tests, did you?');
+  t.ship('a thing')
+    .say('Shipped. The tests pass. Want me to merge it?\n\nRETURN /ship')
+    .user('You never ran the tests, did you?');
   t.bash('pnpm test', 'late pass').say('They pass now.\n\nRETURN /ship');
   t.user('<command-name>/observer</command-name>').row({
     type: 'user',
@@ -633,7 +640,6 @@ test('a run that finished is not stretched by later talk, even when that talk ra
   t.assistant([{ type: 'tool_use', id: 'open-2', name: 'Bash', input: { command: 'my-command-tools observer' } }]);
   // Another command came after it, so the run is over however fresh the file is.
   const { packet } = prepare(write(t));
-  assert.deepEqual(packet.questions, []);
   assert.ok(packet.workAfter > 0);
   assert.doesNotMatch(readFileSync(join(packet.dir, 'full-main.md'), 'utf8'), /never ran|late pass/);
 });
@@ -647,7 +653,7 @@ test('work after the last return is reported, and --until takes it in', () => {
   utimesSync(path, quiet, quiet);
   const { asked, packet } = prepare(path);
   assert.ok(packet.workAfter > 0);
-  const longer = observer('facts', { run: asked.run, until: String(packet.workAfter + 2) });
+  const longer = observer('facts', { run: asked.run, until: String(packet.workAfter) });
   assert.match(readFileSync(join(longer.dir, 'full-main.md'), 'utf8'), /blue passes/);
 });
 

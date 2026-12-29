@@ -44,7 +44,7 @@ Freeze it with `my-command-tools observer freeze --run <run>`. It adds the seven
 
 ## Step 3 — Extract the facts
 
-1. `my-command-tools observer facts --run <run>` writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. No model takes part, and the transcript is cut where the run ended. When it reports `workAfter`, the session did more work after the run's last return: say so in the report, and pass `--until <line>` when the user says that work belongs to the run.
+1. `my-command-tools observer facts --run <run>` writes `grade-<n>/`: the facts, a timeline and full text per agent, the rules the run had loaded, the rubric, and the grading rules. No model takes part, and the transcript is cut where the run ended. When it reports `workAfter`, the session did more work after the run returned. Ask the user whether the run had only stopped to ask a question, and if so which of `laterMarkers` ended it, giving the time of each. Never pick one yourself: talk about the finished run can end in a return too. Then run it again with `--until` and that line, or `workAfter` when there is none, and use the new `grade-<n>/`. Otherwise, or where no answer can be collected, keep the cut and say so in the report.
 2. For each pull request in `prs`, one call each: `gh pr view <url> --json url,title,body,state,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/pr.json`, and `gh pr diff <url> > <dir>/diff.patch`. For a second one, use `pr-2.json` and `diff-2.patch`. Report a fetch that fails, and go on.
 
 Do not judge the run yourself. This session never grades.

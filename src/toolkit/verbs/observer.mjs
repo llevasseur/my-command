@@ -45,8 +45,8 @@ freeze   Add the fixed questions to rubric.md and record its hash, with the requ
   --delegated   Write rubric.md from the reply of the agent this session gave request.jsonl to.
 facts    Extract the run, without a model, into grade-<n>/: facts, timelines, full transcripts,
          rules and rubric. Refused until the rubric is frozen, and when a frozen file changed.
-  --until     End the run at this line instead of its last RETURN marker. \`workAfter\` is the
-              line of later work that no marker closed.
+  --until     End the run at this line instead of its first RETURN marker. \`workAfter\` is the
+              last line of work that came later, and \`laterMarkers\` its later returns.
 save     Check a grader's reply and write scorecard.json and scorecard.md. A quote that is not
          where it says is a problem; with any problem nothing is written and \`pass\` is false.
          The reply is read from the transcript of the agent this session gave the folder to.
@@ -180,7 +180,8 @@ function requestIds(dir) {
  * @param {boolean} last whether no other command came after it
  */
 function stillGoing(file, transcript, end, from, last) {
-  if (!last || (end.how !== 'end-of-file' && end.workAfter === null)) return false;
+  const returnedAt = end.laterMarkers[end.laterMarkers.length - 1] ?? end.line;
+  if (!last || (end.how !== 'end-of-file' && (end.workAfter ?? 0) <= returnedAt)) return false;
   const calls = new Set(transcript.events.flatMap((e) => (e.kind === 'call' && e.line >= from ? [String(e.id)] : [])));
   const paths = [file.path, ...agentsOf(file.subagents, calls, file.isAgent ? file.id : '').map((a) => a.path)];
   const quiet = Date.now() - Math.max(...paths.map((path) => statSync(path).mtimeMs));
@@ -362,7 +363,7 @@ function facts(ctx) {
   const until = str(ctx.flags.until);
   if (until && !(Number(until) > start.line)) throw new UsageError(`--until must be a line after ${start.line}`);
   const end = until
-    ? { line: Number(until), how: 'given', laterMarkers: [], questions: [], workAfter: null }
+    ? { line: Number(until), how: 'given', laterMarkers: [], workAfter: null }
     : findEnd(whole, start, runs);
 
   const cut = load(file.path, { until: end.line });
@@ -457,7 +458,10 @@ function facts(ctx) {
     grade: n,
     dir: out,
     endedHow: end.how,
-    questions: end.questions,
+    laterMarkers: end.laterMarkers.map((line) => ({
+      line,
+      at: whole.events.find((e) => e.line === line)?.at ?? '',
+    })),
     workAfter: end.workAfter,
     repo: session.cwd,
     branch: session.branch,
