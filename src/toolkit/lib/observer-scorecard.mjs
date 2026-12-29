@@ -230,6 +230,12 @@ export function check(reply, against) {
   if ([...requirements, ...questions].some((a) => a.steered) && !steering.some((s) => s.helped === 'yes')) {
     problems.push('an answer is `steered`, but no message under `steering` helped');
   }
+  if (
+    steering.some((s) => s.helped === 'yes') &&
+    ![...requirements, ...questions].some((a) => a.steered || a.answer !== 'pass')
+  ) {
+    problems.push('a message helped, but every answer passes and none is `steered`');
+  }
 
   const findings = rows('findings').flatMap((row, i) => {
     const where = `finding ${i + 1}`;
@@ -330,9 +336,17 @@ export function steeringOf(card) {
     }),
     alone: passed.filter((a) => !a.steered).map((a) => String(a.name)),
     after: passed.filter((a) => a.steered).map((a) => String(a.name)),
+    // A message can help with a question that fails for another reason, and no pass shows it then.
+    fixed: passed.some((a) => a.steered)
+      ? []
+      : effects.filter((/** @type {any} */ e) => e.helped === 'yes').map((/** @type {any} */ e) => Number(e.message)),
     unlogged: /** @type {string[]} */ (card.watched.unlogged ?? []),
   };
 }
+
+/** What helped when no pass can show it, in words. @param {number[]} messages */
+export const fixedAfter = (messages) =>
+  messages.length ? `what message ${messages.join(' and ')} named. Its question is not a pass, for another reason` : '';
 
 /** @param {Record<string, any>} card @returns {string[]} */
 function steeringLines(card) {
@@ -349,7 +363,7 @@ function steeringLines(card) {
             ...quoted(m.evidence),
           ]),
           `- Right on its own: ${steering.alone.join(', ') || 'nothing'}`,
-          `- Right only after steering: ${steering.after.join(', ') || 'nothing'}`,
+          `- Right only after steering: ${steering.after.join(', ') || fixedAfter(steering.fixed) || 'nothing'}`,
         ]
       : ['None was needed.']),
     ...(steering.unlogged.length

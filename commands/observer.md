@@ -105,7 +105,7 @@ However a worker that started ended, go on to Step 3 by yourself.
 2. For each PR in `prs`, fetch what the transcript cannot hold, one call each:
 
    ```bash
-   gh pr view <url> --json url,title,body,state,isDraft,headRefName,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/my-command:pr.json
+   gh pr view <url> --json url,title,body,state,isDraft,headRefName,headRefOid,mergeCommit,mergedAt,commits,statusCheckRollup > <dir>/pr.json
    gh pr diff <url> > <dir>/diff.patch
    ```
 

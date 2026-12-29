@@ -90,6 +90,7 @@ function ask(s, event) {
       CLAUDE_CONFIG_DIR: s.root,
       MY_COMMAND_RULE_FIRES: join(s.root, 'fires.jsonl'),
       MY_COMMAND_OBSERVER_ROOT: join(s.root, 'store'),
+      MY_COMMAND_CLAIMS_ROOT: join(s.root, 'claims'),
     },
   });
   return out.trim() ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
@@ -323,6 +324,17 @@ test('no other agent is held to the grader rules, and a grader with an unknown b
   s.agent('g2', 'Grade it.');
   assert.equal(read('Read', outside, { agent_id: 'g2' }), '');
   assert.match(read('Read', { file_path: join(dir, '.env') }, { agent_id: 'g2' }), /env file/);
+});
+
+test('a grader that checks the claims of a report is held to that folder and the repo', () => {
+  const { s, dir, read } = grading();
+  const folder = join(s.root, 'claims', 'check-1');
+  mkdirSync(folder, { recursive: true });
+  s.agent('c1', `Grade: check the claims in a draft report. Folder: ${folder}. Repo: ${dir}. Read README.md there.`);
+  const by = { agent_id: 'c1' };
+  assert.equal(read('Read', { file_path: join(folder, 'record.md') }, by), '');
+  assert.equal(read('Read', { file_path: join(dir, 'a.txt') }, by), '');
+  assert.match(read('Read', { file_path: join(s.root, 'settings.json') }, by), /outside the two places/);
 });
 
 test('an agent that writes requirements may read the request and a file the request names', () => {

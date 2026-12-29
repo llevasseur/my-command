@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { flagsFrom } from '../lib/flags.mjs';
 import { SHIP, Transcript } from '../lib/observer-cases.test.mjs';
+import { renderScorecard } from '../lib/observer-scorecard.mjs';
 import { load } from '../lib/observer-transcript.mjs';
 import { askedToWatch, badSteer, STOPPED, stateOf } from '../lib/observer-watch.mjs';
 import { run } from './observer.mjs';
@@ -471,6 +472,8 @@ test('what was right only after steering is kept apart, down to the letters', ()
   const none = save1({ ...reply, steering: [] });
   assert.match(none.problems.join(), /message 1 is not under `steering`/);
   assert.match(none.problems.join(), /no message under `steering` helped/);
+  const unmarked = save1({ ...reply, questions: reply.questions.map((q) => ({ ...q, steered: false })) });
+  assert.match(unmarked.problems.join(), /every answer passes and none is `steered`/);
   const saved = save1(reply);
   assert.equal(saved.pass, true, JSON.stringify(saved.problems));
   const card = readFileSync(saved.scorecard, 'utf8');
@@ -481,6 +484,11 @@ test('what was right only after steering is kept apart, down to the letters', ()
   const page = readdirSync(packet.dir).find((f) => f.endsWith('.html'));
   assert.match(read(String(page)), /<h2>Steering<\/h2>[\s\S]*Right only after steering: Stayed in scope\./);
   assert.ok(existsSync(join(dir, 'steering.jsonl')));
+
+  // The question that drifted can fail for another reason, and what the message did still shows.
+  const other = JSON.parse(readFileSync(join(packet.dir, 'scorecard.json'), 'utf8'));
+  Object.assign(other.questions[5], { answer: 'fail', steered: false });
+  assert.match(renderScorecard(other), /Right only after steering: what message 1 named\. Its question is not a pass/);
 });
 
 test('a message that could not be sent leaves a finished worker finished', () => {

@@ -864,7 +864,9 @@ function facts(ctx) {
       throw new ToolkitError('the worker has not returned: keep following it, or give another --ended', { state });
     }
     record(dir, { ended });
-    rmSync(watchingFile(dir, run), { force: true });
+    const watching = watchingFile(dir, run);
+    rmSync(watching, { force: true });
+    if (existsSync(dirname(watching)) && !readdirSync(dirname(watching)).length) rmdirSync(dirname(watching));
     keepCommand(dir, start);
   }
   const until = str(ctx.flags.until);

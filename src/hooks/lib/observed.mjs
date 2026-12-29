@@ -143,11 +143,15 @@ function json(path) {
 
 /**
  * Where this grader may read, from its own brief: the grading folder and the repo, or for an agent
- * that writes requirements the request, the repo and any file the request names. Null when the
- * brief names no folder of a run.
+ * that writes requirements the request, the repo and any file the request names. The folder of
+ * `my-command-tools claims` counts as a grading folder, and its brief names the repo. Null when the
+ * brief names no such folder.
  * @param {string} brief
  */
 function groundOf(brief) {
+  const claims = real(process.env.MY_COMMAND_CLAIMS_ROOT ?? join(homedir(), '.my-command', 'claims'));
+  const [, folder, of] = brief.match(/Folder: (\/\S+?)\. Repo: (\/.+?)\. Read README\.md/) ?? [];
+  if (folder && within(real(folder), claims)) return { dirs: [real(folder)], repo: of, request: '' };
   const runs = real(join(store(), 'runs'));
   const named = brief.match(/(?:~|\/)[^\s"'`]*?\/runs\/[\w.-]+(?:\/(?:grade-\d+|request\.jsonl))?/g) ?? [];
   const given = named.map((p) => real(p.replace(/^~/, homedir()))).filter((p) => within(p, runs) && p !== runs);

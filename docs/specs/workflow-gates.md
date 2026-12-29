@@ -635,8 +635,8 @@ not stop an agent that insists. What must not be lost or read has to be out of r
   refreshed for an hour is ignored, so a crashed run lets go. Until `follow` has recorded the worker's
   id, the worker is the agent whose first message is the brief, word for word.
 - **The grader gate** judges an agent of the type `mycommand-grader`. Its brief names the grading
-  folder, and that folder names the repo. Any worktree of the repo counts as the repo. A grader whose
-  brief names no folder is held to the `.env` rule only.
+  folder, and that folder names the repo. Any worktree of the repo counts as the repo. A
+  `my-command-tools claims` folder counts as a grading folder. A grader whose brief names no folder is held to the `.env` rule only.
 - A session, any other agent, and another session's agents get no opinion.
 
 **What counts as destructive** is what the command and the disk can show, and git is asked where it

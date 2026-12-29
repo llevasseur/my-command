@@ -32,11 +32,12 @@ for f in "$SRC_DIR"/*.md; do
   for cmd in $CMDS; do
     # Rewrite /<cmd> to /<ns>:<cmd> only when not followed by a word char, hyphen, or
     # slash: /task must not eat /task-bootstrap, /prisma is not ours, and an absolute
-    # path whose first segment is a command name (>/dev/null) stays a path. The
+    # path whose first segment is a command name (>/dev/null) stays a path. So does a file
+    # named after one, as in <dir>/pr.json. The
     # lookbehind keeps it off /cmd inside a file path (~/.claude/commands/sync.md).
     NS="$NS" CMD="$cmd" perl -0777 -pi -e '
       my $ns = $ENV{NS}; my $c = quotemeta $ENV{CMD};
-      s{(?<![\w./~-])/$c(?![\w/-])}{/$ns:$ENV{CMD}}g;
+      s{(?<![\w./~-])/$c(?![\w/-]|\.\w)}{/$ns:$ENV{CMD}}g;
     ' "$OUT_DIR/$name"
   done
 done

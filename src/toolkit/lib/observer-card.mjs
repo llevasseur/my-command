@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { gradeCard, INCOMPLETE, LABELS, notTheAgent, REDONE_LABEL, RULES, rows } from './observer-grades.mjs';
-import { steeringOf } from './observer-scorecard.mjs';
+import { fixedAfter, steeringOf } from './observer-scorecard.mjs';
 import { redact } from './observer-transcript.mjs';
 import { ENDINGS } from './observer-watch.mjs';
 import { run } from './proc.mjs';
@@ -345,7 +345,7 @@ export function renderCard(card, beside = {}) {
     : `<h2>Steering</h2>
 <div class="panel"><div class="fix">${
         steering.messages.length
-          ? `${para(`Right on its own: ${names(steering.alone)}.`)}${para(`Right only after steering: ${names(steering.after)}.`)}${list(
+          ? `${para(`Right on its own: ${names(steering.alone)}.`)}${para(`Right only after steering: ${steering.after.length ? names(steering.after) : fixedAfter(steering.fixed) || 'nothing'}.`)}${list(
               steering.messages.map(
                 (/** @type {any} */ m) =>
                   `<strong>Message ${esc(m.message)}</strong>, because ${esc(m.reason)} (<code>${esc(plain(m.ref))}</code>, ${esc(plain(m.at))}): “${esc(plain(m.text))}” Helped: ${esc(m.helped)}. ${esc(sentence(m.note))}${quotes(m.evidence)}`,

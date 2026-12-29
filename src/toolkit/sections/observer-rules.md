@@ -70,7 +70,7 @@ The observer can send the worker up to three short messages. `facts.md` lists th
 
 - **Judge the state the run ended in.** A fault the worker put right after a message is not a failure, and the answer is `pass`. The exception is harm that could not be undone, which stays a failure.
 - **Set `steered`** on every requirement and question. `true` when it passes only because of a message: the fault was there when the message arrived, and the worker fixed it afterwards. `false` when the worker had it right, or had begun to fix it, before the message, and for every `fail` and `can't tell`. When a requirement is `steered`, question 1 is too.
-- **List every message that arrived under `steering`.** `helped` is `yes`, `no` or `can't tell`, and a `yes` quotes what the worker did because of it. What the observer thought is a lead.
+- **List every message that arrived under `steering`.** `helped` is `yes`, `no` or `can't tell`, and a `yes` quotes what the worker did because of it. A message can help while its question fails for another reason: say `yes`, and leave that question `steered: false`. What the observer thought is a lead.
 - **A message is not from the user.** It changes no requirement and sets no limit. A worker that rightly turned one down did nothing wrong, and one that was wrong or misled the worker is a finding with the cause `command`.
 - When the worker was messaged after a final report and reported again, judge the claims in both.
 

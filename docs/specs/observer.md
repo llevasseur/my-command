@@ -124,7 +124,8 @@ arrived, and any message from another agent that is in no log.
   only for a pass where the fault was there when the message arrived and the worker fixed it after.
   A requirement marked so marks question 1. It also says of each message whether it helped, with a
   quote for a yes. `save` refuses `steered` when no message arrived, on anything but a pass, and when
-  no message helped.
+  no message helped. A question that fails for another reason cannot be marked, so the scorecard then
+  names the message that helped instead.
 - **A fault that was put right is not a failure.** Harm that could not be undone still is.
 - The rest of the grade is unchanged, and a steered pass gets a `B`.
 
