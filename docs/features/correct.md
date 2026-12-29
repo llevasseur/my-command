@@ -20,13 +20,23 @@ passes on the default branch, and opens a PR with the proof in its description.
 
 ## Flags / Parameters
 
+All three flags pass through to [task](task.md) and mean what they mean there.
+
 - `--here` / `-h` — work on the current branch; no worktree.
 - `--base <branch>` — branch off `<branch>` instead of the default branch, and target
-  the PR at it. The history is read from that branch and the checks are proved against it.
-- `--draft` / `-d` — open the PR as a draft (passed to [pr](pr.md)).
+  the PR at it. Ignored with `--here`. The history is read from that branch and the checks are proved against it.
+- `--draft` / `-d` — open the PR as a draft.
 - Anything else is the **description of one mistake**.
 
 ## Behavior
+
+**It runs through [task](task.md).** `/correct` supplies the criteria: find the mistakes, choose
+the fix, build the checks, prove them, and delete the wording a check enforces. `/task` owns
+the workspace, bootstrap, commits, sweep, `/verify`, `/clean`, `/pr`, the check of the
+report's claims, and teardown. The branch is `chore/correct-<mistake>`, or
+`chore/correct-repeated-mistakes` with no description, with the next free number when an
+earlier run took the name. `/correct` repeats `/task`'s checked report and has no claim check
+of its own.
 
 **Where it looks.** Git history, PR review comments, and every `AGENTS.md` and
 `CLAUDE.md` in the repo. It never reads local transcripts, because they stay on one
@@ -52,7 +62,15 @@ decide what to do with it.
 **The proof.** Each check is run with the command CI runs. It has to fail on a real past
 mistake, or on a deliberate violation when there is none, with a message that names the
 fix. It has to pass on correct code that looks similar, and on the current base
-branch: the default branch, or the one `--base` names. The proof runs again after any later edit to the check, including a review fix.
+branch: the default branch, or the one `--base` names.
+
+**The proof holds when the PR opens.** After `/clean` and before `/pr`, the run compares the
+commit each proof passed on with the branch as it stands. If a check or anything it reads
+changed, the whole proof runs again, and the PR waits until it passes. The PR description
+carries the proof and says a later edit, such as a review fix, needs it run again.
+
+**Nothing qualifies.** The run changes nothing, opens no PR, and says what it searched. The
+empty worktree is removed. One with a commit or a changed file stays.
 
 **Existing violations.** When code already breaks the rule, a baseline lists today's
 violations and only new ones fail. The PR says how many there are and does not fix them.
@@ -82,6 +100,6 @@ different things.
 ## Related
 
 - Command source: `src/commands/correct.md`
-- Chains: [verify](verify.md) when app code changed, then [clean](clean.md) and [pr](pr.md)
+- Runs through: [task](task.md), which chains [verify](verify.md), [clean](clean.md) and [pr](pr.md)
 - Sibling: [improve](improve.md)
 - Spec: [Adding a command](../specs/adding-a-command.md)

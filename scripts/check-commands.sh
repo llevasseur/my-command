@@ -379,7 +379,7 @@ fi
 # Left unstated, every EnterWorktree call in one recorded window was refused — 3 of 3 — and each
 # run reinvented the same absolute-path workaround from scratch instead of calling it correctly.
 for f in src/commands/task.md src/commands/task-bootstrap.md src/commands/review.md \
-  src/commands/fb.md src/commands/revive.md src/commands/correct.md; do
+  src/commands/fb.md src/commands/revive.md; do
   if ! grep -Fq 'include: shared/enter-worktree.md' "$f"; then
     echo "::error::$f dropped the shared/enter-worktree.md include; its worktree entry would be attempted, refused, and worked around from scratch in every run."
     fail=1

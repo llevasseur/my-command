@@ -202,32 +202,28 @@ window.MC_GUIDE_COMMANDS = {
     "summary": "Turns a mistake agents keep making into something the repo enforces. With a description, it works on that mistake. Without one, it looks for mistakes that happened at least twice in git history, PR review comments and `AGENTS.md`. For each one it applies the strongest fix that works, proves the check fails on the mistake and passes on the default branch, and opens a PR with the proof in its description.",
     "steps": [
       {
-        "n": "1",
-        "title": "Set up the workspace"
+        "n": "0",
+        "title": "Hand the work to `/task`"
       },
       {
-        "n": "2",
+        "n": "1",
         "title": "Find the mistakes"
       },
       {
-        "n": "3",
+        "n": "2",
         "title": "Choose the strongest fix that works"
       },
       {
-        "n": "4",
+        "n": "3",
         "title": "Build the checks"
       },
       {
-        "n": "5",
+        "n": "4",
         "title": "Prove each check"
       },
       {
-        "n": "6",
+        "n": "5",
         "title": "Delete the wording a check now enforces"
-      },
-      {
-        "n": "7",
-        "title": "Sweep, /clean, then /pr"
       }
     ],
     "flags": [
@@ -241,7 +237,7 @@ window.MC_GUIDE_COMMANDS = {
       ],
       [
         "`--draft` / `-d`",
-        "open the PR as a draft (passed to `/pr`)."
+        "open the PR as a draft."
       ]
     ],
     "walkthrough": "walkthroughs/correct.html"
