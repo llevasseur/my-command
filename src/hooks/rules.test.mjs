@@ -75,7 +75,7 @@ const denied = (answer) => answer?.hookSpecificOutput?.permissionDecision === 'd
 
 test('every gate name a refusal is keyed by has a registered rule, and nothing else does', () => {
   const used = new Set();
-  for (const file of ['pre-tool-use.mjs', 'stop.mjs']) {
+  for (const file of ['pre-tool-use.mjs', 'stop.mjs', 'lib/observed.mjs']) {
     const text = readFileSync(join(HERE, file), 'utf8');
     for (const m of text.matchAll(/alreadyDenied\(session, '([a-z]+)'/g)) used.add(m[1]);
     for (const m of text.matchAll(/recordFire\('gate\/([a-z]+)'\)/g)) used.add(m[1]);

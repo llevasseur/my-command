@@ -25,6 +25,10 @@
 //   entering at a root — a subagent's `EnterWorktree` from the root its cwd is pinned to
 //   unreadable whole file — a `Read` whose file cannot fit the tool's own token cap
 //   grep over a bundle — a sweep of an OKF bundle `okq` queries directly
+//   destructive, observed — a command that destroys work, in a run `/observer` watches
+//   grader outside    — a read by `/observer`'s grader outside its folder and the repo
+//
+// The last two live in `lib/observed.mjs`. They judge one agent by its id and nobody else.
 //
 // A scratch write under `$CLAUDE_JOB_DIR` from a worktree is deliberately *not* here: see
 // "The job directory is not a gate" in the spec. Neither is an `Edit`/`Write` of a path this
@@ -52,6 +56,7 @@ import {
   withoutStraySeparator,
 } from './lib/bash-shapes.mjs';
 import { deny, guard, readEvent } from './lib/io.mjs';
+import { observerGates } from './lib/observed.mjs';
 import { isReadOnly } from './lib/read-only.mjs';
 import { recordFire } from './lib/rules.mjs';
 import { alreadyDenied, clearGate } from './lib/state.mjs';
@@ -109,6 +114,8 @@ guard(() => {
   const name = event.toolName;
   const input = event.input;
   const session = event.sessionId;
+
+  if (observerGates(event, session)) return;
 
   const readOnly = isReadOnly(name, input);
   // Every gate except the Bash shape checks decides from this session's history, and a
