@@ -196,11 +196,9 @@ function list(cwd) {
  * child still carries the worktree path in argv, and `ps` is portable where a cwd scan
  * needs lsof.
  *
- * The session is this process, its ancestors, and whatever shares a process group with an
- * ancestor: T3 Code starts an agent beside a watchdog that names the worktree and is the
- * agent's child, so ancestry alone misses it. A shell call gets a group of its own, so a dev
- * server the session started is still found. This process's own group is not protected, or a
- * script that starts a server and then ends the worktree would leave the server running.
+ * The session is this process, its ancestors, and any ancestor's process group, which covers
+ * T3 Code's watchdog: a child of the agent that names the worktree. This process's own group is
+ * not protected, so a server started by the calling script is still found.
  * @param {string} dir @returns {{pid: number, command: string}[]}
  */
 function processesUnder(dir) {
@@ -441,7 +439,7 @@ function end(ctx, cwd) {
     ['status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude).my-command/shots'],
     { cwd: tree.path },
   );
-  // An unreadable status counts as dirty, since nothing shows the tree is clean.
+  // An unreadable status counts as dirty.
   const dirty = !status.ok || status.stdout.length > 0;
 
   // GitHub deletes the remote branch at merge, so a merged branch is settled by its PR.
