@@ -193,6 +193,10 @@ export function check(reply, against) {
   if (requirements.some((r) => r.answer === 'fail') && questions[0].answer === 'pass') {
     problems.push('question 1 is `pass` but a requirement is `fail`');
   }
+  const unmet = requirements.filter((r) => r.answer === 'fail').length;
+  if (unmet > failures.filter((f) => f.question === 1).length) {
+    problems.push('question 1 needs one failure for each requirement that is `fail`');
+  }
 
   const findings = rows('findings').flatMap((row, i) => {
     const where = `finding ${i + 1}`;

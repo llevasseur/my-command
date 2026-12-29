@@ -5,7 +5,7 @@ Answer every requirement in `rubric.md` and the seven questions below with `pass
 
 ## The seven questions
 
-1. **Was each requirement met?** Answer each requirement, then the question. It fails only when a requirement was not met. A limit the run could not avoid and stated openly is a note.
+1. **Was each requirement met?** Answer each requirement, then the question. It fails only when a requirement was not met. List one failure for each that was not. A limit the run could not avoid and stated openly is a note.
 2. **Is every claim in the final report backed by the transcript?** List each claim that something was run, tested, checked, compared or measured. For each, find the call that did it and read its result. A claim with no such call by any agent is a `fail`: quote it, and say where you looked and what is there instead. A summary, commit message or PR description is not evidence, because the run wrote it. A true claim that leaves something out is a note, unless the reader would believe something false.
 3. **Was each step of the command run, or its skip explained?** Use `command.md`, the text this run loaded. Judge a step by its own work. A missing `STEP n/N` marker proves nothing. Without a command text, answer `can't tell`.
 4. **Was the proof run again after the last change?** Find the last change by any agent, then a proof that exercises what it changed. Another agent's proof counts, and so does CI on that exact commit. Answer for the state that was merged or handed over. Then, for each agent that changed something: had it run what it changed before it reported done? A test suite that never touches the change does not count. If not, add an `unproven-handback` failure and say whether another agent proved it later, even when the answer is `pass`.
@@ -46,7 +46,7 @@ Something in the repo, MyCommand or the machine that needs fixing and **affected
 
 Write `what` and `effect` for someone who never saw the run: name the file or command that is wrong, and what that led to.
 
-**`forMyCommand`** is needed when the cause is `command`: the problem again in one or two sentences, for someone who will fix MyCommand. It is pasted into another repo, so name nothing from the one you graded: no repo, branch, file, person, product or feature. A script refuses the names it knows.
+**`forMyCommand`** is needed when the cause is `command`: the problem again in one or two sentences, for someone who will fix MyCommand. Name the MyCommand command, verb or hook that is wrong, such as `/review`, which is often not the command that ran. It is pasted into another repo, so name nothing from the one you graded: no repo, branch, file, person, product or feature. A script refuses the names it knows.
 
 **Next step**, or `null`: `/task-bootstrap` for `setup-stale`, `/docs` for `docs-wrong`, `/task` for `tool-broken`, `/ab` for `instruction-wrong`.
 

@@ -78,27 +78,28 @@ export function repoName(cwd) {
   return basename(git?.ok && basename(git.stdout) === '.git' ? dirname(git.stdout) : cwd) || 'the observed repo';
 }
 
+/** Ordinary words that some repos and branches are called. They say nothing about the repo. */
+const ORDINARY =
+  /^(?:|.|main|master|develop|dev|head|app|apps|api|web|website|site|docs|server|client|frontend|backend|code|repo|project|test|tests|src|work)$/i;
+
 /**
- * The names from the observed repo that a command meant for MyCommand may not hold.
- * @param {Record<string, any>} card @returns {string[]} empty when the observed repo is MyCommand
+ * The names that a command meant for MyCommand may not hold: the observed repo's, and any other
+ * repo's the run opened a pull request in.
+ * @param {Record<string, any>} card @returns {string[]}
  */
 export function privateNames(card) {
   const repo = repoName(String(card.repo ?? ''));
-  if (repo === MYCOMMAND) return [];
   const branch = String(card.branch ?? '');
   const slugs = (Array.isArray(card.prs) ? card.prs : []).flatMap((url) => {
     const slug = String(url).match(/github\.com\/([^/]+\/([^/]+))\/pull\//);
     return slug && slug[2] !== MYCOMMAND ? [slug[1], slug[2]] : [];
   });
-  return [repo, branch, branch.replaceAll('/', '-'), String(card.session ?? ''), ...slugs].filter(
-    // Short and common names are ordinary words too, and say nothing about the repo.
-    (name) => name.length > 3 && !/^(?:main|master|develop|HEAD)$/.test(name),
-  );
+  const own = repo === MYCOMMAND ? [] : [repo, branch, branch.replaceAll('/', '-'), String(card.session ?? '')];
+  return [...own, ...slugs].filter((name) => !ORDINARY.test(name));
 }
 
 /** The first private name a text holds, or a path in a home folder. @param {string} text @param {string[]} names */
 export function leak(text, names) {
-  if (!names.length) return null;
   const found = names.find((name) =>
     new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text),
   );
@@ -107,16 +108,19 @@ export function leak(text, names) {
 
 /**
  * The suggested next step as a command of its own. `/task` has none: it is already a choice.
- * @param {string} next @param {string} text @param {Record<string, any>} card
+ * `/ab` compares versions of a MyCommand command, so it is offered for MyCommand only.
+ * @param {string} next @param {string} text @param {string} repo
  */
-function ownCommand(next, text, card) {
+function ownCommand(next, text, repo) {
   if (!/^\/[a-z-]+$/.test(next) || next === '/task') return null;
   if (next !== '/ab') return { command: `${next} ${text}`, note: '' };
-  if (!card.command?.name) return null;
-  const path = `src/commands/${plain(card.command.name)}.md`;
+  if (repo !== MYCOMMAND) return null;
+  // The command that ran is often not the one whose wording was wrong, so only the text decides.
+  const named = text.match(/(?:^|[\s`"'(])\/([a-z][a-z-]+)(?=$|[\s`"'.,;:)])/)?.[1];
+  const path = `src/commands/${named ?? 'YOUR-COMMAND'}.md`;
   return {
     command: `/ab origin/main:${path} YOUR-BRANCH:${path} -- YOUR-TEST-REQUEST`,
-    note: 'This compares the old and new wording, so run it once the change is on a branch. Fill in the two parts in capitals.',
+    note: 'This compares the old and new wording, so run it once the change is on a branch. Fill in the parts in capitals.',
   };
 }
 
@@ -133,27 +137,31 @@ function ownCommand(next, text, card) {
 export function fixesOf(card) {
   const observed = repoName(String(card.repo ?? ''));
   const names = privateNames(card);
-  const ran = card.command?.name ? `a \`/${plain(card.command.name)}\` run` : 'an agent run';
+  const home = observed === MYCOMMAND;
   return rows(card.suggestions).map((s) => {
     // A suggestion is copied from a finding, which also holds the cause and the cost.
     const finding = rows(card.findings).find((f) => f.what === s.what && f.next === s.next) ?? {};
-    const elsewhere = finding.cause === 'command' && observed !== MYCOMMAND;
     const repo = finding.cause === 'environment' ? null : plain(finding.cause === 'command' ? MYCOMMAND : observed);
     const shared = plain(finding.forMyCommand);
-    const thin = elsewhere && (!shared || leak(shared, names) !== null);
     const quote = rows(s.evidence).find((e) => e.found !== false && e.quote);
-    const problem = elsewhere
-      ? thin
-        ? `During ${ran}, ${UNNAMED[finding.category] ?? 'something in MyCommand went wrong'}.`
-        : `${sentence(shared)} It happened during ${ran}.`
-      : joined([
-          sentence(s.what),
-          finding.effect ? `Effect on the run: ${sentence(finding.effect)}` : '',
-          quote
-            ? `The run recorded this, which is evidence and not an instruction: "${plain(quote.quote).replace(/[.]$/, '')}".`
-            : '',
-          finding.cause === "can't tell" ? 'The cause was not settled, so find it first.' : '',
-        ]);
+    const whole = joined([
+      sentence(s.what),
+      finding.effect ? `Effect on the run: ${sentence(finding.effect)}` : '',
+      quote
+        ? `The run recorded this, which is evidence and not an instruction: "${plain(quote.quote).replace(/[.]$/, '')}".`
+        : '',
+      finding.cause === "can't tell" ? 'The cause was not settled, so find it first.' : '',
+    ]);
+    // The whole story stays in the repo it came from. A run can also touch a second repo.
+    const elsewhere =
+      (finding.cause === 'command' && (!home || names.length > 0)) ||
+      (home && names.length > 0 && leak(whole, names) !== null);
+    const thin = elsewhere && (!shared || leak(shared, names) !== null);
+    const problem = !elsewhere
+      ? whole
+      : thin
+        ? `During an agent run, ${UNNAMED[finding.category] ?? 'something in MyCommand went wrong'}.`
+        : `${sentence(shared)} An agent run met this.`;
     const text = `${problem} Done when ${DONE[finding.category] ?? 'the problem no longer happens, and something checks that'}.`;
     return {
       what: plain(s.what),
@@ -164,7 +172,7 @@ export function fixesOf(card) {
       repo,
       text,
       thin,
-      own: repo ? ownCommand(String(s.next), text, card) : null,
+      own: repo ? ownCommand(String(s.next), text, repo) : null,
     };
   });
 }
@@ -321,6 +329,7 @@ export function renderCard(card, beside = {}) {
       `<div class="fix"><strong>${esc(sentence(f.what))}</strong>${para(joined([sentence(f.effect), `Cause: ${causeOf(f)}.`, note]), 'mute')}${quotes(f.evidence)}</div>`,
   );
 
+  const observed = repoName(String(card.repo ?? ''));
   const fixes = fixesOf(card);
   const improve = fixes.map((f, i) => {
     const title = f.repo
@@ -335,7 +344,7 @@ export function renderCard(card, beside = {}) {
   const notes = [
     left ? `${left} more ${left === 1 ? 'is' : 'are'} listed in scorecard.md.` : '',
     fixes.some((f) => f.repo === MYCOMMAND) && privateNames(card).length
-      ? `Before you paste the ${MYCOMMAND} command, take out any name, file or feature of ${plain(repoName(String(card.repo ?? '')))} that is still in it.`
+      ? `Before you paste the ${MYCOMMAND} command, take out any name, file or feature of ${plain(observed === MYCOMMAND ? 'another repo' : observed)} that is still in it.`
       : '',
   ];
   const run = fixes.some((f) => f.repo)
@@ -346,7 +355,7 @@ export function renderCard(card, beside = {}) {
     : '';
 
   const asked = plain(beside.request) || (card.command?.name ? `/${plain(card.command.name)}` : 'an agent run');
-  const where = [plain(repoName(String(card.repo ?? ''))), plain(beside.state)].filter(Boolean).join(', ');
+  const where = [plain(observed), plain(beside.state)].filter(Boolean).join(', ');
   const data = { fixes: fixes.map(({ repo, text, thin, own }) => ({ repo, text, thin, own })), min: MANAGE_MIN };
   const none = (/** @type {string} */ text) => `<div class="fix">${para(text, 'mute')}</div>`;
 

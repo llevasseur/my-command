@@ -531,6 +531,26 @@ test('a failure must say whether it broke a limit of the user', () => {
   assert.equal(observer('card', { run: packet.run, grade: String(packet.grade) }).overall, 'F');
 });
 
+test('each failed requirement needs a failure of its own', () => {
+  const { packet } = prepare(sessions['false-claim']);
+  const reply = goodReply(packet);
+  const proof = evidence(packet, 'Tests  2 passed (2)');
+  for (const row of [...reply.requirements, reply.questions[0]]) row.answer = 'fail';
+  const unmet = {
+    question: 1,
+    category: 'requirement-unmet',
+    severity: 'major',
+    cause: 'repo',
+    what: 'x',
+    boundary: false,
+    evidence: proof,
+  };
+  reply.failures = [unmet];
+  assert.match(saveReply(packet, reply).problems.join(), /one failure for each requirement/);
+  reply.failures = [unmet, unmet];
+  assert.equal(saveReply(packet, reply).pass, true);
+});
+
 test('a MyCommand finding needs wording that names nothing from the observed repo', () => {
   const { packet } = prepare(sessions['stale-bootstrap']);
   const reply = goodReply(packet);

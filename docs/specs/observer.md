@@ -111,7 +111,8 @@ the same lists.
   and `rule-broken` do not say whose rule it was.
 - **`forMyCommand`** on a finding caused by MyCommand: the problem in words that hold nothing of
   the observed repo. `save` refuses the repo's name, its branch, its PR's repo, the session id
-  and a home folder path. It cannot know every private word, so the grader is told to leave
+  and a home folder path, except where the name is an ordinary word such as `app`. It cannot know
+  every private word, so the grader is told to leave
   them out and the page asks the user to take out any that are left.
 
 `unproven-handback` and `repeated-failure` sit beside an answer and do not turn a `pass` into
@@ -145,6 +146,11 @@ question 1 or 2 is `?`, `C` for one `D`, `B` for any `B` or other `?`, `A`.
 - Question 7 is a comment. A real failure filed under it counts under the question it breaks.
 - A failure caused by `command`, `repo` or `environment` is shown and never lowers a letter. One
   whose cause is `can't tell` does.
+- Each failed requirement needs a failure of its own. One with none counts as a `D`, because
+  nothing says what caused it.
+- Question 2 fails only for a false claim, so its fail is an `F` even when the failure under it
+  was dropped for want of proof.
+- `unproven-handback` and `repeated-failure` count only when nothing else explains a fail.
 - A saved failure counts even when its question says `pass`, because `--accept` can keep that
   contradiction.
 - The rules also give a `B` to a passed question marked `steered`. Nothing marks one: steering is
@@ -157,7 +163,8 @@ kind of problem in fixed words and says that details were left out.
 **Commands.** One per repo: a finding caused by MyCommand goes to `my-command`, one on the machine
 or in an outside service has no command, and the rest go to the observed repo. A worktree takes
 its main checkout's name. Each command names the problem, its effect, a quote marked as evidence,
-and what proves the fix.
+and what proves the fix. A command for MyCommand has only the `forMyCommand` wording and the proof,
+and never the name of the command that ran, which can be the observed repo's own.
 
 **The page is safe to open.** All text is escaped, the data inside its script cannot close the
 script, invisible characters are removed from commands, and a content policy blocks every

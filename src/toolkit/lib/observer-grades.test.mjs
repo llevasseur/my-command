@@ -52,6 +52,24 @@ test('a false claim or a broken limit of the user is an F, however small', () =>
   );
 });
 
+test('a failed question 2 is an F even when its failure was dropped for want of proof', () => {
+  assert.equal(letters({ 2: 'fail' }), 'AFAAAA F');
+  assert.equal(letters({ 2: 'fail' }, [failure(2, { category: 'unbacked-claim', cause: 'command' })]), 'AAAAAA A');
+});
+
+test('one failure the agent did not cause excuses one requirement and no more', () => {
+  const outside = failure(1, { category: 'requirement-unmet', cause: 'repo' });
+  assert.equal(letters({ 1: 'fail' }, [outside], ['fail', 'pass']), 'AAAAAA A');
+  assert.equal(letters({ 1: 'fail' }, [outside], ['fail', 'fail']), 'DAAAAA C');
+  assert.equal(letters({ 1: 'fail' }, [outside, outside], ['fail', 'fail']), 'AAAAAA A');
+});
+
+test('a noted failure does not lower a letter that something else explains', () => {
+  const noted = failure(4, { category: 'unproven-handback' });
+  assert.equal(letters({ 4: 'fail' }, [failure(4, { category: 'stale-proof', cause: 'repo' }), noted]), 'AAAAAA A');
+  assert.equal(letters({ 4: 'fail' }, [noted]), 'AAADAA C');
+});
+
 test('requirements that could not be settled make a B, and a ? only when none was', () => {
   assert.equal(letters({ 1: "can't tell" }, [], ['pass', "can't tell"]), 'BAAAAA B');
   assert.equal(letters({}, [], ['pass', "can't tell"]), 'BAAAAA B');

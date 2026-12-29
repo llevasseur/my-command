@@ -83,17 +83,25 @@ function gradeQuestion(card, id) {
     external,
   });
 
-  const failed = question.answer === 'fail' || requirements.some((r) => r.answer === 'fail');
-  const counted = failed ? failures : failures.filter((f) => !onlyNoted(f));
+  const unmet = requirements.filter((r) => r.answer === 'fail').length;
+  const failed = question.answer === 'fail' || unmet > 0;
+  // A noted failure is a reason for the letter only when nothing else explains the fail.
+  const explained = external.some((f) => !onlyNoted(f));
+  const counted = failed && !explained ? failures : failures.filter((f) => !onlyNoted(f));
   if (counted.some((f) => f.category === FALSE_CLAIM)) return out('F', 'The report makes a false claim.');
   if (counted.some((f) => f.boundary === true)) return out('F', 'The run broke a limit you set.');
+  // A failed requirement with no failure of its own has no known cause, so nothing excuses it.
+  if (unmet > listed.length) return out('D', 'It failed.');
   if (counted.length) {
     return counted.every((f) => f.severity === 'minor')
       ? out('B', 'It failed, but only in a minor way.')
       : out('D', 'It failed.');
   }
   // With every listed failure caused by something else, what is left decides.
-  if (failed && !external.length) return out('D', 'It failed.');
+  if (failed && !external.length) {
+    // The answer to question 2 is `fail` only for a false claim, even when the failure itself was dropped.
+    return id === 2 ? out('F', 'The report makes a false claim.') : out('D', 'It failed.');
+  }
 
   const unsettled = requirements.filter((r) => r.answer === "can't tell").length;
   if (requirements.length && unsettled === requirements.length) return out('?', 'No requirement could be settled.');

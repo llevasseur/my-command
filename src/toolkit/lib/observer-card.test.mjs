@@ -24,7 +24,7 @@ const ofMyCommand = (/** @type {Record<string, unknown>} */ more = {}) =>
     what: 'The command never says to test tea-shop again after a review fix',
     effect: 'The basket page of tea-shop shipped untested',
     next: '/ab',
-    forMyCommand: 'The review step does not say to run the app check again when a fix changes code',
+    forMyCommand: 'The review step of `/review` does not say to run the app check again when a fix changes code',
     ...more,
   });
 
@@ -157,7 +157,7 @@ test('one command per repo, and several suggestions for one repo become one numb
   const [shop, mine, ...rest] = page.commands();
   assert.deepEqual(rest, []);
   assert.match(shop, /^\/task Fix these 2 problems.*\n1\. The setup script.*\n2\. The guide names/);
-  assert.match(mine, /^\/task Fix this problem.* The review step/);
+  assert.match(mine, /^\/task Fix this problem.* The review step of/);
   assert.deepEqual(
     page.ids.out.all('strong').map((s) => s.textContent),
     ['Paste in tea-shop', `Paste in ${MYCOMMAND}`],
@@ -209,7 +209,7 @@ test('a next step that is another command is also offered on its own', () => {
   const [bootstrap, ab, ...rest] = page.own.map((spot) => spot.all('textarea')[0].value);
   assert.deepEqual(rest, []);
   assert.match(bootstrap, /^\/task-bootstrap The setup script/);
-  assert.match(ab, /^\/ab origin\/main:src\/commands\/god\.md YOUR-BRANCH:src\/commands\/god\.md -- /);
+  assert.match(ab, /^\/ab origin\/main:src\/commands\/review\.md YOUR-BRANCH:src\/commands\/review\.md -- /);
   assert.equal(fixesOf(card([finding({ next: '/correct' })]))[0].own?.command.startsWith('/correct '), true);
 });
 
@@ -223,7 +223,7 @@ test('a command names the problem, the evidence and what proves the fix', () => 
 test('a command for MyCommand holds nothing private from the observed repo', () => {
   const [fix] = fixesOf(card([ofMyCommand()]));
   assert.equal(fix.repo, MYCOMMAND);
-  assert.match(fix.text, /^The review step does not say.*during a `\/god` run\. Done when/);
+  assert.match(fix.text, /^The review step of `\/review` does not say.* An agent run met this\. Done when/);
   assert.doesNotMatch(JSON.stringify([fix.text, fix.own]), /tea-shop|basket|gen-labels|main:L/);
   // An older scorecard, or one whose shared wording names the repo, gets fixed words instead.
   for (const forMyCommand of [undefined, 'It broke tea-shop.', 'See /Users/someone/x.']) {
@@ -233,9 +233,31 @@ test('a command for MyCommand holds nothing private from the observed repo', () 
     assert.doesNotMatch(thin.text, /tea-shop|basket|someone/);
   }
   // When the observed repo is MyCommand there is nothing to keep from it, and one command.
-  const same = card([finding(), ofMyCommand()], { repo: `/work/${MYCOMMAND}` });
+  const same = card([finding(), ofMyCommand()], { repo: `/work/${MYCOMMAND}`, prs: [] });
   assert.deepEqual(privateNames(same), []);
   assert.equal(open(renderCard(same), allowed).commands().length, 1);
+});
+
+test('a run that started in MyCommand keeps the other repo it worked in out of the command', () => {
+  const both = { repo: `/work/${MYCOMMAND}`, prs: ['https://github.com/example/tea-shop/pull/41'] };
+  const [mine] = fixesOf(card([ofMyCommand()], both));
+  assert.match(mine.text, /^The review step of/);
+  const [named] = fixesOf(card([finding({ effect: 'It broke tea-shop' })], both));
+  assert.equal(named.thin, true);
+  assert.doesNotMatch(named.text, /tea-shop/);
+  assert.match(fixesOf(card([finding()], both))[0].text, /^The setup script calls/);
+  assert.match(renderCard(card([ofMyCommand()], both)), /feature of another repo/);
+});
+
+test("a repo's own command is not named to MyCommand, and /ab asks which command to compare", () => {
+  const command = { name: 'tea-shop-deploy', version: 'x' };
+  for (const forMyCommand of ['', 'A hook misfired on a quoted pipe']) {
+    const [fix] = fixesOf(card([ofMyCommand({ forMyCommand })], { command }));
+    assert.doesNotMatch(JSON.stringify([fix.text, fix.own]), /tea-shop/);
+    assert.match(fix.own?.command ?? '', /main:src\/commands\/YOUR-COMMAND\.md/);
+  }
+  // Only MyCommand has the files /ab compares.
+  assert.equal(fixesOf(card([ofMyCommand({ cause: "can't tell" })]))[0].own, null);
 });
 
 test('names that count as private, and ordinary words that do not', () => {
@@ -245,6 +267,7 @@ test('names that count as private, and ordinary words that do not', () => {
   assert.equal(leak('see example/tea-shop', names), 'tea-shop');
   assert.equal(leak('the main step of /god', names), null);
   assert.deepEqual(privateNames({ repo: '/work/app', branch: 'main', prs: [] }), []);
+  assert.equal(leak('In pay, the step is unclear', privateNames({ repo: '/work/pay' })), 'pay');
 });
 
 test('a problem on the machine has no command and no checkbox', () => {
