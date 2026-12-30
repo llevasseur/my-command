@@ -68,7 +68,7 @@ export function prArtifactExtension(gh = (args) => exec('gh', args)) {
 /**
  * @typedef {object} ArtifactPlan
  * @property {{name: string, path: string}[]} files  The screenshots, in document order.
- * @property {{name: string, path: string} | null} recording  The clean pass, when the run was green and has one.
+ * @property {{name: string, path: string} | null} recording  The clean pass, when the newest run is green and it has one.
  * @property {{name: string, path: string}[]} unlabelled  Files no record describes.
  * @property {string[]} runs         The run the images came from, as a comment marker names it.
  * @property {string[]} leftOut      Other recorded runs whose images this document does not carry.
@@ -129,7 +129,9 @@ export function artifactPlan(cwd, branch) {
   const dir = source.run ? join(keepDirFor(cwd, branch), source.run) : '';
   /** @type {string[]} */
   const warnings = [];
-  let recording = dir && source.record.verdict === 'green' ? cleanPass(dir, source.run) : null;
+  // An older green run's video beside a newer red verdict would show the feature working.
+  const green = record.verdict === 'green' && source.record.verdict === 'green';
+  let recording = dir && green ? cleanPass(dir, source.run) : null;
   if (recording && statSync(recording.path).size > VIDEO_LIMIT_BYTES) {
     warnings.push(`${recording.name} is over GitHub's 100 MB video limit, so it was left out`);
     recording = null;

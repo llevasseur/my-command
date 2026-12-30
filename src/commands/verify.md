@@ -104,7 +104,8 @@ tools and copies its screenshots into the `shotsDir`. Everything
 else here is unchanged — the contract, `app start`, one verifier spawned once, repair in this
 run, and `shots record` — so `/pr` publishes those screenshots exactly as it publishes
 `playwright` ones. Hand it the `playwright-cli` command and a session name as well when `doctor`
-reports one, as its fallback if the preview tools do not load. The sweep below still runs, since
+reports one: it records the clean pass with them, and falls back to them if the preview tools do
+not load. The sweep below still runs, since
 it only touches `playwright-cli` sessions.
 
 Then `my-command-tools browser session --round 1` for the name this round opens under. `Agent`

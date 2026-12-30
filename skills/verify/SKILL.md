@@ -65,7 +65,8 @@ Always include every added or changed feature map file even if route matching mi
    it is derived from the branch and the round number, so a later sweep recognises it — and spawn
    the verification agent once, handing it the intent, the changed files, the contract or
    the detected boot, the feature map paths step 2 picked, the static page URLs as routes to open, the screenshot directory (asking
-   the screenshot helper's `dir` action for it when no worktree reported one), that session name with its closing command, and the round ceiling. When
+   the screenshot helper's `dir` action for it when no worktree reported one), the device's
+   `playwright-cli` command when `my-command-tools doctor` reports `playwright.installed`, that session name with its closing command, and the round ceiling. When
    the screenshot helper reports a baseline — the newest earlier run's shots — hand it over too,
    stated as for comparison only: the agent describes what changed in its observation lines,
    never copies a baseline image into this run's screenshot directory or records one, and

@@ -3181,6 +3181,25 @@ for (const [why, video, verdict] of [
   });
 }
 
+test('pr does not show an earlier green video beside a newer red verdict', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, versions, restore } = repo;
+  try {
+    withNotes(repo);
+    mkdirSync(join(dir, '.my-command', 'shots'), { recursive: true });
+    writeFileSync(join(dir, '.my-command', 'shots', 'clean-pass.webm'), 'frames');
+    captured(dir, 'playwright', ['home.png'], { verdict: 'green' });
+    shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'red' }));
+    const report = shotsOf(runPr(dir));
+    assert.equal(report.verdict, 'red');
+    assert.equal(report.rendered, 1);
+    assert.equal('recording' in report, false);
+    assert.doesNotMatch(versions()[0].body, /## Recording/);
+  } finally {
+    restore();
+  }
+});
+
 test('pr leaves no local path in the artifact when GitHub refuses the recording', () => {
   const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true, videoRejected: true });
   const { dir, versions, restore } = repo;

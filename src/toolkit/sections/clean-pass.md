@@ -20,30 +20,37 @@ Save this in your scratch directory as `clean-pass.js`. Change the route, the ou
 ```js
 async (page) => {
   const pause = (ms) => page.waitForTimeout(ms);
-  // An eased scroll that brings the target to the middle of whatever scrolls it.
+  // Eased scrolls that bring the target to the middle of the screen, outermost scroller first.
   const scrollTo = (target) =>
     target.evaluate(async (el) => {
-      const scrolls = (box) => box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY);
-      let box = el.parentElement;
-      while (box && !scrolls(box)) box = box.parentElement;
-      if (!box || box === document.body) box = document.scrollingElement;
-      const view = box === document.scrollingElement ? { top: 0, height: innerHeight } : box.getBoundingClientRect();
-      const at = el.getBoundingClientRect();
-      const from = box.scrollTop;
-      const room = box.scrollHeight - box.clientHeight - from;
-      const by = Math.max(-from, Math.min(room, at.top + at.height / 2 - view.top - view.height / 2));
-      if (Math.abs(by) < 1) return;
-      const ms = Math.min(1800, 500 + Math.abs(by) * 0.8);
-      const start = performance.now();
-      await new Promise((done) => {
-        const step = (now) => {
-          const t = Math.min(1, Math.max(0, (now - start) / ms));
-          box.scrollTo({ top: from + by * (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2), behavior: 'instant' });
-          if (t < 1) requestAnimationFrame(step);
-          else done();
-        };
-        requestAnimationFrame(step);
-      });
+      const root = document.scrollingElement ?? document.documentElement;
+      const overflow = (box) => getComputedStyle(box).overflowY;
+      const boxes = [];
+      for (let box = el.parentElement; box && box !== document.documentElement; box = box.parentElement) {
+        // A body scrolls the whole page unless <html> sets an overflow of its own.
+        const isPage = box === root || (box === document.body && overflow(document.documentElement) === 'visible');
+        if (!isPage && box.scrollHeight > box.clientHeight && /auto|scroll/.test(overflow(box))) boxes.unshift(box);
+      }
+      boxes.unshift(root);
+      for (const [i, box] of boxes.entries()) {
+        const view = box === root ? { top: 0, height: innerHeight } : box.getBoundingClientRect();
+        const aim = (boxes[i + 1] ?? el).getBoundingClientRect();
+        const from = box.scrollTop;
+        const room = box.scrollHeight - box.clientHeight - from;
+        const by = Math.max(-from, Math.min(room, aim.top + aim.height / 2 - view.top - view.height / 2));
+        if (Math.abs(by) < 1) continue;
+        const ms = Math.min(1800, 500 + Math.abs(by) * 0.8);
+        const start = performance.now();
+        await new Promise((done) => {
+          const step = (now) => {
+            const t = Math.min(1, Math.max(0, (now - start) / ms));
+            box.scrollTo({ top: from + by * (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2), behavior: 'instant' });
+            if (t < 1) requestAnimationFrame(step);
+            else done();
+          };
+          requestAnimationFrame(step);
+        });
+      }
     });
   const type = async (field, text) => {
     await field.click();
@@ -55,9 +62,9 @@ async (page) => {
   // Sign in here when the app needs it, before the recording starts.
   await page.goto('http://127.0.0.1:<port>/<starting route>');
   await page.screencast.start({ path: '<shotsDir>/clean-pass.webm', size, fps: 30 });
-  await page.screencast.showActions({ cursor: 'pointer', duration: 500, style: { title: 'display: none' } });
   const started = Date.now();
   try {
+    await page.screencast.showActions({ cursor: 'pointer', duration: 500, style: { title: 'display: none' } });
     await pause(700);
 
     // The feature's own steps. These are examples.
