@@ -68,6 +68,15 @@ export class CopilotPatchError extends Error {
  * through the end of the second, both inclusive.
  */
 
+// Cuts the Codex-only model routing: GPT families, picked with `list_agent_models`.
+/** @type {Patch} */
+const DROP_AGENT_MODELS = {
+  from: '## Agent models on Codex\n',
+  to: 'says which ones fell back, or ran in this session, and why.\n\n',
+  replace: '',
+};
+const CODEX_MODELS = ['list_agent_models', 'the newest Luna', 'the newest Terra', 'Agent models on'];
+
 /** @type {Record<string, {patches?: Patch[], forbid?: string[], dropRefs?: string[]}>} */
 const SKILL_PATCHES = {
   task: {
@@ -77,10 +86,38 @@ const SKILL_PATCHES = {
         find: "- `--jev` — record the judgement layer's answers at fixed points into the closing report. Record-only, default off, and off without `TYPESAFE_API_KEY`. `--dry-run` with it prints each body and destination and sends nothing. Read `references/jev.md` in this skill's directory and follow it.\n",
         replace: '',
       },
+      DROP_AGENT_MODELS,
+      { find: ' On Codex, step 3 always does this, with or without the flag.', replace: '' },
+      { find: ' **On Codex, the verifier runs on the newest Terra.**', replace: '' },
+      {
+        from: '- **On Codex:** always as under `--sub`',
+        to: "the verifier's replies from, when there is one.\n",
+        replace: '',
+      },
+      {
+        from: ' On Codex, keep the finisher for this too',
+        to: 'a message to the same finisher starts `$pr`.',
+        replace: '',
+      },
     ],
-    forbid: ['--jev', 'TYPESAFE_API_KEY', '`noul`', 'jev.md'],
+    forbid: ['--jev', 'TYPESAFE_API_KEY', '`noul`', 'jev.md', ...CODEX_MODELS],
     // Reference files left out of the Copilot build.
     dropRefs: ['jev.md'],
+  },
+  verify: {
+    patches: [DROP_AGENT_MODELS, { find: ' **On Codex, the\n   verifier runs on the newest Terra.**', replace: '' }],
+    forbid: CODEX_MODELS,
+  },
+  docs: {
+    patches: [
+      DROP_AGENT_MODELS,
+      {
+        from: ' **On Codex, audit each doc in its own fresh read-only subagent,**',
+        to: 'This session decides each finding and makes the edits.',
+        replace: '',
+      },
+    ],
+    forbid: CODEX_MODELS,
   },
   manage: {
     patches: [

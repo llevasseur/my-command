@@ -63,9 +63,10 @@ Read this instead of guessing a path. Every path below is real; nothing else is.
   it. Three surfaces place them: `install-personal.sh` symlinks them, the
   npx wizard's `installAgents()` copies them on both Claude choices, and the plugin carries
   the folder, which Claude Code finds by itself. Never put an `agents` folder path in
-  `.claude-plugin/plugin.json`, because Claude Code then rejects the whole plugin. Codex installs none — it has no
-  subagent mechanism to read them with, so the spec's table records what each tier would
-  resolve to there rather than writing a file nothing loads. Invariant 20 gates all of it; see
+  `.claude-plugin/plugin.json`, because Claude Code then rejects the whole plugin. Codex installs none, because it
+  does not read them: a Codex skill that starts an agent writes the role in the brief and names a
+  GPT model family, never a version. The spec's *Codex model families* table decides the family,
+  and `scripts/check-codex-models.mjs` holds the skills to it. Invariant 20 gates the rest; see
   [`docs/specs/subagent-definitions.md`](docs/specs/subagent-definitions.md).
 - `scripts/` — `build-plugin.sh` (regenerates `commands/`), `expand-includes.mjs` (expands
   `src/shared/` snippets in place; `--check` reports drift), `check-commands.sh` (the

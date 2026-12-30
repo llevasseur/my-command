@@ -879,8 +879,8 @@ async function main() {
     if (codexSkillsDir() !== agentsSkillsDir()) reportOpencodeSkills(installOpencodeSkills());
     reportConceptStore();
     // No gates on the Codex path, deliberately. Codex's hook engine is a different
-    // mechanism end to end: opt-in behind a `[features]` flag in ~/.codex/config.toml,
-    // configured as TOML rather than settings.json, and firing PreToolUse for the shell
+    // mechanism end to end: on by default, but configured as TOML or hooks.json
+    // rather than settings.json, and firing PreToolUse for the shell
     // tool only — never for the Read/Edit/Write calls two of these gates judge. These
     // scripts also speak Claude Code's protocol and parse a Claude transcript. A
     // Codex-native port is its own piece of work.

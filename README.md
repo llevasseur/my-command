@@ -71,7 +71,7 @@ skill syntax—for example, `$task -h ...`, `$review -t 42`, or `$mc -t feat/sea
 | `task` | `/task -h fix the typo in the footer` | `--here` / `-h` — work on the **current branch**, no worktree. |
 | `task` | `/task --base release/2.0 backport the auth fix` | `--base <branch>` — branch off `release/2.0` instead of `main`. |
 | `task` | `/task -d wire up the metrics endpoint` | `--draft` / `-d` — open the resulting PR as a **draft**. |
-| `task` | `/task -s add a dark-mode toggle to settings` | `--sub` / `-s` — run the `/clean` + `/pr` stage in **one fresh subagent** instead of inline. Same commands and order; a fresh context for the pair. |
+| `task` | `/task -s add a dark-mode toggle to settings` | `--sub` / `-s` — run the `/clean` + `/pr` stage in **one fresh subagent** instead of inline. Same commands and order; a fresh context for the pair. In Codex, `$task` always does this, so the flag changes nothing. |
 | `task` | `/task -a changelog note this once it works add retry logic to the fetch client` | `--add` / `-a <command> <prompt>` — weave `/changelog` into the run per its prompt, then implement the task. Separate multiple added commands with a comma before each next command. |
 | `god` | `/god add a dark-mode toggle to settings` | Default — the whole `/task` pipeline, then an independent `/review` whose fixes are applied, then `/mc` if `main` moved, wait for CI, `gh pr merge --squash`, and pull the new `main`. Then a separate agent checks the report's claims, the deploy is read from GitHub, and the run's worktree is removed, a T3 Code one included. Merges without asking. |
 | `god` | `/god --auto ship the retry backoff` | `--auto` — don't wait on CI; enable GitHub auto-merge and finish. `--merge`/`--rebase` change the method, `--fix <n>` sets the red-CI repair budget (default 1), `--no-review` skips the `/review`. |
@@ -309,7 +309,9 @@ that delegates names one of them by `subagent_type`, so a dispatch runs the
 definition's role rather than the default agent; without the definitions on the
 device, a named dispatch silently falls back. See
 [Subagent definitions](./docs/specs/subagent-definitions.md). The Codex choice
-places none — Codex has no subagent mechanism.
+places none, because Codex does not read these files. Its skills start their own
+agents instead, and run the smaller jobs on cheaper GPT models. See
+[Codex model families](./docs/specs/subagent-definitions.md#codex-model-families).
 
 **Choice 3 gives opencode the skills; choice 4 gives it the slash commands.**
 opencode discovers skills from `~/.agents/skills` and `~/.claude/skills` for
@@ -505,10 +507,10 @@ thing that says a gate can actually fire. Skip registering them with
 `export MY_COMMAND_HOOKS=0`, or remove the registration with
 `node ~/.claude/my-command/hooks/install-hooks.mjs --uninstall`.
 
-The Codex install deliberately registers nothing. Codex has its own hook engine, but it
-is opt-in behind a `[features]` flag in `~/.codex/config.toml`, configured as TOML rather
-than `settings.json`, and its `PreToolUse` fires for the shell tool alone — never for the
-Read and Edit calls two of these gates judge. A Codex-native port is its own work.
+The Codex install deliberately registers nothing. Codex has its own hook engine, on by
+default, but it is configured as TOML or `hooks.json` rather than `settings.json`, and
+its `PreToolUse` fires for the shell tool alone — never for the Read and Edit calls two
+of these gates judge. A Codex-native port is its own work.
 
 Once set up, pull updates from any session with **`/sync`** — it finds the clone,
 fast-forwards it, and re-links any newly added commands, without hardcoding where

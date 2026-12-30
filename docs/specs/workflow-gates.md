@@ -4,7 +4,7 @@ title: Workflow gates
 description: The PreToolUse and Stop hooks, and the toolkit recoveries, that enforce the workflow rules mechanically instead of relying on an agent recalling them.
 tags: [process, hooks, toolkit, install, guardrails]
 timestamp: 2026-08-04
-updated: 2026-12-23
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -766,8 +766,8 @@ entries.
   fail the command install, since the commands are useful without the gates.
 
 The **Codex install registers nothing, on purpose.** Codex does have a hook engine, but it
-is a different mechanism end to end: opt-in behind a `[features]` flag in
-`~/.codex/config.toml`, configured as TOML or `hooks.json` rather than `settings.json`,
+is stable and on by default (`codex features list` on 0.180.0), but it is a different
+mechanism end to end: configured as TOML or `hooks.json` rather than `settings.json`,
 gated by a per-hook trust review, and firing `PreToolUse` for the shell tool only — never
 for the Read/Edit/Write calls two of these gates judge. These scripts also speak Claude
 Code's protocol (`stop_hook_active`, `{"decision":"block"}` on stdout) and parse a Claude

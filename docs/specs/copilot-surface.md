@@ -4,7 +4,7 @@ title: GitHub Copilot CLI install surface
 description: How the workflows that need no claude-proxy install on GitHub Copilot CLI — skills patched from the Codex ones at install time, custom agents ported from the Claude definitions, the toolkit at ~/.copilot/my-command, and no gates.
 tags: [process, wizard, install, copilot, skills]
 timestamp: 2026-10-15
-updated: 2026-12-21
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -38,6 +38,11 @@ lines are more patch surface than a first version should carry. `ab` and `health
 Two features inside in-scope workflows are dropped for the same reason. `/task` loses `--jev`,
 which is a claude-proxy client. `/manage` loses the `work` and `work:god` delegates and the
 `work on` form, which read the hosted ideas ledger.
+
+The Codex model routing is cut as well, because it picks GPT model families with a Codex tool.
+`/task` and `/verify` name no model for the verifier, `/task` uses the finisher only with
+`--sub`, and `/docs` audits its docs in the session instead of one agent per doc. See
+[Codex model families](subagent-definitions.md#codex-model-families).
 
 ## The build
 

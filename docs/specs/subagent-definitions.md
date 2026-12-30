@@ -4,7 +4,7 @@ title: Subagent definitions
 description: The nine agent definitions in agents/, one per shape of delegation, that every dispatch site names by subagent_type — so a delegate's role is stated once in a file rather than restated in each dispatch prompt.
 tags: [process, commands, agents, install]
 timestamp: 2026-08-22
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -100,24 +100,22 @@ text.
 
 ## The tier table
 
-Claude Code's agent frontmatter `model:` holds **exactly one value**, and Codex
-reads `agents/` not at all — it has no subagent mechanism to read them with. A
-per-runtime file or a generated pair would therefore emit a Codex definition that
-no runtime loads: a second thing to keep in sync with zero consumers. So the tier
-is the single source of truth, stated once per definition in this table, and each
-runtime resolves it:
+Claude Code's agent frontmatter `model:` holds **exactly one value**, so the tier is
+decided once per definition in this table. Codex does not read `agents/`. Its skills
+start their own agents, and [Codex model families](#codex-model-families) says which
+model each one gets.
 
-| Definition | Tier | `model:` | Claude Code | Codex |
-|---|---|---|---|---|
-| `mycommand-delegate` | strong | `inherit` | opus | `gpt-5.6-sol` |
-| `mycommand-reviewer` | strong | `inherit` | opus | `gpt-5.6-sol` |
-| `mycommand-griller` | strong | `inherit` | opus | `gpt-5.6-sol` |
-| `mycommand-finisher` | cheap | `sonnet` | sonnet | `gpt-5.6-luna` |
-| `mycommand-verifier` | strong | `inherit` | opus | `gpt-5.6-sol` |
-| `mycommand-doc-auditor` | cheap | `sonnet` | sonnet | `gpt-5.6-luna` |
-| `mycommand-ab-runner` | strong | `inherit` | opus | `gpt-5.6-sol` |
-| `mycommand-ab-judge` | strong | `inherit` | opus | `gpt-5.6-sol` |
-| `mycommand-grader` | strong | `inherit` | opus | `gpt-5.6-sol` |
+| Definition | Tier | `model:` | Claude Code |
+|---|---|---|---|
+| `mycommand-delegate` | strong | `inherit` | opus |
+| `mycommand-reviewer` | strong | `inherit` | opus |
+| `mycommand-griller` | strong | `inherit` | opus |
+| `mycommand-finisher` | cheap | `sonnet` | sonnet |
+| `mycommand-verifier` | strong | `inherit` | opus |
+| `mycommand-doc-auditor` | cheap | `sonnet` | sonnet |
+| `mycommand-ab-runner` | strong | `inherit` | opus |
+| `mycommand-ab-judge` | strong | `inherit` | opus |
+| `mycommand-grader` | strong | `inherit` | opus |
 
 The `model:` column is what the frontmatter carries, and **invariant 24 asserts
 the two match** — so the table is load-bearing rather than a description of the
@@ -125,15 +123,75 @@ files beside it. `inherit` is how the strong tier is spelled on Claude Code: the
 parent session already runs opus, so inheriting it costs no declaration and keeps
 following the session if that changes.
 
-The Codex column is a mapping, not an install target. `gpt-5.6-sol` and
-`gpt-5.6-luna` are the slugs the Codex CLI actually selects (`~/.codex/config.toml`
-`model =`); sol is the frontier model and luna the lighter one. Nothing writes
-them anywhere today, because Codex has no subagent surface — the column is what a
-Codex-side dispatch would resolve the tier to, and what to write if it grows one.
-
 Copilot CLI takes four of the definitions as custom agents, built at install time with
 `model:` removed, so every tier resolves to the session's model there. See
 [GitHub Copilot CLI install surface](copilot-surface.md).
+
+## Codex model families
+
+Codex has subagents. A session starts one with `spawn_agent`, which takes a `model`.
+The Codex skills use that to run smaller jobs on cheaper GPT models, so a ChatGPT
+allowance lasts longer while coding and review stay on the main thread's model. This is
+the only table of which job uses which family:
+
+| Job | Codex skills | Model |
+|---|---|---|
+| finisher | `$task` | newest Luna |
+| verifier | `$task`, `$verify` | newest Terra |
+| doc auditor | `$docs` | newest Luna |
+| reviewer | `$review` | inherit |
+| density evaluator | `$truncate` | inherit |
+| claim checker | `$task`, `$god`, `$manage`, `$work` | inherit |
+| workflow delegate | `$work`, `$manage`, `$improve` | inherit |
+| griller | `$dev` | inherit |
+| runners and judge | `$ab` | inherit |
+| grader | `$observer` | inherit |
+
+`inherit` means the agent runs on the main thread's model, and so does any job this table
+does not list. The main thread itself does
+the coding and the fixes. `$god`, `$work`, `$manage` and `$dev` name no family: they get
+the finisher and the verifier through the `$task` runs they start.
+
+**A `$task` that is itself a subagent needs room to nest.** `[agents] max_depth` in
+`~/.codex/config.toml` limits how deep agents can start agents. When the limit is too low,
+as it can be under `$work` or `$manage`, the job runs in the session that needed it, on that
+session's model, and the report says so.
+
+**The newest version wins, and no skill names a version.** The skill calls
+`list_agent_models`, which lists the models `spawn_agent` can use now, and takes the
+highest-numbered model of the family. A new release is picked up without an edit here.
+Tested on Codex 0.180.0: with `gpt-6-luna` and `gpt-5.6-luna` both available, a skill that
+said only "newest Luna" spawned `gpt-6-luna`, and the `turn_context` model in
+`~/.codex/sessions` confirmed it. A small `$task` run without `--sub` then put its verifier
+on `gpt-6.1-terra` and its finisher on `gpt-6-luna`, with the main thread on
+`gpt-6.3-astra`. The `$docs` auditors have not had a live run yet.
+
+**The fallback is the main thread's model.** When the family is not listed, or the spawn
+refuses the model, the agent inherits, and the final report says so. The report also names
+the model each agent ran on.
+
+**The spawn inherits no turns.** The brief therefore carries the whole job, role included,
+since Codex installs no definition to carry it.
+
+Codex differs from Claude on purpose in two places:
+
+- **The verifier runs on a smaller model.** Claude keeps it on the strong tier because it
+  judges. On Codex the loop can run 12 rounds, and the allowance is the limit. Its verdict
+  is advisory, and the main thread still decides what to repair.
+- **`$task` always hands `$clean` and `$pr` to one finisher.** Claude does that only with
+  `--sub`. On Codex the main thread is the expensive model, and a skill cannot change its own
+  session's model, so a separate agent is the only way to run the pair on a cheaper one.
+
+`$truncate` stays on the main thread's model because it judges whether each claim
+survived the rewrite. The same holds for the density phase inside `$docs`.
+
+The same skills install for opencode and Copilot CLI, where none of this applies. Each
+skill limits the rule to Codex, and the Copilot build cuts it out.
+
+`scripts/check-codex-models.mjs`, part of `check:commands`, compares this table with the
+skills. It fails when a skill names another family for a job, leaves one out, routes a job
+the table does not list, or names a model version. It compares family names only, so a new
+model release does not break it.
 
 ## Overriding a tier at the dispatch site
 
@@ -173,11 +231,10 @@ commands:
   short names the commands ask for, which is one reason the README gives the wizard
   as the way to install the plugin.
 
-Codex is deliberately untouched. It has no subagent mechanism, so
-`install-codex-personal.sh` and `skills/*/SKILL.md` carry none of this — the same
-call `src/my-command.ts` already makes for hooks, and the same conclusion the
-support-patterns research reached: subagents are a conditional capability rather
-than a universal one.
+The Codex install places none of these files. They are Claude Code definitions, with
+Claude's tool names and models, and Codex does not read them. Codex can start subagents,
+so a Codex skill puts the role in the brief and picks the model from
+[Codex model families](#codex-model-families).
 
 ## The gate
 

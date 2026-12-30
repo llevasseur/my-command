@@ -4,7 +4,7 @@ title: task
 description: Carry a plain-language task from criteria to an open PR — isolated worktree, bootstrap, implement, verify, then clean + PR.
 tags: [command, workflow, git]
 timestamp: 2026-07-15
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -136,7 +136,7 @@ path in the shots folder, where the run opens it, looks, and writes the line. Un
 Step 3 hands the same file to the finisher, so a `shotsUnlabelled` pass in `/pr` starts from
 the verifier's own words.
 
-Delegation is opt-in. Step 3 runs `/clean` then `/pr` inline in the calling session unless
+In Claude Code, delegation is opt-in. Step 3 runs `/clean` then `/pr` inline in the calling session unless
 `--sub` is given, in which case both go to **one** fresh subagent — never one each, so
 `/pr`'s description picks up whatever `/clean` touched without a second handoff. That
 subagent runs on the cheap tier: it reshapes comments under a rule `/clean` already
@@ -150,6 +150,11 @@ implementation's file reads) at the cost of a handoff, which is why [god](god.md
 sets it. The finisher runs those two commands only; `god`'s review is a separate step. Teardown never belongs to the
 subagent: [pr](pr.md) skips it whenever an invoking command owns it — dispatched as a
 subagent and inline alike — and Step 3 removes the worktree itself once the pair returns.
+
+**On Codex, `$task` always uses the finisher,** with or without `--sub`, and runs it on the
+newest Luna. Its verifier runs on the newest Terra, and coding stays on the main thread's
+model. The report names the models used. See
+[Codex model families](../specs/subagent-definitions.md#codex-model-families).
 
 **Criteria can put a check between `/clean` and `/pr`.** It runs once `/clean`'s edits are
 committed, and the PR waits until it passes. It runs again before any later `/pr` in the same
