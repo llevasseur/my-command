@@ -17,6 +17,8 @@ bulleted description derived from the branch's commits and diff. Removes the loc
 worktree at the end only when this session created it **and** no command that invoked
 `/pr` owns its teardown.
 
+In T3, Codex links an opened or updated PR immediately, even from the finisher. It leaves the thread checkout and any borrowed worktree in place.
+
 ## Flags / Parameters
 
 - `--draft` / `-d` — mark the PR as a draft (converts an existing non-draft PR to

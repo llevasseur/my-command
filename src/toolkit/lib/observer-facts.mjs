@@ -311,6 +311,7 @@ export function outcomeOf(e) {
     return { outcome: 'refused, did not run', ...none };
   }
   if (e.isError) return { outcome: 'failed', ...none };
+  if (e.unknownExit) return { outcome: 'exit status unknown', ...none };
   if (e.tool !== 'Bash') return { outcome: 'ok', ...none };
   if (e.input?.run_in_background || /running in (?:the )?background/i.test(e.result.slice(0, 400))) {
     return { outcome: 'started in the background, result comes later', ...none };

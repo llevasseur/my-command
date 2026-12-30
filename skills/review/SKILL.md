@@ -5,6 +5,10 @@ description: Independently review an open pull request, produce actionable feedb
 
 # Review and Apply Feedback
 
+Inside T3 Code, run `my-command-tools section codex-t3-host` before setup. Its workspace, linking and pause rules override the steps and closing turn below. A watch or handoff pauses without `RETURN`. Resume the same run and close only once.
+
+Open each step with `STEP <n>/<N>` and its name, once per entry. Count the top-level numbered steps, including skipped ones in the denominator.
+
 Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-checks` (add it to the `$fb` request, so the invoking workflow checks the claims instead), and optional focus. Resolve the PR with `gh`; never approve, comment on, or merge it.
 
 1. With `--worktree <path>`, the PR's branch is already checked out there and the invoking run owns it: confirm the branch, work by absolute path, create nothing, and tear down nothing. Otherwise, unless valid here mode targets the current branch's PR, fetch and use a fresh existing-branch worktree under `.codex/worktrees/`. Address that checkout by the absolute path the helper reported, copied byte for byte — an existing checkout entered, never a new one requested by name, and never a relative or reconstructed path. A refusal there describes how the worktree was created, so do not retry it and do not reinvent a workaround; work through absolute paths under the reported path instead.
@@ -21,7 +25,7 @@ Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-
    run it in this session, never delegated to a subagent. With no valid finding,
    skip `$fb`.
 4. Let `$fb`/`$task` own commits, cleanup, and the PR update. Tear down the step 1
-   worktree yourself, whether or not feedback ran, unless it came in through
+   worktree yourself, whether or not feedback ran, unless borrowed, T3-owned or supplied through
    `--worktree`.
    - Remove a worktree through the same mechanism that created it. One this
      session merely entered is not owned by the session worktree tool; step back
@@ -29,7 +33,7 @@ Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-
      which re-verifies the branch reached origin — push rather than forcing if it
      refuses. If another live session still holds it, stop and report the path as
      left in place.
-5. Report what was applied, every rejected finding with its reason, and the final
+5. Report what was applied, every rejected finding with its reason, and the reviewer’s actual inherited model, feedback agent models and gaps, and the final
    PR state in a text-only outcome.
 
 Use `my-command-tools state`, `verify`, and worktree operations when available.

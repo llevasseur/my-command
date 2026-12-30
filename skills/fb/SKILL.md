@@ -5,6 +5,12 @@ description: Implement feedback through the task workflow on the current branch 
 
 # Apply Feedback
 
+Inside T3 Code, run `my-command-tools section codex-t3-host` before setup. Its workspace, linking and pause rules override the steps and closing turn below. A watch or handoff pauses without `RETURN`. Resume the same run and close only once.
+
+Open each step with `STEP <n>/<N>` and its name, once per entry. Count the top-level numbered steps, including skipped ones in the denominator.
+
+Announce steps 1/3 (resolve checkout), 2/3 (run task) and 3/3 (report). Preserve all task models, fallback reasons and verification gaps.
+
 Parse `--target <branch>` / `-t <branch>`, `--worktree <path>`, `--no-implement`, and `--defer-checks`, and treat the remaining prompt as task criteria.
 
 - With `--worktree <path>`, the checkout already exists and belongs to whoever
@@ -37,7 +43,7 @@ Parse `--target <branch>` / `-t <branch>`, `--worktree <path>`, `--no-implement`
 - With `--defer-checks`, add it to the `$task` call, which then leaves the claim
   check to the workflow that dispatched this run.
 
-Never create a missing target branch. The `$task` workflow owns implementation, verification, commits, `$clean`, `$pr`, and safe worktree teardown. Report the branch before work and the PR number and URL at completion. `$task` has checked its report's claims, except with `--defer-checks`, when the report says they are not checked yet. Pass its statements on without making them stronger, and take anything added here from a command's output.
+Remove only a checkout this feedback run created, through `worktree end` after confirming clean and pushed. Never create a missing target branch. The `$task` workflow owns implementation, verification, commits, `$clean`, `$pr`, and safe worktree teardown. Report the branch before work and the PR number and URL at completion. `$task` has checked its report's claims, except with `--defer-checks`, when the report says they are not checked yet. Pass its statements on without making them stronger, and take anything added here from a command's output.
 
 ## Closing turn
 

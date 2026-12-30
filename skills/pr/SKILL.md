@@ -5,6 +5,10 @@ description: Create or update the current branch's pull request with a concise, 
 
 # Pull Request
 
+Inside T3 Code, run `my-command-tools section codex-t3-host` before setup. Its workspace, linking and pause rules override the steps and closing turn below. A watch or handoff pauses without `RETURN`. Resume the same run and close only once.
+
+Open each step with `STEP <n>/<N>` and its name, once per entry. Count the top-level numbered steps, including skipped ones in the denominator.
+
 Parse `--draft` / `-d`, `--base <branch>`, and `--spec <dir>`; treat remaining text as optional title or context.
 
 `--base` is the branch a new PR targets, handed to `my-command-tools pr`, and the
@@ -111,7 +115,7 @@ open.
    - The verb measures the body it is handed and returns `bodyWarnings` when it is
      over budget or carries no bullets. It warns; it never refuses.
 4. Do not create commits. If the owning workflow asks this skill not to tear down
-   its worktree, leave it intact. Otherwise remove a linked worktree only after
+   its worktree, leave it intact. Keep borrowed and T3-owned paths. Otherwise remove a linked worktree only after
    confirming it is clean and its HEAD exists on the remote branch.
    - Remove a worktree through the same mechanism that created it. One this
      session merely entered is not owned by the session worktree tool; step back

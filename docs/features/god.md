@@ -19,6 +19,8 @@ branch into the local checkout. Before it reports, a separate agent checks the r
 claims and a script reads the deploy. Designed to run unattended —
 invoking it is standing permission to merge this run's own PR.
 
+A T3 watch or worktree handoff pauses Codex `$god` without a return marker. On wake it checks the PR head and CI again, then ends the watch before closing once. The report includes agent models, fallbacks and verification gaps. A fresh grader can check Codex call results across the pause.
+
 ## Flags / Parameters
 
 Forwarded to `/task` untouched:

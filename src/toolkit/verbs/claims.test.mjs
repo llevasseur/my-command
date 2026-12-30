@@ -16,7 +16,13 @@ const STACKED = 'e1d2e3f400000009e';
 let root;
 /** @type {string} */
 let draft;
-const NAMES = ['CLAUDE_CONFIG_DIR', 'MY_COMMAND_CLAIMS_ROOT', 'CLAUDE_CODE_SESSION_ID'];
+const NAMES = [
+  'CODEX_THREAD_ID',
+  'CODEX_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'MY_COMMAND_CLAIMS_ROOT',
+  'CLAUDE_CODE_SESSION_ID',
+];
 const saved = NAMES.map((name) => [name, process.env[name]]);
 
 /** @param {string} agents @param {string} id @param {Transcript} t @param {Record<string, unknown>} meta */
@@ -26,6 +32,7 @@ function writeAgent(agents, id, t, meta) {
 }
 
 before(() => {
+  delete process.env.CODEX_THREAD_ID;
   root = mkdtempSync(join(tmpdir(), 'claims-'));
   process.env.CLAUDE_CONFIG_DIR = join(root, 'claude');
   process.env.MY_COMMAND_CLAIMS_ROOT = join(root, 'claims');
@@ -167,4 +174,89 @@ test('end deletes the folder record made, and nothing else', () => {
   assert.ok(!existsSync(dir));
   assert.throws(() => claims('end', { dir: join(root, 'claude') }), /not a folder/);
   assert.ok(existsSync(join(root, 'claude')));
+});
+
+test('Codex follows the current invocation through a watch, including only linked children', () => {
+  const dir = join(root, 'sessions', '2026', '12', '30');
+  mkdirSync(dir, { recursive: true });
+  process.env.CODEX_HOME = root;
+  process.env.CODEX_THREAD_ID = SESSION;
+  delete process.env.CLAUDE_CODE_SESSION_ID;
+  /** @param {string} id @param {unknown[]} items @param {string} [parent] */
+  function rollout(id, items, parent) {
+    const meta = {
+      type: 'session_meta',
+      payload: {
+        id,
+        parent_thread_id: parent,
+        agent_path: id === UNIT ? '/root/unit' : '/root/finisher',
+        source: { subagent: { thread_spawn: { parent_thread_id: parent } } },
+      },
+    };
+    writeFileSync(
+      join(dir, `rollout-date-${id}.jsonl`),
+      [meta, ...items.map((payload) => ({ type: 'response_item', payload }))]
+        .map((row) => JSON.stringify(row))
+        .join('\n'),
+    );
+  }
+  /** @param {string} text */
+  const user = (text) => ({ type: 'message', role: 'user', content: [{ type: 'input_text', text }] });
+  /** @param {string} name @param {string} cmd @param {string} output */
+  const pair = (name, cmd, output) => [
+    { type: 'function_call', name, call_id: cmd, arguments: JSON.stringify({ cmd }) },
+    { type: 'function_call_output', call_id: cmd, output },
+  ];
+  try {
+    assert.throws(() => claims('record', { report: draft }), /missing or ambiguous Codex/);
+    rollout(SESSION, [user('$god empty')]);
+    assert.throws(() => claims('record', { report: draft }), /no Codex tool results/);
+    rollout(SESSION, [
+      user('$god old'),
+      ...pair('exec_command', 'old', 'stale proof'),
+      user('[$god](file:///skills/god/SKILL.md) ship'),
+      ...pair('delegate_task', 'delegate', '{"taskId":"task1"}'),
+      ...pair('exec_command', 'head .env', 'Process running with session ID 81'),
+      { type: 'function_call', name: 'write_stdin', call_id: 'poll', arguments: '{"session_id":81}' },
+      { type: 'function_call_output', call_id: 'poll', output: 'private-value' },
+      { type: 'custom_tool_call', name: 'exec', call_id: 'begin', input: 'run tests' },
+      { type: 'custom_tool_call_output', call_id: 'begin', output: 'Script running with cell ID 92' },
+      { type: 'function_call', name: 'wait', call_id: 'resume', arguments: '{"cell_id":"92"}' },
+      { type: 'function_call_output', call_id: 'resume', output: 'continued tests passed' },
+      ...pair('exec_command', 'pnpm test', 'Process exited with code 1\npre-wake failure'),
+      ...pair('spawn_agent', 'spawn', JSON.stringify({ agent_id: UNIT })),
+      ...pair('spawn_agent', 'named', JSON.stringify({ task_name: '/root/finisher' })),
+      ...pair('spawn_agent', 'other', JSON.stringify({ agent_id: STACKED })),
+      ...pair('watch_pull_request', 'watch', 'watching'),
+      { type: 'message', role: 'assistant', content: [{ text: 'fabricated success' }] },
+      user('Update on pull request #41 (checks passed)'),
+      ...pair('exec_command', 'cat .env', 'private-value'),
+      { type: 'custom_tool_call', name: 'exec', call_id: 'check', input: 'read CI' },
+      { type: 'custom_tool_call_output', call_id: 'check', output: 'exact head passed API_KEY=abcdefghijk' },
+      { type: 'function_call', name: 'exec_command', call_id: 'unfinished', arguments: '{}' },
+    ]);
+    rollout(UNIT, [user('verify'), ...pair('exec_command', 'node --test', 'child proof')], SESSION);
+    rollout(REVIEWER, [...pair('exec_command', 'git push', 'finisher proof')], SESSION);
+    rollout(STACKED, [...pair('exec_command', 'wrong', 'unrelated proof')], REVIEWER);
+    const made = claims('record', { report: draft });
+    const record = file(made, 'record.md');
+    assert.match(record, /delegated evidence unavailable/);
+    assert.match(record, /wait .*\n[^\n]*ok: continued tests passed/);
+    assert.match(record, /pre-wake failure/);
+    assert.match(record, /failed/);
+    assert.match(record, /exact head passed/);
+    assert.match(record, /child proof/);
+    assert.match(record, /finisher proof/);
+    assert.match(record, /exit status unknown/);
+    assert.match(record, /no result recorded/);
+    assert.match(record, /unconfirmed Codex session/);
+    assert.doesNotMatch(
+      record + file(made, 'full-main.md'),
+      /unrelated proof|stale proof|fabricated success|private-value|abcdefghijk/,
+    );
+    claims('end', { dir: made.dir });
+  } finally {
+    delete process.env.CODEX_THREAD_ID;
+    process.env.CLAUDE_CODE_SESSION_ID = SESSION;
+  }
 });

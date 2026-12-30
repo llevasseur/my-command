@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { evidenceOnly, numbersIn, renderDraft, renderRecord } from '../lib/claim-record.mjs';
+import { codexClaims } from '../lib/codex-claims.mjs';
 import { str } from '../lib/flags.mjs';
 import { recordOrEmpty } from '../lib/json.mjs';
 import { renderFull } from '../lib/observer-facts.mjs';
@@ -30,7 +31,9 @@ record  Make a folder with the numbered draft, a record of what the run's calls 
   --report    The draft report. The run is found by the call that wrote this file, in this
               session or one of its agents. A draft kept in ~/.my-command/claims/ is removed
               once the folder holds it.
-  --session   Read this run instead, up to its return.
+  --session   Read a Claude run instead, up to its return.
+  With CODEX_THREAD_ID and no Claude session, --report reads this workflow and
+  its spawned agents from Codex sessions under CODEX_HOME (default ~/.codex).
   --unit      Check a run this session dispatched: its final message is the draft. Takes the
               agent's id, or text that only its brief holds.
 end     Delete the folder \`record\` made.`;
@@ -111,15 +114,8 @@ function unitOf(given) {
   return found[0].file;
 }
 
-/** @param {import('../cli.mjs').Ctx} ctx */
-function record(ctx) {
-  const unit = str(ctx.flags.unit);
-  const given = str(ctx.flags.report);
-  const session = str(ctx.flags.session);
-  if (Boolean(unit) === Boolean(given)) throw new UsageError('pass one of --report <file> or --unit <agent>');
-  const draftPath = given ? resolve(ctx.cwd, given) : '';
-  if (draftPath && !existsSync(draftPath)) throw new ToolkitError(`no draft at ${draftPath}`);
-
+/** @param {string} draftPath @param {string|undefined} session @param {string|undefined} unit */
+function claudeClaims(draftPath, session, unit) {
   const file = unit ? unitOf(unit) : session ? locate(session) : writerOf(draftPath);
   const whole = load(file.path);
   const runs = findRuns(whole, file.path, file.isAgent);
@@ -132,11 +128,6 @@ function record(ctx) {
   const until = session && start ? findEnd(whole, start, runs).line : whole.lines;
   const transcript = { ...whole, events: whole.events.filter((e) => e.line >= from && e.line <= until) };
   const endTime = session ? transcript.events[transcript.events.length - 1]?.at : undefined;
-
-  const draft = draftPath
-    ? redact(readFileSync(draftPath, 'utf8'))
-    : (transcript.events.filter((e) => e.kind === 'say').pop()?.text ?? '');
-  if (!draft.trim()) throw new ToolkitError('there is no report to check', { transcript: file.path });
 
   const calls = new Set(transcript.events.flatMap((e) => (e.kind === 'call' && e.id ? [e.id] : [])));
   const self = { id: file.id, type: 'the run itself', model: '', description: '', parent: '', startedAt: '' };
@@ -151,25 +142,52 @@ function record(ctx) {
   ].map((agent, i) => evidenceOnly(agent, i === 0 && !file.isAgent));
 
   const asked = [start?.text ?? '', start?.args ?? ''].filter((t, i) => t && !(i && start?.text.includes(t)));
-  const dir = join(root(), `check-${file.id.slice(0, 12)}-${Date.now().toString(36)}`);
+  return {
+    agents,
+    request: asked.join('\n\n'),
+    cwd: whole.cwd,
+    id: file.id,
+    gaps: [],
+    final: transcript.events.filter((e) => e.kind === 'say').pop()?.text,
+  };
+}
+
+/** @param {import('../cli.mjs').Ctx} ctx */
+function record(ctx) {
+  const unit = str(ctx.flags.unit);
+  const given = str(ctx.flags.report);
+  const session = str(ctx.flags.session);
+  if (Boolean(unit) === Boolean(given)) throw new UsageError('pass one of --report <file> or --unit <agent>');
+  const draftPath = given ? resolve(ctx.cwd, given) : '';
+  if (draftPath && !existsSync(draftPath)) throw new ToolkitError(`no draft at ${draftPath}`);
+
+  const thread = process.env.CODEX_THREAD_ID;
+  const codex = thread && !session && !process.env.CLAUDE_CODE_SESSION_ID;
+  if (unit && codex) throw new ToolkitError('Codex claims need a draft through --report');
+  const source = codex ? codexClaims(thread) : claudeClaims(draftPath, session, unit);
+  const { agents, request, cwd, id, gaps } = source;
+  const draft = draftPath ? redact(readFileSync(draftPath, 'utf8')) : source.final;
+  if (!draft?.trim()) throw new ToolkitError('there is no report to check');
+  const dir = join(root(), `check-${id.slice(0, 12)}-${Date.now().toString(36)}`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const rules = readFileSync(join(SECTIONS_DIR, 'claim-rules.md'), 'utf8').replace(/^<!--.*-->\n/, '');
   const full = agents.map((agent) => ({ key: agent.key, ...renderFull(agent) }));
-  const text = renderRecord(agents, new Map(full.map((f) => [f.key, f.at])), asked.join('\n\n'), BUDGET);
+  const text = renderRecord(agents, new Map(full.map((f) => [f.key, f.at])), request, BUDGET);
   writeFileSync(join(dir, 'README.md'), README);
   writeFileSync(join(dir, 'grading-rules.md'), rules);
   writeFileSync(join(dir, 'draft.md'), renderDraft(draft, numbersIn(draft, agents, draftPath)));
-  writeFileSync(join(dir, 'record.md'), text);
+  writeFileSync(join(dir, 'record.md'), [...gaps, text].join('\n'));
   for (const f of full) writeFileSync(join(dir, `full-${f.key}.md`), f.text);
   // A draft left behind would refuse the next run's `Write` to the same name.
   if (draftPath && realpathSync(dirname(draftPath)) === realpathSync(root())) rmSync(draftPath);
 
   return {
     dir,
-    draft: draftPath || `the final message of agent ${file.id}`,
+    draft: draftPath || `the final message of agent ${id}`,
     agents: agents.map((a) => `${a.key} (${a.type})`),
+    gaps,
     recordChars: text.length,
-    brief: `Grade: check the claims in a draft report. Folder: ${dir}. Repo: ${whole.cwd || ctx.cwd}. Read README.md, grading-rules.md, draft.md and record.md there, all in your first turn, then follow grading-rules.md.`,
+    brief: `Grade: check the claims in a draft report. Folder: ${dir}. Repo: ${cwd || ctx.cwd}. Read README.md, grading-rules.md, draft.md and record.md there, all in your first turn, then follow grading-rules.md.`,
   };
 }
 

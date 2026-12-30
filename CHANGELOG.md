@@ -9,6 +9,8 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Fixed
 
+- **Codex `$god` resumes in T3 without closing twice.** It checks the current PR head after a wake, keeps borrowed worktrees, and reports agent models and verification gaps. The independent grader can use Codex run records. Playwright scratch stays outside the checkout.
+
 - **`$cp` on Codex starts a new thread inside T3 Code.** It only copied to the clipboard before, while `/cp` on Claude Code already started a thread. The new thread keeps your current model. Use `--clip` to copy instead. See [cp](docs/features/cp.md).
 
 ### Changed
