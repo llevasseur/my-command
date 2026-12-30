@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { isWrongIdentity, ownerToken } from './gh.mjs';
 import { run as exec } from './proc.mjs';
 import {
@@ -68,7 +68,7 @@ export function prArtifactExtension(gh = (args) => exec('gh', args)) {
 /**
  * @typedef {object} ArtifactPlan
  * @property {{name: string, path: string}[]} files  The screenshots, in document order.
- * @property {{name: string, path: string} | null} recording  The run's last recording.
+ * @property {{name: string, path: string} | null} recording  The clean pass, when the run was green and has one.
  * @property {{name: string, path: string}[]} unlabelled  Files no record describes.
  * @property {string[]} runs         The run the images came from, as a comment marker names it.
  * @property {string[]} leftOut      Other recorded runs whose images this document does not carry.
@@ -82,11 +82,17 @@ export function prArtifactExtension(gh = (args) => exec('gh', args)) {
  * @property {string} [warning]
  */
 
-/** The last recording in a run directory, or null. @param {string} dir @param {string} run */
-function lastRecording(dir, run) {
+/** The verifier's one video of the whole feature, which it saves once a round is green. */
+const CLEAN_PASS = 'clean-pass';
+
+/** The clean pass recording in a run directory, or null. @param {string} dir @param {string} run */
+function cleanPass(dir, run) {
   if (!existsSync(dir)) return null;
   const found = readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && VIDEO_EXT.has(extname(entry.name).toLowerCase()))
+    .filter((entry) => {
+      const ext = extname(entry.name);
+      return entry.isFile() && VIDEO_EXT.has(ext.toLowerCase()) && basename(entry.name, ext) === CLEAN_PASS;
+    })
     .map((entry) => ({ name: entry.name, path: join(dir, entry.name), at: statSync(join(dir, entry.name)).mtimeMs }))
     .sort((a, b) => b.at - a.at || b.name.localeCompare(a.name))[0];
   return found ? { name: run ? `${run}/${found.name}` : found.name, path: found.path } : null;
@@ -123,7 +129,7 @@ export function artifactPlan(cwd, branch) {
   const dir = source.run ? join(keepDirFor(cwd, branch), source.run) : '';
   /** @type {string[]} */
   const warnings = [];
-  let recording = dir ? lastRecording(dir, source.run) : null;
+  let recording = dir && source.record.verdict === 'green' ? cleanPass(dir, source.run) : null;
   if (recording && statSync(recording.path).size > VIDEO_LIMIT_BYTES) {
     warnings.push(`${recording.name} is over GitHub's 100 MB video limit, so it was left out`);
     recording = null;

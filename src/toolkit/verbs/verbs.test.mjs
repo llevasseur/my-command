@@ -11,6 +11,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -955,7 +956,7 @@ if (args[0] === 'extension') {
   let reason = '';
   for (const [i, path] of after('--attach').entries()) {
     const url = 'https://github.com/user-attachments/assets/v' + versions.length + '-' + i;
-    if (!path.endsWith('.mp4')) body = body.replaceAll('](' + path + ')', '](' + url + ')');
+    if (!/\\.(mp4|webm)$/.test(path)) body = body.replaceAll('](' + path + ')', '](' + url + ')');
     else if (options.videoRejected) reason = 'video too large';
     else body = body.replace(new RegExp('!\\\\[[^\\\\]]*\\\\]\\\\(' + path + '\\\\)'), url);
   }
@@ -1147,14 +1148,14 @@ test('pr adds nothing when the previous description had no assets', () => {
  * A branch with screenshots and a recorded verdict, which is what `pr` gates on. Each shot
  * gets a read-back note unless `notes` says otherwise.
  * @param {string} dir @param {string} tier @param {string[]} names
- * @param {{notes?: string[] | false, gaps?: string[]}} [extra]
+ * @param {{notes?: string[] | false, gaps?: string[], verdict?: string}} [extra]
  */
 function captured(dir, tier, names, extra = {}) {
   const shots = join(dir, '.my-command', 'shots');
   mkdirSync(shots, { recursive: true });
   names.map((name) => writeFileSync(join(shots, name), `pixels for ${name}`));
   /** @type {Record<string, string | true | string[]>} */
-  const flags = { tier, verdict: 'red', rounds: '2' };
+  const flags = { tier, verdict: extra.verdict ?? 'red', rounds: '2' };
   if (extra.notes !== false) {
     flags.shot =
       extra.notes ?? names.map((name) => `${name} | View of ${name.replace(/\.png$/, '')} | It shows ${name}.`);
@@ -2931,12 +2932,12 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
     const verified = withNotes(repo);
     const shots = join(dir, '.my-command', 'shots');
     mkdirSync(shots, { recursive: true });
-    writeFileSync(join(shots, 'home-round-2.mp4'), 'frames');
+    writeFileSync(join(shots, 'clean-pass.mp4'), 'frames');
     for (const name of ['home-before.png', 'home-after.png']) writeFileSync(join(shots, name), name);
     shotsVerb(
       ctx(dir, ['record'], {
         tier: 't3-preview',
-        verdict: 'red',
+        verdict: 'green',
         rounds: '2',
         shot: ['home-before.png | Old home | The old copy.', 'home-after.png | New home | The new copy.'],
         gap: 'Checkout was not reached.',
@@ -2951,7 +2952,7 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
       count: 2,
       via: 'artifact',
       tier: 't3-preview',
-      verdict: 'red',
+      verdict: 'green',
       artifact: `${openPr({}).url}/artifacts/3`,
       commit: verified,
       status: 'created',
@@ -2963,7 +2964,7 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
     assert.equal(versions().length, 1);
     const [{ body, commit }] = versions();
     assert.equal(commit, verified);
-    assert.match(body, new RegExp(`^\\| \`red\` \\| \`t3-preview\` \\| 2 \\| ${verified} \\|$`, 'm'));
+    assert.match(body, new RegExp(`^\\| \`green\` \\| \`t3-preview\` \\| 2 \\| ${verified} \\|$`, 'm'));
     assert.match(body, /^- \*\*console\*\*: TypeError on load \(cause not established\)$/m);
     assert.match(
       body,
@@ -2974,7 +2975,7 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
     assert.doesNotMatch(calls(), /^pr comment/m);
     const edits = calls().match(LINE);
     assert.equal(edits?.length, 1);
-    assert.match(edits?.[0] ?? '', /`red` on the `t3-preview` tier after 2 rounds at commit [0-9a-f]{7}\. \[/);
+    assert.match(edits?.[0] ?? '', /`green` on the `t3-preview` tier after 2 rounds at commit [0-9a-f]{7}\. \[/);
   } finally {
     restore();
   }
@@ -3136,14 +3137,58 @@ test('pr uses the comment for a record that names no commit', () => {
   }
 });
 
+test('pr publishes the clean pass and no other video, whichever is newest', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, restore } = repo;
+  try {
+    withNotes(repo);
+    const shots = join(dir, '.my-command', 'shots');
+    mkdirSync(shots, { recursive: true });
+    writeFileSync(join(shots, 'clean-pass.webm'), 'the whole feature');
+    utimesSync(join(shots, 'clean-pass.webm'), 1, 1);
+    writeFileSync(join(shots, 'home-round-3.webm'), 'a re-check');
+    captured(dir, 'playwright', ['home.png'], { verdict: 'green' });
+
+    assert.equal(shotsOf(runPr(dir)).recording, 'published');
+    assert.match(calls(), /--attach \S*clean-pass\.webm/);
+    assert.doesNotMatch(calls(), /home-round-3/);
+    assert.match(versions()[0].body, /## Recording\n\nhttps:/);
+  } finally {
+    restore();
+  }
+});
+
+for (const [why, video, verdict] of [
+  ['a green run holds only another video', 'home-round-1.webm', 'green'],
+  ['the run did not end green', 'clean-pass.webm', 'red'],
+]) {
+  test(`pr publishes the screenshots with no recording when ${why}`, () => {
+    const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+    const { dir, versions, restore } = repo;
+    try {
+      withNotes(repo);
+      const shots = join(dir, '.my-command', 'shots');
+      mkdirSync(shots, { recursive: true });
+      writeFileSync(join(shots, video), 'frames');
+      captured(dir, 'playwright', ['home.png'], { verdict });
+      const report = shotsOf(runPr(dir));
+      assert.equal(report.rendered, 1);
+      assert.equal('recording' in report, false);
+      assert.doesNotMatch(versions()[0].body, /## Recording/);
+    } finally {
+      restore();
+    }
+  });
+}
+
 test('pr leaves no local path in the artifact when GitHub refuses the recording', () => {
   const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true, videoRejected: true });
   const { dir, versions, restore } = repo;
   try {
     withNotes(repo);
     mkdirSync(join(dir, '.my-command', 'shots'), { recursive: true });
-    writeFileSync(join(dir, '.my-command', 'shots', 'home-round-1.mp4'), 'frames');
-    captured(dir, 'playwright', ['home.png']);
+    writeFileSync(join(dir, '.my-command', 'shots', 'clean-pass.mp4'), 'frames');
+    captured(dir, 'playwright', ['home.png'], { verdict: 'green' });
     const r = runPr(dir);
     assert.equal(shotsOf(r).recording, 'failed');
     assert.equal(shotsOf(r).rendered, 1);
@@ -3350,8 +3395,8 @@ test('pr reports a recording path it could not take out, and tries again on the 
   try {
     withNotes(repo);
     mkdirSync(join(dir, '.my-command', 'shots'), { recursive: true });
-    writeFileSync(join(dir, '.my-command', 'shots', 'home-round-1.mp4'), 'frames');
-    captured(dir, 'playwright', ['home.png']);
+    writeFileSync(join(dir, '.my-command', 'shots', 'clean-pass.mp4'), 'frames');
+    captured(dir, 'playwright', ['home.png'], { verdict: 'green' });
     const { shotsWarning } = /** @type {{shotsWarning: string}} */ (runPr(dir));
     assert.match(shotsWarning, /local path is still in the artifact, run `pr` again: gh: HTTP 500/);
     assert.match(versions()[0].body, /\.mp4\)/);

@@ -53,6 +53,14 @@ test('the CLI prints the section as plain text by default', () => {
   assert.match(out, /^### Running inside T3 Code/);
 });
 
+test('the clean pass script is one bare function expression, which is all `run-code` accepts', () => {
+  const script = String(run(ctx(['clean-pass'])).text).match(/```js\n([\s\S]*?)\n```/)?.[1] ?? '';
+  // `playwright-cli run-code` wraps the file in parentheses, so a trailing semicolon breaks it.
+  const pass = new Function(`return (${script}\n)`)();
+  assert.equal(typeof pass, 'function');
+  assert.equal(pass.length, 1);
+});
+
 test('every section a command names exists', () => {
   const dir = join(ROOT, 'src', 'commands');
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {

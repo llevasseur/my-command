@@ -87,7 +87,7 @@ export const PROVENANCES = ['regression', 'pre-existing'];
 /** What counts as an image worth embedding. */
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif']);
 
-/** What counts as a recording of a round. Only the artifact carries one; see `pr-artifact.mjs`. */
+/** What counts as a recording. Only the artifact carries one; see `pr-artifact.mjs`. */
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm']);
 
 /** How many images a grid row carries before it wraps. */

@@ -31,7 +31,7 @@ its definition, which every Claude install already copies.
 | Dispatching units | `Agent` with `subagent_type` | unchanged; `delegate_task` only when the user asks for another provider or a background unit |
 | A fresh worktree | `worktree begin` under `.claude/worktrees/` | the thread's own T3 worktree, adopted with `worktree begin --adopt`; `--mc-worktree` opts out |
 | `/cp` | composes and copies to the clipboard | composes and starts it in a new thread with `create_threads`; `--clip` opts out |
-| `/verify`'s browser | `playwright-cli` | T3's preview browser, tier `t3-preview`, with an MP4 per round |
+| `/verify`'s browser | `playwright-cli` | T3's preview browser, tier `t3-preview`; the clean pass video is still played by `playwright-cli` when the device has it |
 
 "The thread's run" is the command the user typed into a T3 thread plus everything it invokes
 inline with `Skill`. A subagent is not woken by T3 and cannot move its thread, so a run dispatched
@@ -80,13 +80,13 @@ about it instead of promising they stay gone.
 Two designs were compared, after driving T3's preview browser against a page served on a local
 port: `preview_open` with an `environment-port` target, `preview_act` and `preview_wait_for` by
 CSS selector, `preview_snapshot` for the accessibility tree, console and network log, a saved
-PNG, and `preview_recording_start`/`stop` for an MP4.
+PNG, and `preview_recording_start`/`stop` for a video.
 
 - **Hand off the browser only.** `mycommand-verifier` keeps its contract, its single spawn, its
   verdict vocabulary and its read-back rules, and drives T3's browser instead of
   `playwright-cli`. Its screenshots go into the same `shotsDir`, and `shots record --tier
-  t3-preview` makes them publishable on the PR the same way `playwright` ones are, with the last
-  round's MP4 beside them. The cost is
+  t3-preview` makes them publishable on the PR the same way `playwright` ones are, with the
+  clean pass recording beside them. The cost is
   small: a tier name, eight tools in the verifier's list, and copying T3's PNG and MP4 out of
   T3's own data directory.
 - **Replace the loop.** The parent run drives the preview tools itself. That loses the separate
@@ -95,10 +95,9 @@ PNG, and `preview_recording_start`/`stop` for an MP4.
   watches the browser in the thread's panel, and the hand-off design keeps that gain, since the
   verifier's tab belongs to the same thread.
 
-The hand-off design is implemented. Two things are not yet proven. One is whether a subagent can
+The hand-off design is implemented. One thing is not yet proven: whether a subagent can
 load the preview tools through `ToolSearch` when its definition lists them. The verifier falls
-back to `playwright-cli`, then `http`, when they do not load. The other is whether `/pr` should
-also attach the MP4. It does not today.
+back to `playwright-cli`, then `http`, when they do not load.
 
 ## Copilot CLI under T3 Code
 

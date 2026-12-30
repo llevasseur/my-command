@@ -61,8 +61,8 @@ open.
      `verification`, and so does an `http` run whose recorded evidence images the
      verifier read back. It holds the verdict, tier, rounds and commit, the
      recorded failures, each screenshot under a bold label with one sentence on
-     what it proves, "What these shots do not prove", and the run's last
-     recording when it has one. An `http` caption says the images were rendered
+     what it proves, "What these shots do not prove", and the verifier's clean
+     pass video when a green run has one. An `http` caption says the images were rendered
      from recorded HTTP exchanges and were not loaded in a browser; an `http`
      run with no read-back publishes nothing. The version is tied to the commit
      that was verified, which can be older than the PR head. The gate is the
