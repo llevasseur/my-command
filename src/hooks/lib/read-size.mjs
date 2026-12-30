@@ -1,6 +1,6 @@
 // How much file text a call is about to put into a subagent's context, counted from disk before it
 // runs. Covers `Read` and the shell commands that print a file. A command whose output cannot be
-// worked out this way, such as a `grep` or a file piped into another program, is not judged.
+// worked out this way is not judged.
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { pipelines, stageWords } from './bash-shapes.mjs';
@@ -11,7 +11,7 @@ export const MAX_FILE_BYTES = 12_000;
 /** Bytes one shell call may print from several files that each fit on their own. */
 export const MAX_CALL_BYTES = 24_000;
 
-/** Above this a file is not opened to count a slice of it; the hook runs before every call. */
+/** Above this a file is not opened to count a slice of it. */
 const MAX_COUNTED_BYTES = 5_000_000;
 
 /** Files `Read` renders rather than returning as text, so their size on disk says nothing. */
@@ -54,7 +54,7 @@ function sizeOf(path) {
 function bytesIn(path, ranges) {
   const size = sizeOf(path);
   if (size === null || size > MAX_COUNTED_BYTES) return null;
-  // Nothing in it can be over the limit, so there is nothing to count.
+  // No slice of a file this small can be over the limit.
   if (size <= MAX_FILE_BYTES) return size;
   const lines = readFileSync(path, 'utf8').split('\n');
   let bytes = 0;

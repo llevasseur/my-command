@@ -56,10 +56,9 @@ export function alreadyDenied(sessionId, gate, subject) {
 }
 
 /**
- * Claim one agent's only refusal of a subject. The claim is a file created exclusively, because an
- * agent's parallel calls race each other through the shared state file and a lost entry there would
- * refuse the same subject twice. When the claim cannot be recorded it is not granted, so the call
- * goes through.
+ * Claim one agent's only refusal of a subject. The claim is a file created exclusively, since
+ * parallel calls can lose entries in the shared state file. A claim that cannot be recorded is not
+ * granted, so the call goes through.
  * @param {string} sessionId @param {string} agentId @param {string} gate @param {string} subject
  * @returns {boolean} true when the caller may refuse, which happens once
  */

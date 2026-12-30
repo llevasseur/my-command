@@ -1,4 +1,4 @@
-// The read limit for subagents, run the way the harness runs it: an event on stdin, a decision on
+// The read limit for subagents, run as the harness runs it: an event on stdin, a decision on
 // stdout. Most cases assert that a call goes through, since a wrong refusal costs a working agent.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

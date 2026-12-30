@@ -110,7 +110,7 @@ const SETUP_ONLY = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList',
  */
 const UNREADABLE_BYTES = 90_000;
 
-/** Agents whose job is to read one document whole, so a limit would only cost them a turn. */
+/** Agents whose job is to read one document whole. */
 const READS_WHOLE = new Set(['mycommand-ab-judge', 'mycommand-doc-auditor', 'mycommand-grader']);
 
 guard(() => {
@@ -989,11 +989,9 @@ function limitsReads(event) {
 
 /**
  * Refuse a subagent's call that would put a large part of a file into its context, through `Read`
- * or through the shell. Everything read is paid for once when it is cached and again on every later
- * call, and an agent that builds something makes hundreds of them.
+ * or through the shell.
  *
  * Each file is refused once per agent, whichever way it is read, so sending the call again works.
- * That is the way through for a file that really is needed whole.
  * @param {import('./lib/io.mjs').HookEvent} event @param {string} session
  * @returns {boolean} true when the call was denied
  */
