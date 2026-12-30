@@ -231,8 +231,8 @@ Skip it in one line for a queued PR, or when nothing merged. Otherwise send `my-
 
 This is the last action before the report, because the session may be running inside the folder it removes. Finish every other call first, `unwatch_pull_request` included. Take the first case that fits, and name it in the report:
 
-1. **Nothing merged** (queued for auto-merge, stopped before the merge, or no change) → the worktree stays.
-2. **It came in with `--worktree <path>`** → it stays, because the command that made it removes it.
+1. **It came in with `--worktree <path>`** → it stays, because the command that made it removes it.
+2. **Nothing merged** (queued for auto-merge, stopped before the merge, or no change) → the worktree stays, with one exception. When this run made it in Step 2 and the builder changed nothing, so `my-command-tools state --cwd <path> --base <cut point>` reports `hasWork: false` and `git -C <path> status --porcelain` prints nothing, remove it from the main checkout, each in its own call: `my-command-tools worktree end --branch <branch> --force`, then `my-command-tools cleanup --branch <branch> --base <cut point> --keep-remote`. The branch was never pushed, and left behind it blocks the next run of the same ticket.
 3. **No worktree holds the branch** in `git worktree list`: `/my-command:task` removed its own, or this was `--here` in the main checkout → nothing to remove.
 4. **Otherwise remove it**, a T3 Code worktree included, and also when another command started this run. Send this as **one** Bash call, since the session's own folder is gone once the first command returns:
 
@@ -242,7 +242,7 @@ This is the last action before the report, because the session may be running in
 
    `worktree end` stops what still runs out of the worktree, such as a dev server, and leaves this session running. It accepts a branch GitHub already deleted when `HEAD` is the merged PR's final commit. `cleanup` then deletes the local branch; Step 6 settled the remote one.
 
-**A refusal is final:** uncommitted changes, a later commit, or a PR it could not read. The worktree stays, and the report gives its path and the verb's reason. Never add `--force`.
+**A refusal is final:** uncommitted changes, a later commit, or a PR it could not read. The worktree stays, and the report gives its path and the verb's reason. Never add `--force` outside case 2's exception.
 
 A command that started this run carries on from the main checkout. Its next Bash call can be refused once because the folder no longer exists: send it again.
 

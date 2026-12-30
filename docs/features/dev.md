@@ -140,13 +140,14 @@ claims beside the waves, holds the tickets that depend on a broken one, and disp
 the campaign branch. `/dev`'s own report reuses those results and checks only the lines it adds. See
 [Checking a run's claims and deploy](../specs/run-checks.md).
 
-**One ticket uses several agents.** The ticket's `/god` gives the build to one agent, the review
+**A ticket that `/manage` dispatches uses several agents.** Its `/god` gives the build to one agent, the review
 to a second and the fixes to a third. A short handoff note passes between them instead of the
 whole history. See [ADR 0037](../adrs/0037-each-stage-of-a-ticket-gets-a-fresh-agent.md).
 
 A campaign of fewer than three tickets skips `/manage` entirely, since `/manage`
 documents that a goal decomposing into fewer than three units is not worth an
-orchestrator.
+orchestrator. Those tickets are built in `/dev`'s own session, and only their review
+fixes go to a fresh agent.
 
 ### Phase 4 — Land
 

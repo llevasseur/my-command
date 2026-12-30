@@ -133,6 +133,29 @@ test('the gate fails open when it cannot record the refusal', async () => {
   chmodSync(state, 0o700);
 });
 
+test('shell whose output may never reach the context is not judged', async () => {
+  const commands = [
+    `{ cat ${small}; cat ${big}; } | head -5`,
+    `{\ncat ${big}\n} > o`,
+    `for i in 1; do\ncat ${big}\ndone | head -3`,
+    `X=$(\ncat ${big}\n)`,
+    `python3 - <<EO\ncat ${big}\nEO`,
+    `bat -r 1:20 ${big}`,
+    `cat ${big} |& head -3`,
+    `cat ${big} \\\n | head -3`,
+    `cat ${big} |\n head -3`,
+    `echo hi # ; cat ${big}`,
+    `test -f nope && cat ${big}`,
+    `cat ${small} || cat ${big}`,
+  ];
+  for (const command of commands) assert.deepEqual(printedFiles(command, root), [], command);
+  assert.equal(await ask({ tool_name: 'Bash', tool_input: { command: `cat ${big}`, run_in_background: true } }), '');
+  // These still print the whole file.
+  for (const command of [`cat ${big} || true`, `cat ${big} 2>/dev/null || true`, `git status && cat ${big}`]) {
+    assert.equal(printedFiles(command, root).length, 1, command);
+  }
+});
+
 test('sizes are counted from the lines a command prints', () => {
   const bytes = (/** @type {string} */ command) => printedFiles(command, root).map((file) => file.bytes);
   assert.deepEqual(bytes(`sed -n '1,300p' big.ts`), [15_000]);

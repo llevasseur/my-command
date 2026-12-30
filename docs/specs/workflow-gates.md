@@ -674,8 +674,10 @@ refuses one shell call that prints more than 24,000 bytes from several files.
   agent's parallel calls race through the shared state file and a lost entry would refuse twice.
   When the claim cannot be written, the call goes through.
 - **It replaces the 90 KB gate in a subagent.** Both would refuse the same file under two names.
-- **It does not guess.** A `grep`, a file piped into another program, a redirect, and a path the
-  shell expands are not judged. So a broad `grep` can still print a lot.
+- **It does not guess.** It judges plain commands only. A `grep`, a file piped into another
+  program, a redirect, a path the shell expands, a background command, and any command with a
+  group, loop, condition, heredoc, comment or `||` are left alone. So a broad `grep` can still
+  print a lot.
 
 The refusal names each file's size and the `rg` and `offset`/`limit` forms. It says that the
 same call goes through if it is sent again.

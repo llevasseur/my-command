@@ -251,7 +251,8 @@ run's `--into`, which sets where the *campaign* lands while a ticket still lands
 the campaign base branch. A ticket that cannot be given the campaign base branch as
 its merge target is a stop, not a merge into the integration branch.
 
-**Each ticket uses a fresh agent per stage.** The merge-through workflow sees that it
+**Each ticket the orchestrator dispatches uses a fresh agent per stage.** The
+merge-through workflow sees that it
 was dispatched, so it gives the build to one agent. The review workflow gives the
 fixes to another, which starts from a short handoff note. This run adds nothing to
 make that happen, and never asks one agent to do both.
@@ -265,7 +266,8 @@ below the lanes. Both forward to the orchestrator untouched.
 
 A campaign of fewer than three tickets is executed one ticket at a time with no
 orchestrator in the middle: the orchestrator documents that a goal decomposing
-into fewer than three units is not worth an orchestrator.
+into fewer than three units is not worth an orchestrator. Those tickets are built in
+this session, and only their review fixes go to a fresh agent.
 
 **Then run the campaign workflow's complete operation for each landed ticket**,
 one invocation per ticket, after its pull request has merged into the campaign

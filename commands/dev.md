@@ -162,11 +162,11 @@ Do not type `--delegate`, `--base`, or `--into` on the `/my-command:manage` invo
 
 — the campaign base named twice, once as the cut point and once as the merge target. That pairing is unaffected by this run's `--into`: `--into` sets where the *campaign* lands, and a ticket still lands on `wayfinder/<slug>`. A ticket that cannot be given `--into wayfinder/<slug>` is a stop, not a merge into the integration branch.
 
-**Each ticket uses a fresh agent per stage.** `/my-command:god` sees that it was dispatched, so it gives the build to one agent. `/my-command:review` gives the fixes to another, which starts from a short handoff note. This run adds nothing to make that happen, and never asks one agent to do both.
+**Each ticket `/my-command:manage` dispatches uses a fresh agent per stage.** `/my-command:god` sees that it was dispatched, so it gives the build to one agent. `/my-command:review` gives the fixes to another, which starts from a short handoff note. This run adds nothing to make that happen, and never asks one agent to do both.
 
 **Waves are the DEFAULT.** Run as many tickets in parallel as the **file-scope lanes** allow, bounded by `/my-command:manage`'s existing hard cap of **8**. Two tickets editing one file on a shared base branch is a conflict this run would pay **unattended, with no human at the merge** — which is why the lanes are the bound rather than the ticket count. `--sequential` is the escape hatch; `--parallel <n>` caps concurrency below the lanes. Both forward to `/my-command:manage` untouched.
 
-A campaign of fewer than three tickets goes straight to `/my-command:wayfinder --unattended execute NN`, one ticket at a time, with no `/my-command:manage` in the middle: `/my-command:manage` documents that a goal decomposing into fewer than three units is not worth an orchestrator.
+A campaign of fewer than three tickets goes straight to `/my-command:wayfinder --unattended execute NN`, one ticket at a time, with no `/my-command:manage` in the middle: `/my-command:manage` documents that a goal decomposing into fewer than three units is not worth an orchestrator. Those tickets are built in this session, and only their review fixes go to a fresh agent.
 
 **Then complete each landed ticket**, one invocation per ticket, after its PR has merged into the campaign base:
 

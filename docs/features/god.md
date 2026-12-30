@@ -154,7 +154,8 @@ worktree is on the merged PR's final commit.
 
 The report says the worktree was removed, or which case kept it:
 
-- Nothing merged: the PR is queued, the run stopped, or there was no change.
+- Nothing merged: the PR is queued, the run stopped, or there was no change. An empty worktree that
+  `god` made for a builder is removed with its unpushed branch, so the ticket can run again.
 - It came in with `--worktree`. The command that made it, such as `/manage`, removes it.
 - It has uncommitted changes or a later commit, or its PR could not be read. `god` never forces it.
 - There was none left to remove, as with `--here` in the main checkout.

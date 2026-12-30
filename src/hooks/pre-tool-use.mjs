@@ -996,7 +996,8 @@ function limitsReads(event) {
  * @returns {boolean} true when the call was denied
  */
 function oversizedRead(event, session) {
-  if (!limitsReads(event)) return false;
+  // A background command writes to a file, and what the agent reads back is its own call.
+  if (!limitsReads(event) || event.background) return false;
   const { agentId = '', command, filePath, cwd } = event;
   /** @type {import('./lib/read-size.mjs').Printed[]} */
   let printed = [];

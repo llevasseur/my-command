@@ -18,13 +18,26 @@ const MAX_COUNTED_BYTES = 5_000_000;
 const NOT_TEXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|ipynb)$/i;
 
 /** Commands that print their whole input. */
-const WHOLE = new Set(['cat', 'nl', 'less', 'more', 'bat']);
+const WHOLE = new Set(['cat', 'nl']);
 
 /** Characters the shell expands, which leave the real path unknown here. */
 const EXPANDS = /[$`*?[\]{}~]/;
 
 /** A redirect that only silences or joins a stream, and so leaves the output on screen. */
 const HARMLESS_REDIRECT = /\s(?:2>\s*\/dev\/null|2>&1)(?=\s|$)/g;
+
+/** A fallback that prints nothing, so the command before it still prints what it would. */
+const HARMLESS_FALLBACK = /\|\|\s*(?:true|:)(?=\s*(?:[;&\n]|$))/g;
+
+/**
+ * Shell that may skip a command or send its output elsewhere: a group, a substitution, a loop, a
+ * condition, a heredoc, a comment, `||`, `|&`, or a command continued on the next line.
+ */
+const UNJUDGED = [
+  /[(){}`]|<<|\|\||\|&|\|\s*\n|\\\n/,
+  /(?:^|\s)#/,
+  /(?:^|[;&|\n])\s*(?:for|while|until|if|case|select|test|\[\[?)\s/,
+];
 
 /**
  * @typedef {object} Printed
@@ -148,7 +161,9 @@ export function printedFiles(command, cwd) {
   /** @type {Map<string, number>} */
   const out = new Map();
   let dir = cwd;
-  for (const stages of pipelines(command.replace(HARMLESS_REDIRECT, ''))) {
+  const plain = command.trim().replace(HARMLESS_REDIRECT, '').replace(HARMLESS_FALLBACK, '');
+  if (UNJUDGED.some((shape) => shape.test(plain))) return [];
+  for (const stages of pipelines(plain)) {
     const words = stageWords(stages[0]);
     if (words[0] === 'cd') {
       // An unknown directory makes every relative path after it unknown too.
