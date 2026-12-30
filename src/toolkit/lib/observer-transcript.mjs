@@ -105,7 +105,7 @@ export function masked(value) {
 const PATH_KEYS = ['file_path', 'path', 'glob', 'notebook_path'];
 
 /** @param {string} tool @param {Record<string, unknown>} input */
-function namesEnvFile(tool, input) {
+export function namesEnvFile(tool, input) {
   if (ENV_FILE.test(String(input.command ?? ''))) return true;
   return [...PATH_KEYS, ...(tool === 'Glob' ? ['pattern'] : [])].some((key) => ENV_FILE.test(String(input[key] ?? '')));
 }

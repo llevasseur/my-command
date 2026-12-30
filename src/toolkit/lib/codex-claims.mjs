@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { evidenceOnly } from './claim-record.mjs';
 import { asRecord, recordOrEmpty } from './json.mjs';
-import { parseRows, textOf } from './observer-transcript.mjs';
+import { namesEnvFile, parseRows, textOf } from './observer-transcript.mjs';
 import { ToolkitError } from './proc.mjs';
 
 /** @param {unknown} value */
@@ -17,13 +17,13 @@ function object(value) {
   }
 }
 
-/** @param {string} raw */
-function normalize(raw) {
+/** @param {string} raw @param {Set<string>} hidden @param {Set<string>} visible */
+function normalize(raw, hidden, visible) {
   const { timestamp, type, payload } = object(raw);
   const p = object(payload);
   if (type === 'session_meta') return JSON.stringify({ cwd: p.cwd });
   if (type !== 'response_item') return '';
-  const id = p.call_id;
+  const id = textOf(p.call_id);
   /** @param {string} role @param {unknown} block */
   const message = (role, block) => JSON.stringify({ type: role, timestamp, message: { content: [block] } });
   if (p.type === 'message' && p.role === 'user') {
@@ -38,9 +38,19 @@ function normalize(raw) {
     const name = String(p.name);
     const args = object(p.arguments);
     const command = String(args.cmd ?? p.input ?? p.arguments ?? '');
-    const agent = /(?:^|__)(?:spawn_agent|wait_agent|wait|send_input|resume_agent|delegate_task|t3_thread_wait)$/.test(
-      name,
-    );
+    const continuation =
+      name === 'write_stdin'
+        ? `session:${args.session_id}`
+        : name === 'wait' && args.cell_id != null
+          ? `cell:${args.cell_id}`
+          : undefined;
+    if (namesEnvFile(name, { command }) || (continuation != null && !visible.has(continuation))) {
+      hidden.add(id);
+      return '';
+    }
+    const agent =
+      continuation == null &&
+      /(?:^|__)(?:spawn_agent|wait_agent|wait|send_input|resume_agent|delegate_task|t3_thread_wait)$/.test(name);
     const input = agent ? { description: name, model: args.model } : { command };
     return message('assistant', {
       type: 'tool_use',
@@ -53,6 +63,18 @@ function normalize(raw) {
   const out = object(p.output);
   const content = textOf(p.output) || (asRecord(p.output) ? JSON.stringify(p.output) : '');
   if (!content) return '';
+  const running = content.match(/running with (session|cell) ID ([\w-]+)/i);
+  const token =
+    out.session_id != null
+      ? `session:${out.session_id}`
+      : out.cell_id != null
+        ? `cell:${out.cell_id}`
+        : running && `${running[1].toLowerCase()}:${running[2]}`;
+  if (token) {
+    if (hidden.has(id)) visible.delete(token);
+    else visible.add(token);
+  }
+  if (hidden.has(id)) return '';
   const code =
     object(out.metadata).exit_code ??
     out.exit_code ??
@@ -109,11 +131,13 @@ export function codexClaims(id) {
       gaps.push(`unconfirmed Codex session ${key}`);
       return;
     }
-    const transcript = parseRows(rows.map(normalize));
+    const hidden = new Set(),
+      visible = new Set();
+    const transcript = parseRows(rows.map((row) => normalize(row, hidden, visible)));
     const start = parent
       ? undefined
       : transcript.events
-          .filter((e) => e.kind === 'input' && e.source === 'typed' && /^\s*[$/][\w-]+\b/.test(e.text))
+          .filter((e) => e.kind === 'input' && e.source === 'typed' && /^\s*\[?[$/][\w-]+(?:\]|\s|$)/.test(e.text))
           .pop();
     if (!parent && !start) throw new ToolkitError('no Codex workflow invocation in this session');
     transcript.events = transcript.events.filter((e) => e.line >= (start?.line ?? 1) && (!since || e.at >= since));
@@ -131,6 +155,8 @@ export function codexClaims(id) {
     if (parent && !transcript.events.some((e) => e.kind === 'call' && e.result))
       gaps.push(`No tool results for agent ${key}`);
     for (const e of transcript.events) {
+      if (e.tool === 'Agent' && /(?:^|__)delegate_task$/.test(String(e.input?.description)))
+        gaps.push(`delegated evidence unavailable at ${agent.key}:L${e.line}`);
       if (e.tool === 'Agent' && /(?:^|__)spawn_agent$/.test(String(e.input?.description))) {
         const result = object(e.result);
         let child = textOf(result.agent_id);

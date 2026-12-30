@@ -214,7 +214,15 @@ test('Codex follows the current invocation through a watch, including only linke
     rollout(SESSION, [
       user('$god old'),
       ...pair('exec_command', 'old', 'stale proof'),
-      user('$god ship'),
+      user('[$god](file:///skills/god/SKILL.md) ship'),
+      ...pair('delegate_task', 'delegate', '{"taskId":"task1"}'),
+      ...pair('exec_command', 'head .env', 'Process running with session ID 81'),
+      { type: 'function_call', name: 'write_stdin', call_id: 'poll', arguments: '{"session_id":81}' },
+      { type: 'function_call_output', call_id: 'poll', output: 'private-value' },
+      { type: 'custom_tool_call', name: 'exec', call_id: 'begin', input: 'run tests' },
+      { type: 'custom_tool_call_output', call_id: 'begin', output: 'Script running with cell ID 92' },
+      { type: 'function_call', name: 'wait', call_id: 'resume', arguments: '{"cell_id":"92"}' },
+      { type: 'function_call_output', call_id: 'resume', output: 'continued tests passed' },
       ...pair('exec_command', 'pnpm test', 'Process exited with code 1\npre-wake failure'),
       ...pair('spawn_agent', 'spawn', JSON.stringify({ agent_id: UNIT })),
       ...pair('spawn_agent', 'named', JSON.stringify({ task_name: '/root/finisher' })),
@@ -232,6 +240,8 @@ test('Codex follows the current invocation through a watch, including only linke
     rollout(STACKED, [...pair('exec_command', 'wrong', 'unrelated proof')], REVIEWER);
     const made = claims('record', { report: draft });
     const record = file(made, 'record.md');
+    assert.match(record, /delegated evidence unavailable/);
+    assert.match(record, /wait .*\n[^\n]*ok: continued tests passed/);
     assert.match(record, /pre-wake failure/);
     assert.match(record, /failed/);
     assert.match(record, /exact head passed/);
