@@ -68,8 +68,7 @@ export class CopilotPatchError extends Error {
  * through the end of the second, both inclusive.
  */
 
-// The model families are GPT ones and `list_agent_models` is a Codex tool, so the section that
-// picks them, and each job's family, is cut from every skill that carries one.
+// Cuts the Codex-only model routing: GPT families, picked with `list_agent_models`.
 /** @type {Patch} */
 const DROP_AGENT_MODELS = {
   from: '## Agent models on Codex\n',

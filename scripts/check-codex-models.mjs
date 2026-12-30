@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Hold the GPT model family each Codex skill names for a job to the one table that decides it,
-// "Codex model families" in docs/specs/subagent-definitions.md. Family names only: a skill picks
-// the newest version at run time, so a new model release never touches this check.
+// Hold the GPT model family each Codex skill names for a job to the "Codex model families" table
+// in docs/specs/subagent-definitions.md. Families only, never versions.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
