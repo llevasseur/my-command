@@ -68,7 +68,7 @@ The refresh pass audits each doc independently in a fresh subagent, in parallel
 batches of about four, each on the cheap tier the `mycommand-doc-auditor`
 definition declares — this audit is inventory against source, and only
 [truncate](truncate.md), which shares the definition, overrides it. On Codex each
-auditor runs on the newest Luna, and the density phase stays on the main thread: see
+auditor runs on the newest Luna, and the density phase stays on the main thread. See
 [Codex model families](../specs/subagent-definitions.md#codex-model-families). Git and
 frontmatter dates only rank suspicion. The audit
 classifies checkable claims—flags, defaults, paths, exit codes, behavior—as

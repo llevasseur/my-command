@@ -310,7 +310,7 @@ definition's role rather than the default agent; without the definitions on the
 device, a named dispatch silently falls back. See
 [Subagent definitions](./docs/specs/subagent-definitions.md). The Codex choice
 places none, because Codex does not read these files. Its skills start their own
-agents instead, and run the smaller jobs on cheaper GPT models: see
+agents instead, and run the smaller jobs on cheaper GPT models. See
 [Codex model families](./docs/specs/subagent-definitions.md#codex-model-families).
 
 **Choice 3 gives opencode the skills; choice 4 gives it the slash commands.**
@@ -508,8 +508,9 @@ thing that says a gate can actually fire. Skip registering them with
 `node ~/.claude/my-command/hooks/install-hooks.mjs --uninstall`.
 
 The Codex install deliberately registers nothing. Codex has its own hook engine, on by
-default, but it is configured as TOML or `hooks.json` rather than `settings.json`, and its `PreToolUse` fires for the shell tool alone — never for the
-Read and Edit calls two of these gates judge. A Codex-native port is its own work.
+default, but it is configured as TOML or `hooks.json` rather than `settings.json`, and
+its `PreToolUse` fires for the shell tool alone — never for the Read and Edit calls two
+of these gates judge. A Codex-native port is its own work.
 
 Once set up, pull updates from any session with **`/sync`** — it finds the clone,
 fast-forwards it, and re-links any newly added commands, without hardcoding where

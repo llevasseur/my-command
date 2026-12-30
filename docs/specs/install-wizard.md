@@ -91,8 +91,8 @@ links it onto PATH when possible.
   independently. A failure is reported, not fatal: the commands work without the gates.
   See [workflow gates](workflow-gates.md#install-and-off-switch).
 - **Codex mode deliberately installs no gates.** Codex has a hook engine, on by
-  default, but it is configured as TOML or `hooks.json` rather than `settings.json`, and its `PreToolUse` fires for the shell tool alone — never for the
-  Read/Edit/Write calls two of these gates judge. The scripts also speak Claude Code's hook
+  default, but it is configured as TOML or `hooks.json` rather than `settings.json`, and
+  its `PreToolUse` fires for the shell tool alone — never for the Read/Edit/Write calls two of these gates judge. The scripts also speak Claude Code's hook
   protocol and parse a Claude transcript. Installing them here would either write Claude
   settings from a Codex install or leave a directory nothing executes.
 - **And put it on PATH.** `linkOnPath()` links that shim into the first of

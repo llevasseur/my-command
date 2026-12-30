@@ -101,7 +101,7 @@ text.
 ## The tier table
 
 Claude Code's agent frontmatter `model:` holds **exactly one value**, so the tier is
-decided once per definition in this table. Codex does not read `agents/`: its skills
+decided once per definition in this table. Codex does not read `agents/`. Its skills
 start their own agents, and [Codex model families](#codex-model-families) says which
 model each one gets.
 
@@ -129,7 +129,7 @@ Copilot CLI takes four of the definitions as custom agents, built at install tim
 
 ## Codex model families
 
-Codex has subagents: a session starts one with `spawn_agent`, which takes a `model`.
+Codex has subagents. A session starts one with `spawn_agent`, which takes a `model`.
 The Codex skills use that to run smaller jobs on cheaper GPT models, so a ChatGPT
 allowance lasts longer while coding and review stay on the main thread's model. This is
 the only table of which job uses which family:
@@ -153,7 +153,9 @@ the finisher and the verifier through the `$task` runs they start.
 highest-numbered model of the family. A new release is picked up without an edit here.
 Tested on Codex 0.180.0: with `gpt-6-luna` and `gpt-5.6-luna` both available, a skill that
 said only "newest Luna" spawned `gpt-6-luna`, and the `turn_context` model in
-`~/.codex/sessions` confirmed it.
+`~/.codex/sessions` confirmed it. A small `$task` run without `--sub` then put its verifier
+on `gpt-6.1-terra` and its finisher on `gpt-6-luna`, with the main thread on
+`gpt-6.3-astra`. The `$docs` auditors have not had a live run yet.
 
 **The fallback is the main thread's model.** When the family is not listed, or the spawn
 refuses the model, the agent inherits, and the final report says so. The report also names
@@ -165,14 +167,14 @@ since Codex installs no definition to carry it.
 Codex differs from Claude on purpose in two places:
 
 - **The verifier runs on a smaller model.** Claude keeps it on the strong tier because it
-  judges. On Codex a verification loop is long and uses much of the allowance. Its verdict
+  judges. On Codex the loop can run 12 rounds, and the allowance is the limit. Its verdict
   is advisory, and the main thread still decides what to repair.
 - **`$task` always hands `$clean` and `$pr` to one finisher.** Claude does that only with
   `--sub`. On Codex the main thread is the expensive model, and a skill cannot change its own
   session's model, so a separate agent is the only way to run the pair on a cheaper one.
 
-`$truncate` stays on the main thread's model for the reason below: it judges whether each
-claim survived the rewrite. The same holds for the density phase inside `$docs`.
+`$truncate` stays on the main thread's model because it judges whether each claim
+survived the rewrite. The same holds for the density phase inside `$docs`.
 
 The same skills install for opencode and Copilot CLI, where none of this applies. Each
 skill limits the rule to Codex, and the Copilot build cuts it out.

@@ -73,7 +73,7 @@ tradeoff](#the-advisory-tradeoff).
 4. **Spawn the verifier once.** One `mycommand-verifier` agent, continued with a
    message per round. The boot, the driver, and its repo context are paid for
    once rather than re-derived twelve times. On Codex it runs on the newest Terra, a
-   smaller model than the main thread's: see
+   smaller model than the main thread's. See
    [Codex model families](../specs/subagent-definitions.md#codex-model-families).
 5. **Repair in the caller's context.** The verifier observes and never edits
    code; the caller holds the criteria and does the fixing, then messages the
