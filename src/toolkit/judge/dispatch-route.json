@@ -63,7 +63,7 @@
     {
       "id": "mycommand-delegate",
       "label": "mycommand-delegate",
-      "rubric": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, and once by /observer.",
+      "rubric": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, once by /observer, and once per stage by /god and /review.",
       "source": "agents/mycommand-delegate.md:3"
     },
     {
