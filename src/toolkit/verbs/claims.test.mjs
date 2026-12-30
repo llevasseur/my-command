@@ -186,7 +186,12 @@ test('Codex follows the current invocation through a watch, including only linke
   function rollout(id, items, parent) {
     const meta = {
       type: 'session_meta',
-      payload: { id, source: { subagent: { thread_spawn: { parent_thread_id: parent } } } },
+      payload: {
+        id,
+        parent_thread_id: parent,
+        agent_path: id === UNIT ? '/root/unit' : '/root/finisher',
+        source: { subagent: { thread_spawn: { parent_thread_id: parent } } },
+      },
     };
     writeFileSync(
       join(dir, `rollout-date-${id}.jsonl`),
@@ -212,6 +217,7 @@ test('Codex follows the current invocation through a watch, including only linke
       user('$god ship'),
       ...pair('exec_command', 'pnpm test', 'Process exited with code 1\npre-wake failure'),
       ...pair('spawn_agent', 'spawn', JSON.stringify({ agent_id: UNIT })),
+      ...pair('spawn_agent', 'named', JSON.stringify({ task_name: '/root/finisher' })),
       ...pair('spawn_agent', 'other', JSON.stringify({ agent_id: STACKED })),
       ...pair('watch_pull_request', 'watch', 'watching'),
       { type: 'message', role: 'assistant', content: [{ text: 'fabricated success' }] },
@@ -222,6 +228,7 @@ test('Codex follows the current invocation through a watch, including only linke
       { type: 'function_call', name: 'exec_command', call_id: 'unfinished', arguments: '{}' },
     ]);
     rollout(UNIT, [user('verify'), ...pair('exec_command', 'node --test', 'child proof')], SESSION);
+    rollout(REVIEWER, [...pair('exec_command', 'git push', 'finisher proof')], SESSION);
     rollout(STACKED, [...pair('exec_command', 'wrong', 'unrelated proof')], REVIEWER);
     const made = claims('record', { report: draft });
     const record = file(made, 'record.md');
@@ -229,6 +236,7 @@ test('Codex follows the current invocation through a watch, including only linke
     assert.match(record, /failed/);
     assert.match(record, /exact head passed/);
     assert.match(record, /child proof/);
+    assert.match(record, /finisher proof/);
     assert.match(record, /exit status unknown/);
     assert.match(record, /no result recorded/);
     assert.match(record, /unconfirmed Codex session/);

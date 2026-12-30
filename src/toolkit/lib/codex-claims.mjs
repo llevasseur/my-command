@@ -1,6 +1,6 @@
 // Adapt Codex rollout rows to the same masked call/result stream as Claude.
 // One slot per original line keeps the grader's references stable across turns.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { evidenceOnly } from './claim-record.mjs';
@@ -66,6 +66,24 @@ function normalize(raw) {
   });
 }
 
+/** Read only the metadata line when a spawn result names a path instead of an id.
+ * @param {string} path */
+function metadata(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const chunk = Buffer.alloc(16384);
+    const parts = [];
+    for (;;) {
+      const n = readSync(fd, chunk);
+      const end = chunk.subarray(0, n).indexOf(10);
+      parts.push(Buffer.from(chunk.subarray(0, end < 0 ? n : end)));
+      if (end >= 0 || !n) return object(object(Buffer.concat(parts).toString()).payload);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** @param {string} id */
 export function codexClaims(id) {
   const dir = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions');
@@ -86,7 +104,7 @@ export function codexClaims(id) {
     }
     const rows = readFileSync(join(dir, paths[0]), 'utf8').split('\n');
     const meta = object(object(rows[0]).payload);
-    const owner = object(object(object(meta.source).subagent).thread_spawn).parent_thread_id;
+    const owner = meta.parent_thread_id ?? object(object(object(meta.source).subagent).thread_spawn).parent_thread_id;
     if (meta.id !== key || (parent && owner !== parent)) {
       gaps.push(`unconfirmed Codex session ${key}`);
       return;
@@ -114,7 +132,20 @@ export function codexClaims(id) {
       gaps.push(`No tool results for agent ${key}`);
     for (const e of transcript.events) {
       if (e.tool === 'Agent' && /(?:^|__)spawn_agent$/.test(String(e.input?.description))) {
-        const child = textOf(object(e.result).agent_id);
+        const result = object(e.result);
+        let child = textOf(result.agent_id);
+        if (!child && result.task_name) {
+          const matches = files
+            .filter((f) => f >= paths[0] && f.endsWith('.jsonl'))
+            .map((f) => metadata(join(dir, f)))
+            .filter(
+              (m) =>
+                m.parent_thread_id === key &&
+                m.agent_path === result.task_name &&
+                (!e.at || textOf(m.timestamp) >= e.at),
+            );
+          if (matches.length === 1) child = textOf(matches[0].id);
+        }
         if (/^[a-f0-9-]+$/i.test(child)) visit(child, key, e.at);
         else gaps.push(`no agent record identified at ${agent.key}:L${e.line}`);
       }
