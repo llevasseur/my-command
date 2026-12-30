@@ -108,6 +108,8 @@ Always include every added or changed feature map file even if route matching mi
    the `exercised` line or what stood in the way, whether the intent was given or inferred,
    whether the contract or detection was used, the map files used with any `map:` line, and the
    evidence path.
+   - Record right after the last round, before any other commit: the record keeps `HEAD` as the
+     commit that was verified, and the pull-request workflow ties the published evidence to it.
    - That record is what makes the screenshots publishable: the pull-request workflow publishes
      them when it says a browser tier took them, or says HTTP and carries a read-back for at
      least one image, captioned as rendered from recorded HTTP exchanges and not loaded in a

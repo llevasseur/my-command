@@ -4,7 +4,7 @@ title: pr
 description: Create or update the PR for the current branch with a concise bulleted description, written straight to GitHub.
 tags: [command, git, github]
 timestamp: 2026-07-15
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -114,6 +114,48 @@ nothing and says nothing too. Screenshots sitting beside no record at all produc
 something is there to attach and nothing says whether it may be — in practice that means
 Step 6 was skipped.
 
+### The evidence is a pull request artifact
+
+`pr` publishes the newest run as one Markdown artifact named `verification`, on the PR's
+Artifacts tab, through GitHub's `gh pr-artifact` extension
+([ADR 0037](../adrs/0037-verification-evidence-is-a-pull-request-artifact.md)). It holds:
+
+- the verdict, tier, round count and commit;
+- the recorded failures, each with its provenance or "cause not established";
+- the screenshots, each with its label and sentence;
+- "What these shots do not prove";
+- the run's last recording, when a `t3-preview` run saved one. GitHub may refuse a video that
+  is too large for the plan. The document then says so, and `recording` reads `failed`.
+
+**The version is tied to the commit that was verified**, which `shots record` writes into
+`verdict.json` as `commit`, not to the PR head. `/clean` often commits after `/verify`, so the
+two differ. GitHub's own list of artifacts then leaves this one out by default, because that
+list shows only versions for the current head. The link in the PR body still opens it. When the
+checkout had uncommitted or untracked files, the document, the body line and `dirty` all say so.
+
+**A re-run adds a version under the same name.** GitHub's version history keeps the earlier
+runs, so this path has no "Earlier captures" link and deletes nothing. A digest hidden in the
+document covers its words and its files. A re-run with the same digest publishes nothing, and
+`status` reads `unchanged`. Each publish carries only the newest run. `leftOut` names every
+recorded run whose images are in no version and in no comment still on the PR.
+
+**The PR body ends with one `**Verification:**` line**: the verdict, tier, rounds and commit,
+then the link. The Artifacts tab is a preview each user turns on, and for anyone who has not,
+the link opens the plain PR page. So the line states the outcome itself. A re-run replaces it,
+and an update with nothing to publish carries it over.
+
+**The screenshot comment is the fallback.** `pr` posts it when the extension is missing, the
+record names no commit, or publishing failed. `via` says which route was used and `fallback`
+says why. One run never reaches both. `pr` looks for an artifact holding this evidence before it
+posts a comment. When that lookup fails and an artifact may be up, it posts nothing and
+`shotsWarning` says to run `pr` again. Once the artifact is up, `pr` removes any fallback comment
+that shows the same run, and `leftOut` names an older run that went with it.
+`my-command-tools doctor` reports the extension under `prArtifact`, with the install command.
+Nothing installs it for you.
+
+The sections below on the comment describe that fallback. The gate, the labels, the table
+layout and the read-back check are the same on both routes.
+
 **The verdict itself never gates it.** A `red` loop's screenshots are the ones a reviewer
 most needs, and withholding them would hide the failure the loop found, so the verdict is
 reported alongside the count and tier and does nothing else.
@@ -192,7 +234,7 @@ earlier image into its own run, since that image was already published with its 
 View column names the run only when the body carries more than one, so the ordinary
 single-run table reads as it always did.
 
-**Each run publishes its own shots once.** A branch verified more than once has a verdict file
+**In the comment, each run publishes its own shots once.** A branch verified more than once has a verdict file
 per run, and publishing all of them re-posted every earlier run's images in each new comment.
 The verb now publishes the latest run's shots only, and when a screenshot comment from an
 earlier run is already on the PR, the new comment opens with "Earlier captures: <url>" and keeps
@@ -231,20 +273,21 @@ does not have.
 nothing, while any image in its run has no line, and lists each by absolute path so the caller
 can open it in the shots folder, look at it, and write one. A record that still reaches `pr`
 with a gap, from an older toolkit or a hand-written file, gets the same treatment at publish
-time: `pr` creates or updates the PR, posts no screenshot comment, and lists each unlabelled
+time: `pr` creates or updates the PR, publishes no screenshots, and lists each unlabelled
 image under `shotsUnlabelled`. `/pr` then carries over the verifier's line for each one, or
 opens the image and writes one, records it with `shots describe`, and runs `pr` again. That
-second call reuses the PR and posts the comment. A round that named no gaps gets a bullet
+second call reuses the PR and publishes them. A round that named no gaps gets a bullet
 saying none were written down, not that none exist. Pipes in the verifier's prose are
 escaped so they cannot split a cell, and em dashes are replaced with commas to keep the
 generated markdown in house style whatever the agent typed. The comment's digest covers
 the labels, sentences, and gaps as well as the image bytes, so re-recording the read-back
 over the same shots replaces the comment rather than reusing the stale one.
 
-### Why every repository gets an attachment comment
+### How the fallback comment is built
 
 `gh pr comment <number> --body-file <path> --attach <file>` uploads each attached file to
-GitHub's own `user-attachments` CDN and prints the comment's URL. That CDN serves under the
+GitHub's own `user-attachments` CDN, the one an artifact's files go to as well, and prints the
+comment's URL. That CDN serves under the
 **reader's** own credential, which is what makes one route work for every repository: a
 private repo renders it as readily as a public one, where a `raw.githubusercontent.com` link
 would need a credential neither the reviewer's browser nor GitHub's image proxy has. One
@@ -290,14 +333,16 @@ comments for that marker: a match with the same digest is reused as it stands an
 reported, and one with a different digest is deleted once the replacement is up. A PR that
 `/fb` or `/review` updates three times carries one screenshot comment, not three.
 
-The result is reported as `screenshots`, with `via: comment` and the comment's URL, so
+The result is reported as `screenshots`, with `via: comment`, the comment's URL and `fallback`, so
 `shotsWarning` is left for what genuinely could not be published: images beside no recorded
 verdict, unlabelled images held back, a comment `gh` refused, the overflow past 50 files, or a
 comment whose images do not render. On a freshly created PR the number comes from the `gh pr view` lookup, or from the
 `/pull/<n>` URL `gh pr create` printed when that lookup misses, so the comment is posted
 either way.
 
-### The comment is proven to render, not assumed to
+### What is published is proven to render, not assumed to
+
+The artifact is read back and checked the same way, from its own endpoint.
 
 `gh` exiting zero proves a comment was created. It does not prove a reviewer can see
 anything in it, and the reference-matching mechanic above is exactly why: where the body's

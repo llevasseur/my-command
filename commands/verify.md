@@ -202,6 +202,9 @@ one — a `red` loop's screenshots are the ones a reviewer most needs, and the v
 withholds them. A run that took no screenshots still records, because the record costs nothing
 and its absence is what `/my-command:pr` reports as a warning.
 
+**Record right after the last round, before any other commit.** The record keeps `HEAD` as the
+commit that was verified, and `/my-command:pr` ties the published evidence to it.
+
 **One line per screenshot, carrying the verifier's last `saw:` payload for that file
 verbatim, and one gap per `gap:` line.** `/my-command:pr` publishes those words under each image and never
 writes its own. The last line for a file wins, and a `--shot` wins over a `--saw-file` line.

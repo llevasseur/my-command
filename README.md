@@ -354,7 +354,10 @@ my-command-tools doctor
 ```
 
 `doctor`'s `onPath` block reports whether that bare call resolves and whether it
-resolves to this install's shim. If the installer found neither `~/.local/bin` nor
+resolves to this install's shim. Its `prArtifact` block reports whether GitHub's
+`gh pr-artifact` extension is installed. `/pr` uses it to publish `/verify`'s evidence as a
+pull request artifact, and posts a screenshot comment without it. To add it, run
+`gh extension install github/gh-pr-artifact`. If the installer found neither `~/.local/bin` nor
 `~/bin` on your PATH it links nothing and prints the `ln -s` line to run — it never
 edits a shell profile.
 

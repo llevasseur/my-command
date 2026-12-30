@@ -4,7 +4,7 @@ title: Command toolkit
 description: The device-wide `my-command-tools` CLI that commands call for the deterministic git/gh plumbing of a workflow run, and how it ships with every install mode.
 tags: [process, toolkit, install, cli]
 timestamp: 2026-07-25
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -192,8 +192,9 @@ whole as `--saw-file <path>`, whose `saw:` and `gap:` lines are taken as written
 those into the screenshot cells and the closing "What these shots do not prove" section
 rather than writing anything of its own. **An image with no line is refused, not recorded**:
 the verb writes nothing, leaves the run open, and lists each such image by absolute path under
-`undescribed`. `shots describe` adds a line to a run already recorded, and `pr` posts no
-screenshot comment while one is missing, listing them under `shotsUnlabelled`. It
+`undescribed`. `shots describe` adds a line to a run already recorded, and `pr` publishes no
+screenshots while one is missing, listing them under `shotsUnlabelled`. The record also keeps
+`commit`, the full id of `HEAD`, with `dirty: true` when the checkout had uncommitted or untracked files. It
 refuses a tier or verdict outside `mycommand-verifier`'s own vocabulary rather than storing
 a typo, since a misspelled tier would record fine and silently withhold the screenshots
 later. Recording also **closes the run**, so a second loop in the same workspace — routine
@@ -221,11 +222,10 @@ caller has to work out which of `runs` is its own.
 `http` with at least one `saw:` read-back
 ([ADR 0035](../adrs/0035-the-http-tier-publishes-rendered-exchange-evidence.md)), gets
 its screenshots — read from every run directory in the keep, and from a workspace's
-`.my-command/shots/` as a fallback, the workspace winning a bare collision — published
-under a `## Screenshots` heading: before/after pairs as a
+`.my-command/shots/` as a fallback, the workspace winning a bare collision — published: before/after pairs as a
 table with one row per view, everything unpaired as a two-column grid, and a lone shot as
 a one-column table. Every cell is a bold label, the image, then one sentence, in that order,
-and the comment closes with the recorded gaps.
+and the recorded gaps follow them.
 
 **The gate is that recorded tier and not the shape of the diff**, which is a correction of
 the first version. Gating on changed paths withheld exactly the evidence that mattered
@@ -240,7 +240,22 @@ were rendered from recorded HTTP exchanges and were not loaded in a browser. `--
 reserved for what genuinely could not be published: images sitting beside no record at all,
 a comment `gh` refused, or the overflow past one comment's file limit.
 
-**Every repository takes an attachment comment**, whatever its visibility. One `gh pr comment
+**They go out as one Markdown pull request artifact named `verification`**
+([ADR 0037](../adrs/0037-verification-evidence-is-a-pull-request-artifact.md)), through
+`gh pr-artifact publish <n> --name verification --body-file <path> --commit <oid> --attach <file>`.
+`<oid>` is the record's `commit`. `lib/pr-artifact.mjs` owns this route:
+
+- The document carries `<!-- my-command-verification <digest> -->`, over its words and its files.
+  `pr` lists the PR's artifacts with `commit_oid=all` first, since the default list hides a
+  version whose commit is not the PR head, and publishes nothing when the digest is there.
+- The artifact is read back from its endpoint and its images requested, as the comment's are.
+- The PR body gets one line ending in `<!-- my-command-verification -->`. The verb finds the old
+  line by that marker, so a re-run replaces it.
+- `screenshots.via` is `artifact` with `artifact`, `commit` and `status`, or `comment` with
+  `comment` and `fallback`.
+
+**The fallback is an attachment comment**, for a missing extension, a record with no commit, or a
+failed publish. One `gh pr comment
 --body-file <path> --attach <file>` per run — up to `gh`'s 50 files, posted once the create
 or edit above has yielded a PR number — uploads each file to GitHub's `user-attachments`
 CDN, which serves under the reader's own credential and so renders on a private repository
@@ -252,8 +267,7 @@ which is looked up before posting: the same digest reuses the comment. Otherwise
 carries the latest run's shots only, links the newest comment covering none of that run's
 shots as "Earlier captures: <url>" and keeps it, and replaces a comment that does cover it.
 Every run's shots are merged into one comment only when no earlier comment exists.
-`screenshots.via` is always `comment`, reported with the comment's URL and, when one was
-linked, the earlier comment's as `earlier`.
+When an earlier comment was linked, `screenshots.earlier` gives its URL.
 
 A public repository used to embed the images in the body instead, from a `my-command-shots`
 side branch linked over `raw.githubusercontent.com`, on the premise that no `user-attachments`
@@ -841,6 +855,10 @@ and never fails on a device without Playwright. The probe order and that command
 `src/toolkit/verbs/doctor.mjs` alone; `doctor.test.mjs` pins the installer's printed
 command to the export so the two cannot drift.
 
+`prArtifact` reports `{installed, version, hint}` for the `gh pr-artifact` extension, read from
+`gh extension list`, which is local. `pr` publishes evidence with it and posts the screenshot
+comment without it. `hint` is the install command when it is absent, and nothing here runs it.
+
 Whether a *repository* has Playwright of its own is a separate question, asked by
 [`/verify`](../features/verify.md) when it picks a tier. This field is about the device,
 which is why it sits beside `node`, `git`, and `gh`.
@@ -1039,6 +1057,11 @@ with `allowJs` + `checkJs` + `noEmit`, run as `pnpm run check:toolkit`.
       installs the CLI, downloads a browser, or outruns its 5s bound.
 - [ ] `scripts/install-marketplace-personal.sh` prints `npm i -g playwright` when that
       field is absent, runs nothing, and exits 0 either way.
+- [ ] `doctor` reports `prArtifact` as `{installed, version, hint}`, and installs nothing.
+- [ ] `pr` publishes a branch's evidence to one `verification` artifact tied to the recorded
+      commit, publishes nothing on an unchanged re-run, and keeps exactly one verification line
+      in the PR body; it posts the comment, with the reason, only when no artifact holds that
+      run's evidence.
 - [ ] `doctor` reports `gitExcludes` with the resolved `path` of `core.excludesFile` and a
       `patterns` map naming which of `.playwright-cli/` and `.my-command/` that file
       declares, so a half-written state reads as one present and one `missing` rather than

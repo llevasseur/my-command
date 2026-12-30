@@ -5,6 +5,7 @@ description: How the commands behave when T3 Code hosts the agent — PR linking
 tags: [process, host, t3, worktree, verify]
 timestamp: 2026-12-08
 updated: 2026-12-30
+dirty: true
 ---
 
 # Running inside T3 Code
@@ -84,7 +85,8 @@ PNG, and `preview_recording_start`/`stop` for an MP4.
 - **Hand off the browser only.** `mycommand-verifier` keeps its contract, its single spawn, its
   verdict vocabulary and its read-back rules, and drives T3's browser instead of
   `playwright-cli`. Its screenshots go into the same `shotsDir`, and `shots record --tier
-  t3-preview` makes them publishable on the PR the same way `playwright` ones are. The cost is
+  t3-preview` makes them publishable on the PR the same way `playwright` ones are, with the last
+  round's MP4 beside them. The cost is
   small: a tier name, eight tools in the verifier's list, and copying T3's PNG and MP4 out of
   T3's own data directory.
 - **Replace the loop.** The parent run drives the preview tools itself. That loses the separate

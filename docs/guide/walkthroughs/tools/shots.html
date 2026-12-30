@@ -194,7 +194,7 @@ function read(cwd) {
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { bool, list, str } from '../lib/flags.mjs';
-import { ToolkitError, UsageError } from '../lib/proc.mjs';
+import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { currentBranch, repoRoot } from '../lib/repo.mjs';
 import {
   baselineOf,
@@ -235,7 +235,8 @@ shots prune [--max-age-days &lt;n&gt;] [--dry-run]
   record  Write ${VERDICT_FILE} into this run's directory in the keep —
           ~/.my-command/shots/&lt;repo&gt;/&lt;branch&gt;/run-N/, the one \`worktree begin\` reported
           as \`shotsDir\` — recording the driver tier and verdict a verification loop
-          ended on, and what the verifier said it saw in each screenshot. Recording
+          ended on, the commit it ran on (\`HEAD\`, plus \`dirty\` when the checkout had
+          uncommitted or untracked files), and what the verifier said it saw in each screenshot. Recording
           closes the run, so the next loop in this workspace opens its own directory
           rather than writing over this one.
           --tier &lt;tier&gt;       ${TIERS.join(' | ')}
@@ -379,6 +380,19 @@ function captureDir(ctx, cwd, branch) {
   return from;
 }
 
+/**
+ * The commit a round verified, which is what `pr` ties the published evidence to. Read here
+ * because nothing later can: `/clean` commits after the loop, so the PR head has moved on.
+ * A new file counts as a change, except the toolkit's own `.my-command/`.
+ * @param {string} cwd @returns {{commit?: string, dirty?: boolean}}
+ */
+function verifiedCommit(cwd) {
+  const head = exec('git', ['rev-parse', '--verify', 'HEAD'], { cwd });
+  if (!head.ok) return {};
+  const changes = exec('git', ['status', '--porcelain', '--', '.', ':(exclude).my-command'], { cwd });
+  return changes.ok &amp;&amp; changes.stdout ? { commit: head.stdout, dirty: true } : { commit: head.stdout };
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function record(ctx, cwd) {
   const branch = currentBranch(cwd);
@@ -392,6 +406,7 @@ function record(ctx, cwd) {
     recordedAt: new Date().toISOString(),
   };
   if (rounds) record.rounds = Number(rounds);
+  Object.assign(record, verifiedCommit(cwd));
 
   const given = givenNotes(ctx);
   const notes = given.notes;
@@ -613,15 +628,15 @@ const EDGES = [
   {"id":"e_pub","from":"pr","to":"shots","label":"reads the record"},
 ];
 const STEPS = [
-  {"t":"A round asks where to save its screenshots","b":"<code>shots dir</code> names this branch’s open run folder in the keep, <code>~/.my-command/shots/&lt;repo&gt;/&lt;branch&gt;/run-N/</code>, and opens one if none is open. The keep sits outside the checkout, so no teardown takes the images with it.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"},{"p":["-e_call"],"c":"res"}],"ui":{"user":"my-command-tools shots dir"},"code":{"f":"s","m":["if (action === 'dir') return dir(repoRoot(ctx.cwd));","return { branch, shotsDir: runDir(cwd, branch), opened };"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:144"}},
-  {"t":"The verifier captures into that folder","b":"<code>/verify</code> passes the folder to <code>mycommand-verifier</code>. The verifier saves each screenshot there and writes one <code>saw:</code> line per image: the file, a label, and a sentence on what it proves.","nodes":["verify","verifier","shots"],"edges":["e_agent","e_cap"],"packets":[{"p":["e_agent"],"c":"req"},{"p":["e_cap"],"c":"req"}],"code":{"f":"s","m":["const opened = openRunDir(cwd, branch) === null;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:165"}},
-  {"t":"record writes the tier and the verdict","b":"When the loop ends, <code>shots record</code> stores the driver tier and the verdict it reached. Both must be one of the known values: a typo is a usage error, not a record nobody can read.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools shots record --tier playwright --verdict green --rounds 2 --saw-file /tmp/round.txt"},"code":{"f":"s","m":["tier: oneOf(str(ctx.flags.tier), 'tier', TIERS),","verdict: oneOf(str(ctx.flags.verdict), 'verdict', VERDICTS),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:211"}},
-  {"t":"The verifier’s own lines are carried over","b":"<code>--saw-file</code> takes the verifier’s reply as saved. Each <code>saw:</code> line becomes a shot’s description and each <code>gap:</code> line a gap, exactly as written, so nothing goes missing in a retype.","nodes":["shots"],"edges":[],"code":{"f":"s","m":["const parsed = parseSawLines(readFileSync(path, 'utf8'));"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:294"}},
-  {"t":"Failures are recorded without blame","b":"Each <code>--failure \"&lt;gate&gt; | &lt;what it said&gt;\"</code> is stored with an id and no provenance. The round cannot know whether this branch caused it, so the record does not claim it did.","nodes":["shots"],"edges":[],"code":{"f":"s","m":["const failure = parseFailureNote(value);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:232"}},
-  {"t":"An unlabelled screenshot stops the record","b":"If any image in the run has no line, <code>record</code> writes nothing and lists each one under <code>undescribed</code>. The caller opens those images, describes them, and records again. The count is an example.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"1 screenshot(s) in the run have no \"<file> | <label> | <sentence>\" line, so nothing was recorded"},"code":{"f":"s","m":["const missing = collectShots(dir).filter((name) => !noteFor(notes, name));","screenshot(s) in the run have no"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:243"}},
-  {"t":"The record closes the run","b":"<code>verdict.json</code> is written beside the images, and the run closes. The next loop in this workspace opens its own folder rather than writing over this one. The values are examples.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"recorded\": \"…/run-1/verdict.json\", \"run\": \"run-1\", \"shots\": 2, \"described\": 2, \"failures\": [] }"},"code":{"f":"s","m":["const { file, dir, run, adopted } = writeVerdict(cwd, branch, record, { from, check });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:254"}},
-  {"t":"read gives the next round a baseline","b":"<code>shots read</code> reports every recorded run for the branch, the failures still unresolved, and a <code>baseline</code>: the shots a fresh round compares itself against.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"},{"p":["-e_call"],"c":"res"}],"ui":{"user":"my-command-tools shots read"},"code":{"f":"s","m":["baseline: baselineOf(runs),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:407"}},
-  {"t":"Only described screenshots are published","b":"When <code>/pr</code> runs <code>my-command-tools pr</code>, that verb reads the record and posts the images with their labels. Any image a run left without a line is reported under <code>undescribed</code> and never posted.","nodes":["prcmd","pr","shots"],"edges":["e_pr","e_pub"],"packets":[{"p":["e_pr","e_pub"],"c":"req"}],"code":{"f":"s","m":["Every image a recorded run left without a label","undescribed: undescribedIn(runs),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:395"}},
+  {"t":"A round asks where to save its screenshots","b":"<code>shots dir</code> names this branch’s open run folder in the keep, <code>~/.my-command/shots/&lt;repo&gt;/&lt;branch&gt;/run-N/</code>, and opens one if none is open. The keep sits outside the checkout, so no teardown takes the images with it.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"},{"p":["-e_call"],"c":"res"}],"ui":{"user":"my-command-tools shots dir"},"code":{"f":"s","m":["if (action === 'dir') return dir(repoRoot(ctx.cwd));","return { branch, shotsDir: runDir(cwd, branch), opened };"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:145"}},
+  {"t":"The verifier captures into that folder","b":"<code>/verify</code> passes the folder to <code>mycommand-verifier</code>. The verifier saves each screenshot there and writes one <code>saw:</code> line per image: the file, a label, and a sentence on what it proves.","nodes":["verify","verifier","shots"],"edges":["e_agent","e_cap"],"packets":[{"p":["e_agent"],"c":"req"},{"p":["e_cap"],"c":"req"}],"code":{"f":"s","m":["const opened = openRunDir(cwd, branch) === null;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:166"}},
+  {"t":"record writes the tier and the verdict","b":"When the loop ends, <code>shots record</code> stores the driver tier, the verdict it reached, and the commit it ran on. The tier and verdict must each be one of the known values: a typo is a usage error, not a record nobody can read.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools shots record --tier playwright --verdict green --rounds 2 --saw-file /tmp/round.txt"},"code":{"f":"s","m":["tier: oneOf(str(ctx.flags.tier), 'tier', TIERS),","verdict: oneOf(str(ctx.flags.verdict), 'verdict', VERDICTS),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:225"}},
+  {"t":"The verifier’s own lines are carried over","b":"<code>--saw-file</code> takes the verifier’s reply as saved. Each <code>saw:</code> line becomes a shot’s description and each <code>gap:</code> line a gap, exactly as written, so nothing goes missing in a retype.","nodes":["shots"],"edges":[],"code":{"f":"s","m":["const parsed = parseSawLines(readFileSync(path, 'utf8'));"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:309"}},
+  {"t":"Failures are recorded without blame","b":"Each <code>--failure \"&lt;gate&gt; | &lt;what it said&gt;\"</code> is stored with an id and no provenance. The round cannot know whether this branch caused it, so the record does not claim it did.","nodes":["shots"],"edges":[],"code":{"f":"s","m":["const failure = parseFailureNote(value);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:247"}},
+  {"t":"An unlabelled screenshot stops the record","b":"If any image in the run has no line, <code>record</code> writes nothing and lists each one under <code>undescribed</code>. The caller opens those images, describes them, and records again. The count is an example.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"1 screenshot(s) in the run have no \"<file> | <label> | <sentence>\" line, so nothing was recorded"},"code":{"f":"s","m":["const missing = collectShots(dir).filter((name) => !noteFor(notes, name));","screenshot(s) in the run have no"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:258"}},
+  {"t":"The record closes the run","b":"<code>verdict.json</code> is written beside the images, and the run closes. The next loop in this workspace opens its own folder rather than writing over this one. The values are examples.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"recorded\": \"…/run-1/verdict.json\", \"run\": \"run-1\", \"shots\": 2, \"described\": 2, \"failures\": [] }"},"code":{"f":"s","m":["const { file, dir, run, adopted } = writeVerdict(cwd, branch, record, { from, check });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:269"}},
+  {"t":"read gives the next round a baseline","b":"<code>shots read</code> reports every recorded run for the branch, the failures still unresolved, and a <code>baseline</code>: the shots a fresh round compares itself against.","nodes":["verify","shots"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"},{"p":["-e_call"],"c":"res"}],"ui":{"user":"my-command-tools shots read"},"code":{"f":"s","m":["baseline: baselineOf(runs),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:422"}},
+  {"t":"Only described screenshots are published","b":"When <code>/pr</code> runs <code>my-command-tools pr</code>, that verb reads the record and publishes the images with their labels, tied to the recorded commit. Any image a run left without a line is reported under <code>undescribed</code> and never published.","nodes":["prcmd","pr","shots"],"edges":["e_pr","e_pub"],"packets":[{"p":["e_pr","e_pub"],"c":"req"}],"code":{"f":"s","m":["Every image a recorded run left without a label","undescribed: undescribedIn(runs),"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/shots.mjs:410"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

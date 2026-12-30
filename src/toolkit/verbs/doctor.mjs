@@ -18,6 +18,7 @@ import {
   linkDirs,
   TOOLKIT_BIN,
 } from '../lib/paths.mjs';
+import { prArtifactExtension } from '../lib/pr-artifact.mjs';
 import { run as exec } from '../lib/proc.mjs';
 
 export const usage = `doctor
@@ -41,6 +42,10 @@ answered: \`playwright-cli\` for a global CLI on PATH, \`npx\` for one \`npx --n
 already resolves. Both probes are non-installing and time-bounded, and neither absent
 binary is an error: no Playwright anywhere reads \`{installed: false, version: null,
 source: null}\`, which is a report rather than a failure.
+
+\`prArtifact\` reports \`{installed, version, hint}\` for the \`gh pr-artifact\` extension that
+\`pr\` publishes verification evidence with. Absent, \`hint\` is the command that installs it,
+which nothing here runs, and \`pr\` posts the screenshot comment instead.
 
 \`gitExcludes\` reports whether the artifact directories the workflow commands produce are
 ignored **once for this device** rather than once per repository. It names the resolved
@@ -331,6 +336,8 @@ export function run() {
     git: probe('git', ['--version']),
     // gh is only needed by the `pr` verb; the rest of the toolkit works without it.
     gh: probe('gh', ['--version']),
+    // What `pr` publishes evidence with; without it, `pr` posts the screenshot comment.
+    prArtifact: prArtifactExtension(),
     // Needed by no verb; reported because a closed-loop check picks its driver tier from it.
     playwright: playwright(),
     // Also device-level: whether the tooling's own artifacts are ignored once here.

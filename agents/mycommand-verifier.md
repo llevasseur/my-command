@@ -92,8 +92,8 @@ command, else to `http`, and name the tier that ran.
   driving one.
 - **Record the round.** `preview_recording_start` right after the tab opens, and
   `preview_recording_stop` once the interaction is done. Copy the MP4 it returns into
-  `shotsDir` as `<route>-round-<n>.mp4` and name it in the reply. `/pr` publishes only the
-  PNGs; the recording is evidence for the person reading the report.
+  `shotsDir` as `<route>-round-<n>.mp4` and name it in the reply. `/pr` publishes the
+  last round's recording beside the screenshots.
 - **Exercise with `preview_act` and `preview_wait_for`.** Target elements with
   `locator: "aria-ref=<ref>"` from the latest `preview_snapshot`, or with a CSS `selector`. A
   ref dies on navigation and on the next snapshot.
@@ -269,8 +269,8 @@ alter and did not is `red`.
 dashes, no pipes inside the label or the sentence.
 
 **One `gap:` line per thing this round could not prove**, above the verdict. A route not
-reached, a state not captured, an interaction the tier could not perform. They close the PR's
-screenshot comment under "What these shots do not prove", so a round with no gaps says none
+reached, a state not captured, an interaction the tier could not perform. The PR lists them
+after the screenshots, under "What these shots do not prove", so a round with no gaps says none
 by omitting the line rather than writing one that says so.
 
 **One `map:` line per map step the app does not match**, as `map: <file> | <what differs>`, above
