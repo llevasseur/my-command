@@ -24,6 +24,7 @@
 //   worktree program  — a loop or function body sent from inside an isolated worktree
 //   entering at a root — a subagent's `EnterWorktree` from the root its cwd is pinned to
 //   unreadable whole file — a `Read` whose file cannot fit the tool's own token cap
+//   oversized read    — a subagent printing more of a file in one call than the read limit
 //   grep over a bundle — a sweep of an OKF bundle `okq` queries directly
 //   destructive, observed — a command that destroys work, in a run `/observer` watches
 //   grader outside    — a read by `/observer`'s grader outside its folder and the repo
@@ -58,8 +59,9 @@ import {
 import { deny, guard, readEvent } from './lib/io.mjs';
 import { observerGates } from './lib/observed.mjs';
 import { isReadOnly } from './lib/read-only.mjs';
+import { MAX_CALL_BYTES, MAX_FILE_BYTES, printedFiles, readBytes } from './lib/read-size.mjs';
 import { recordFire } from './lib/rules.mjs';
-import { alreadyDenied, clearGate } from './lib/state.mjs';
+import { alreadyDenied, claimRefusal, clearGate } from './lib/state.mjs';
 import {
   entries,
   foreignTranscript,
@@ -108,6 +110,9 @@ const SETUP_ONLY = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList',
  */
 const UNREADABLE_BYTES = 90_000;
 
+/** Agents whose job is to read one document whole, so a limit would only cost them a turn. */
+const READS_WHOLE = new Set(['mycommand-ab-judge', 'mycommand-doc-auditor', 'mycommand-grader']);
+
 guard(() => {
   const event = readEvent();
   if (!event) return;
@@ -127,6 +132,7 @@ guard(() => {
     // Cheapest gates first, and the only ones that need no transcript: a command whose own
     // shape makes it fail is going to fail whatever the session did before it.
     if (deniedByCommandAlone(event, session)) return;
+    if (oversizedRead(event, session)) return;
     if (foreign) return;
     // These need the transcript but not read-only status: a dumper like `sed` is not
     // classified read-only, and dumping a file already in context is the shape regardless.
@@ -158,7 +164,12 @@ guard(() => {
   }
 
   // Decided from the file's own size, so it holds inside a subagent exactly as outside one.
-  if (name === 'Read' && unreadableWholeFile(event, session)) return;
+  if (name === 'Read') {
+    // The read limit covers this file too, and refusing it under both names would be twice.
+    if (limitsReads(event)) {
+      if (oversizedRead(event, session)) return;
+    } else if (unreadableWholeFile(event, session)) return;
+  }
   if (foreign) return;
   const line = timeline(entries(event.transcriptPath));
   if (name === 'Read' && readPolling(event, line, session)) return;
@@ -963,6 +974,64 @@ function workSinceLastPrompt(event) {
     if (turn.toolUses.some((u) => !SETUP_ONLY.has(u.name) && !isReadOnly(u.name, u.input))) return true;
   }
   return false;
+}
+
+/**
+ * Whether the read limit applies to this call. Only inside a subagent: `agentId` is what the
+ * harness sends for a subagent's calls alone.
+ * @param {import('./lib/io.mjs').HookEvent} event
+ * @returns {boolean}
+ */
+function limitsReads(event) {
+  // A plugin install puts its namespace in front of the name.
+  return Boolean(event.agentId) && !READS_WHOLE.has(event.agentType?.split(':').pop() ?? '');
+}
+
+/**
+ * Refuse a subagent's call that would put a large part of a file into its context, through `Read`
+ * or through the shell. Everything read is paid for once when it is cached and again on every later
+ * call, and an agent that builds something makes hundreds of them.
+ *
+ * Each file is refused once per agent, whichever way it is read, so sending the call again works.
+ * That is the way through for a file that really is needed whole.
+ * @param {import('./lib/io.mjs').HookEvent} event @param {string} session
+ * @returns {boolean} true when the call was denied
+ */
+function oversizedRead(event, session) {
+  if (!limitsReads(event)) return false;
+  const { agentId = '', command, filePath, cwd } = event;
+  /** @type {import('./lib/read-size.mjs').Printed[]} */
+  let printed = [];
+  if (command !== undefined) printed = printedFiles(command, cwd);
+  else if (filePath !== undefined) {
+    const read = readBytes(event.input, filePath, cwd);
+    if (read) printed = [read];
+  }
+
+  const large = printed.filter((file) => file.bytes > MAX_FILE_BYTES);
+  const total = printed.reduce((sum, file) => sum + file.bytes, 0);
+  const over = large.length ? large : total > MAX_CALL_BYTES ? printed : [];
+  // Every one is claimed, so that the same call sent again meets no file still unclaimed.
+  const fresh = over.filter((file) => claimRefusal(session, agentId, 'bigread', file.path));
+  // A file refused before has had its refusal, and the call it is part of goes through.
+  if (fresh.length === 0 || fresh.length < over.length) return false;
+  recordFire('gate/bigread');
+
+  const kb = (/** @type {number} */ bytes) => `${Math.round(bytes / 1000)} KB`;
+  const first = over[0].path;
+  deny(
+    `This call would put ${kb(over.reduce((sum, file) => sum + file.bytes, 0))} of file text into your ` +
+      `context:\n${over.map((file) => `  ${kb(file.bytes)}  ${file.path}`).join('\n')}\n\n` +
+      `The limit for a subagent is ${kb(MAX_FILE_BYTES)} from one file and ${kb(MAX_CALL_BYTES)} in one shell ` +
+      `call. Text you read stays in your context, and every later call pays for it again.\n\n` +
+      `Find the lines you need, then read only those, in one batch:\n` +
+      `  rg -n '<symbol>|<symbol>' ${first}\n` +
+      `  Read({file_path: "${first}", offset: <line>, limit: 200})\n\n` +
+      (filePath !== undefined && over[0].bytes > UNREADABLE_BYTES
+        ? `The \`Read\` tool cannot return this much at once, so if you need all of it, read it in slices.`
+        : `If you need all of it, send the same call again. Each file is refused once, so it goes through.`),
+  );
+  return true;
 }
 
 /**

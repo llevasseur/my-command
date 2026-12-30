@@ -54,6 +54,7 @@ const GATES = {
   enter: 'EnterWorktree from a subagent at the repository root.',
   closingtask: 'Writing the closing turn down as a task.',
   toobig: 'A whole-file Read of a file too large to come back.',
+  bigread: 'A subagent putting more of a file into its context in one call than the read limit.',
   reread: 'A full re-read of a file unchanged since the last full read.',
   serial: 'Too many consecutive turns of unbatched discovery.',
   outcome: 'A run ending without a text-only turn recording its outcome.',

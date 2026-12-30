@@ -78,6 +78,7 @@ test('every gate name a refusal is keyed by has a registered rule, and nothing e
   for (const file of ['pre-tool-use.mjs', 'stop.mjs', 'lib/observed.mjs']) {
     const text = readFileSync(join(HERE, file), 'utf8');
     for (const m of text.matchAll(/alreadyDenied\(session, '([a-z]+)'/g)) used.add(m[1]);
+    for (const m of text.matchAll(/claimRefusal\(session, agentId, '([a-z]+)'/g)) used.add(m[1]);
     for (const m of text.matchAll(/recordFire\('gate\/([a-z]+)'\)/g)) used.add(m[1]);
   }
   assert.deepEqual([...used].sort(), [...GATE_NAMES].sort());

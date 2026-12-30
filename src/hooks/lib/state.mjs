@@ -1,7 +1,8 @@
 // Per-session scratch state, which exists so a gate can never wedge a session: a recorded
 // denial is not repeated for the same subject, so the worst a gate costs is one corrected
 // turn.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { recordFire } from './rules.mjs';
@@ -52,6 +53,28 @@ export function alreadyDenied(sessionId, gate, subject) {
   // A first refusal is the rule firing. Recording it cannot throw, so it cannot change the answer.
   recordFire(`gate/${gate}`);
   return false;
+}
+
+/**
+ * Claim one agent's only refusal of a subject. The claim is a file created exclusively, because an
+ * agent's parallel calls race each other through the shared state file and a lost entry there would
+ * refuse the same subject twice. When the claim cannot be recorded it is not granted, so the call
+ * goes through.
+ * @param {string} sessionId @param {string} agentId @param {string} gate @param {string} subject
+ * @returns {boolean} true when the caller may refuse, which happens once
+ */
+export function claimRefusal(sessionId, agentId, gate, subject) {
+  const key = createHash('sha256')
+    .update(JSON.stringify([sessionId, agentId, gate, subject]))
+    .digest('hex');
+  const dir = join(stateDir(), 'claims');
+  try {
+    mkdirSync(dir, { recursive: true });
+    closeSync(openSync(join(dir, key), 'wx'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
