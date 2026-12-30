@@ -4,7 +4,7 @@ title: Running inside T3 Code
 description: How the commands behave when T3 Code hosts the agent — PR linking, PR waits, dispatch, whose worktree a run works in, /cp as a thread launcher, and the t3-preview tier /verify hands its verifier.
 tags: [process, host, t3, worktree, verify]
 timestamp: 2026-12-08
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Running inside T3 Code
@@ -132,8 +132,10 @@ why the rule is foreground under T3, where it costs nothing, and one foreground 
 
 ## Not covered
 
-- The Codex skills carry no T3 section. T3 can host Codex as well, but `codex` was not installed
-  on the device this was built on, so nothing could be tested there.
+- The Codex skills carry no T3 section, so `$task`, `$pr` and `$god` do not link PRs to the thread
+  or wait with `watch_pull_request`. `$cp` is the exception: it starts a thread with
+  `create_threads`, which a Codex session lists as `mcp__t3_code__create_threads`, with
+  underscores.
 - The server name T3 gives its tools in a Copilot session was not read off a live session, so the
   verifier's `t3-code/` prefix is unconfirmed.
 - `/away` and the other commands that T3 makes unnecessary are unchanged.
