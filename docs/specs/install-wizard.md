@@ -4,7 +4,7 @@ title: Install wizard
 description: The npx wizard that installs the command suite as a Claude Code plugin, bare personal commands, Codex Skills, or opencode commands, with per-item overwrite.
 tags: [process, wizard, install, codex]
 timestamp: 2026-07-28
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -90,9 +90,8 @@ links it onto PATH when possible.
   through, and the directory is never removed — it can hold a hook the user registered
   independently. A failure is reported, not fatal: the commands work without the gates.
   See [workflow gates](workflow-gates.md#install-and-off-switch).
-- **Codex mode deliberately installs no gates.** Codex has a hook engine, but it is opt-in
-  behind a `[features]` flag in `~/.codex/config.toml`, configured as TOML rather than
-  `settings.json`, and its `PreToolUse` fires for the shell tool alone — never for the
+- **Codex mode deliberately installs no gates.** Codex has a hook engine, on by
+  default, but it is configured as TOML or `hooks.json` rather than `settings.json`, and its `PreToolUse` fires for the shell tool alone — never for the
   Read/Edit/Write calls two of these gates judge. The scripts also speak Claude Code's hook
   protocol and parse a Claude transcript. Installing them here would either write Claude
   settings from a Codex install or leave a directory nothing executes.

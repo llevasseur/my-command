@@ -9,6 +9,14 @@ Parse `--rounds <n>`, `--no-verify`, and `--smoke`. Anything else is the intent 
 was supposed to do. `--rounds` defaults to 12 and must exceed 10; refuse a smaller value rather
 than clamping it. `--no-verify` reports `skipped` and changes nothing.
 
+## Agent models on Codex
+
+This applies only on Codex, where this session can call `list_agent_models`. On any other host, skip it and spawn agents as the steps say.
+
+Where a step says an agent runs on the newest model of a family, call `list_agent_models`, keep the models whose name contains that family, and take the highest version number, comparing its parts as numbers (6.10 is newer than 6.9). Set it as the `model` on a spawn that inherits no turns, so the brief carries everything the agent needs. If the family is not listed or the spawn refuses the model, spawn without a `model`, and the agent inherits this session's. An agent with no family named inherits it too. The final report names the model each agent ran on, and says which ones fell back and why.
+
+## Steps
+
 1. Resolve the branch, its base, and its changed files through the repository helper. With no
    intent given, infer it from the branch diff, the branch name, and the pull request body, and
    state in the report that it was inferred and from what. No work on the branch reports
@@ -58,7 +66,8 @@ than clamping it. `--no-verify` reports `skipped` and changes nothing.
    captures a before/after pair in this run, the before on the base branch, or omits it. Each
    later round carries its own name, and the agent closes the session it opened, by that exact
    name, before it replies, on every ending including the failed ones. Continue the same agent with a message each later
-   round, so the boot, the driver, and its repository context are paid for once. It replies with
+   round, so the boot, the driver, and its repository context are paid for once. **On Codex, the
+   verifier runs on the newest Terra.** It replies with
    one of four flat verdicts — green, red, unverified, skipped — the driver tier it ran, an
    `exercised` line, and a path to its evidence. Read that path only on demand; never ask for
    logs in the reply.

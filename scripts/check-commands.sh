@@ -47,6 +47,8 @@
 #      the device makes a named one do the same. Each declared model matches the tier the spec's
 #      table assigns it, and the one site that departs from its definition's tier still says so
 #      (docs/specs/subagent-definitions.md).
+# 20b. the GPT model family each Codex skill names for a job matches the spec's one table, by
+#      family and never by version (scripts/check-codex-models.mjs).
 #  25. the skills choice is the one surface that installs skills, it says in the menu that it
 #      serves opencode as well as Codex, and it still reaches ~/.agents/skills — where opencode
 #      discovers them for every model it drives — when the environment redirects it elsewhere.
@@ -809,6 +811,11 @@ else
     echo "::error::.claude-plugin/plugin.json sets 'agents' to $bad_agents; Claude Code accepts only .md files there and rejects the whole plugin. Remove the key, because Claude Code finds agents/ by itself."
     fail=1
   fi
+fi
+
+# 24b. The Codex skills name a model family per job, and the spec's table decides it.
+if ! node scripts/check-codex-models.mjs; then
+  fail=1
 fi
 
 # 25. The skills choice is the one surface that installs skills, and it covers opencode.

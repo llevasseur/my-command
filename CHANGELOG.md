@@ -5,6 +5,14 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-30
+
+### Changed
+
+- **Codex skills run their smaller jobs on cheaper GPT models.** The agent that cleans up and opens the PR and the `$docs` auditors use the newest Luna, and the verifier uses the newest Terra. Coding and review stay on your main model. The newest version is looked up on each run, and the report names the models used. If a family is missing, that agent uses your main model. See [Codex model families](docs/specs/subagent-definitions.md#codex-model-families).
+- **On Codex, `$task` always hands cleanup and the PR to one separate agent,** with or without `--sub`. Claude Code still does this only with `--sub`. See [task](docs/features/task.md).
+- **On Codex, `$docs` checks each doc in its own agent.** They run about four at a time, and your main session decides what to change. See [docs](docs/features/docs.md).
+
 ## 2026-12-29
 
 ### Added
