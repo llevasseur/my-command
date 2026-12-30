@@ -250,8 +250,8 @@ links — are always carried over into the new body. They are never dropped.
 A branch whose screenshots were taken by a **browser** tier, or by the \`http\` tier with a
 \`saw:\` read-back for its evidence pages, gets its evidence published as one Markdown pull
 request artifact named \`verification\`: the verdict, tier, rounds and commit, the recorded
-failures, the labelled screenshots, "What these shots do not prove", and the run's last
-recording when it has one. The version is tied to the commit \`shots record\` wrote, not to the
+failures, the labelled screenshots, "What these shots do not prove", and the verifier's clean
+pass video, \`clean-pass.webm\` or \`.mp4\`, when a green run has one. No other video is published. The version is tied to the commit \`shots record\` wrote, not to the
 PR head. The gate is the recorded tier, not the diff or the verdict: a red run still shows its
 screenshots.
 

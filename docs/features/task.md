@@ -134,7 +134,9 @@ sentence before it can be recorded.** The run saves the verifier's replies to a 
 it to `shots record --saw-file`, so each `saw:` line arrives as written rather than retyped. In
 one run the verifier read back 27 screenshots, the run retyped 12 of them, and 15 went onto the
 PR with no caption. `shots record` refuses while an image has no line and names each one by its
-path in the shots folder, where the run opens it, looks, and writes the line. Under `--sub`,
+path in the shots folder, where the run opens it, looks, and writes the line. A green round on a browser
+tier also leaves one video of the whole feature, which `/pr` publishes; see
+[The clean pass video](verify.md#the-clean-pass-video). Under `--sub`,
 Step 3 hands the same file to the finisher, so a `shotsUnlabelled` pass in `/pr` starts from
 the verifier's own words.
 

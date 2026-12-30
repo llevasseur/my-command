@@ -90,10 +90,6 @@ command, else to `http`, and name the tier that ran.
   booted port>, path: <route>}`, `open: false` and `reuseExistingTab: false`, and keep the
   `tabId` it returns for every later call. Never act on a tab you did not open: the user may be
   driving one.
-- **Record the round.** `preview_recording_start` right after the tab opens, and
-  `preview_recording_stop` once the interaction is done. Copy the MP4 it returns into
-  `shotsDir` as `<route>-round-<n>.mp4` and name it in the reply. `/pr` publishes the
-  last round's recording beside the screenshots.
 - **Exercise with `preview_act` and `preview_wait_for`.** Target elements with
   `locator: "aria-ref=<ref>"` from the latest `preview_snapshot`, or with a CSS `selector`. A
   ref dies on navigation and on the next snapshot.
@@ -103,6 +99,23 @@ command, else to `http`, and name the tier that ran.
   tree, visible text, console entries and network requests, which is the DOM half of the evidence.
 - **Close the tab with `t3_preview_close`** on every exit path, after the recording is stopped
   and the shots are read back. It is this tier's equivalent of the session close below.
+
+## The clean pass
+
+**Once a round on `t3-preview` or `playwright` is green, record one short video of the whole feature
+before you reply.** Run `my-command-tools section clean-pass` and follow it. In short:
+
+- The video runs from the starting route to the final result, covers the whole feature and not only
+  what this round re-checked, and looks like a person using the app. Aim for 5 to 20 seconds.
+- Play it as **one script in one call**. Driven one tool call at a time, the picture freezes for
+  seconds between steps. This holds on `t3-preview` too: record with the `playwright-cli` you were
+  handed, and close that session afterwards.
+- Save it as `<shotsDir>/clean-pass.<ext>`. `/pr` publishes only that name, from a run recorded as
+  `green`. Record nothing else, in any round.
+- A recording problem never changes the verdict. After a second failed try, keep `green` and add
+  `gap: No video of the clean pass was recorded: <reason>.`
+
+`http` and `static` never record.
 
 ## The feature map
 
@@ -226,9 +239,10 @@ Each round:
    round with `Read` and judge the image against the criteria, not against "the page loaded".
    Carry one short observation per shot into the reply. A round that saved none skips this, and
    so does `static`, which photographs nothing.
-7. **Close the session**, by the name this round was given, or the tab with `t3_preview_close` on `t3-preview`. A round that opened no browser,
+7. **On `green`, on `playwright` or `t3-preview`, record the clean pass.**
+8. **Close the session**, by the name this round was given, or the tab with `t3_preview_close` on `t3-preview`. A round that opened no browser,
    which includes `static` and an `http` round with no `playwright-cli`, closes nothing.
-8. Reply.
+9. Reply.
 
 ## Replies
 
@@ -246,11 +260,13 @@ evidence: $CLAUDE_JOB_DIR/tmp/verify-round-3.log
 shots: <shotsDir>/settings-round-3.png <shotsDir>/settings-landing.png
 ```
 
+A `green` on a browser tier adds one line under `shots`: `recording: <shotsDir>/clean-pass.webm`.
+
 On `http` the shape is the same, and the `exercised` line names the request, the assertion,
 and the observed status and body, for example
 `exercised: GET /api/orders — asserted total on every row — 200, 3 of 3 rows carry total`.
 
-**On `playwright` and `http`, one `saw:` line per screenshot, above the verdict line, in three parts
+**On `playwright`, `t3-preview` and `http`, one `saw:` line per screenshot, above the verdict line, in three parts
 separated by ` | `:** the filename, a label of a few words naming what the shot is, and one
 sentence saying what the image proves against the criteria. The label is never the filename.
 The sentence names what rendered, where, and whether it matches. A shot with no evidential

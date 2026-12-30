@@ -136,7 +136,7 @@ Taken in order, highest available, and **always reported**:
    device-wide `playwright-cli` that `my-command-tools doctor` reports as
    installed. Inside T3 Code the verifier drives T3's own preview browser
    instead and reports `t3-preview`, which ranks with `playwright` and publishes
-   the same way. It also records each round as an MP4. See
+   the same way. See
    [Running inside T3 Code](../specs/t3-host.md).
 2. `http` — boot plus HTTP requests: the contract's `api.suite` when it declares
    one, else `curl` probes. Every exchange goes into an evidence HTML page that
@@ -285,6 +285,32 @@ bytes are as banned from the reply as they ever were.
 
 The cost is roughly 1.5k tokens per image, about $0.01 to $0.04 on a Sonnet verify run
 against ~$0.53 today. It was never the reason this was missing.
+
+## The clean pass video
+
+Once a round on a browser tier is green, the verifier records **one short video of the whole
+feature**, from the starting route to the final result. `/pr` publishes it in the `verification`
+artifact, under "Recording". Exploring and re-checks are not recorded.
+
+**It looks like a person using the app.** The page scrolls smoothly, a pointer travels to each
+control, and text is typed key by key. It goes straight to the change, aims for 5 to 20 seconds and
+never runs over 30.
+
+**The whole pass is one script, played in one call.** A verifier that records while it works through
+one tool call at a time leaves the picture frozen while it thinks. One such video of a removed line
+of text ran for 64 seconds and stood still for about 50 of them. So `playwright-cli` plays the script
+on both tiers, also inside T3 Code, whose own tab cannot play one. With no `playwright-cli`, the T3
+recorder or the repo's own Playwright is used. The script and the rules are in
+`my-command-tools section clean-pass`, which the Claude Code agent and the Codex skill both follow.
+
+- **The file name selects it.** `pr` takes only a file named `clean-pass`, and only from a run
+  recorded as `green`. A video left by an earlier green round is not shown beside a red verdict.
+- **The pass starts clean.** The verifier undoes what its rounds left behind and signs in before the
+  recording starts, because the video is published on the PR.
+- **It is advisory, like the verdict.** A failed recording gets one more try. After that the
+  verdict stays green, and a `gap:` line says there is no video and why. That gap is published
+  under "What these shots do not prove".
+- **`http` and `static` record nothing.**
 
 ## The advisory tradeoff
 

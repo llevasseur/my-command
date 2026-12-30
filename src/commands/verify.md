@@ -100,11 +100,12 @@ used — that would take a browser a human is driving.
 
 **Inside T3 Code, the browser is T3's.** When this session can call `mcp__t3-code__*` tools, tell
 the verifier its browser tier is `t3-preview`: it drives T3's own browser with the `preview_*`
-tools, records each round as an MP4, and copies its screenshots into the `shotsDir`. Everything
+tools and copies its screenshots into the `shotsDir`. Everything
 else here is unchanged — the contract, `app start`, one verifier spawned once, repair in this
 run, and `shots record` — so `/pr` publishes those screenshots exactly as it publishes
 `playwright` ones. Hand it the `playwright-cli` command and a session name as well when `doctor`
-reports one, as its fallback if the preview tools do not load. The sweep below still runs, since
+reports one: it records the clean pass with them, and falls back to them if the preview tools do
+not load. The sweep below still runs, since
 it only touches `playwright-cli` sessions.
 
 Then `my-command-tools browser session --round 1` for the name this round opens under. `Agent`
@@ -139,7 +140,7 @@ with `subagent_type: "mycommand-verifier"`. Hand it, and nothing else:
 driver, and its repo context are paid for once.
 
 It replies with a verdict — `green`, `red`, `unverified`, `skipped` — a tier, an `exercised`
-line, a path to its evidence, and the screenshots it saved, plus the recording on `t3-preview`. **On `playwright` and `t3-preview` it also reads each
+line, a path to its evidence, and the screenshots it saved. **On `playwright` and `t3-preview` it also reads each
 of those screenshots back, one `saw:` line per shot above the verdict, in three parts split by
 ` | `: the filename, a label naming what the shot is, and one sentence on what it proves.** A
 `green` on a browser tier is not reachable without it, and a screenshot contradicting the intent
@@ -152,6 +153,8 @@ screenshots back the same way**, and the same rule sends a reply with `http` sho
 lines back for them. <!-- include: shared/http-tier-evidence.md -->**The `http` tier photographs its exchanges, not the app.** It writes every HTTP exchange it ran (method, URL, status, key headers, body, and each assertion with pass or fail) into an evidence HTML page in the `shotsDir`, screenshots that page with the device's `playwright-cli`, and reads each image back as a `saw:` line plus `gap:` lines, exactly as `playwright` does. When the run contract declares an `api` object, it runs the repo's own `api.suite` instead of ad hoc `curl` and screenshots the `api.report` HTML and each `api.journal` URL. With no `playwright-cli` it records a `gap:` and saves no image, and it never installs one. `/pr` publishes an `http` run's screenshots only when they carry `saw:` lines, captioned as rendered from recorded HTTP exchanges and not loaded in a browser (ADR 0035).<!-- /include --> `static`
 and rounds that saved no screenshots carry neither. **Read the evidence path only when you need
 it.** Do not ask for logs in the reply.
+
+<!-- include: shared/clean-pass.md -->**A `green` on `playwright` or `t3-preview` comes with one short video of the whole feature.** After the round is green, the verifier plays one scripted pass from the starting route to the final result, at the pace of a person using the app, and saves it as `clean-pass.<ext>` in the `shotsDir`. It follows `my-command-tools section clean-pass` and records no other round, and `/pr` publishes only that file, from a run recorded as `green`. The reply names it on a `recording:` line, or carries a `gap:` line saying no video was recorded and why. When a green reply has neither, look for the file in the `shotsDir`, and when it is not there add `--gap "No video of the clean pass was recorded."` to `shots record`. A missing or failed recording never changes the verdict and never costs a round. `http` and `static` record nothing.<!-- /include -->
 
 ## Step 5 — Repair, then re-check
 
@@ -238,7 +241,7 @@ The report:
 - contract or detection,
 - the map files used and any `map:` line, or the one-line `/task-bootstrap` suggestion when the
   repo has no map,
-- the evidence path, and on `t3-preview` each round's recording by path,
+- the evidence path, and the clean pass recording by path, or the gap that says why there is none,
 - **each failure recorded, by id**, with its gate and its one-line message, and that its
   provenance is unset. An id nobody is told is an id nobody can resolve,
 

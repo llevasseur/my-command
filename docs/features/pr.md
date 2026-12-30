@@ -124,8 +124,11 @@ Artifacts tab, through GitHub's `gh pr-artifact` extension
 - the recorded failures, each with its provenance or "cause not established";
 - the screenshots, each with its label and sentence;
 - "What these shots do not prove";
-- the run's last recording, when a `t3-preview` run saved one. GitHub may refuse a video that
-  is too large for the plan. The document then says so, and `recording` reads `failed`.
+- the verifier's [clean pass video](verify.md#the-clean-pass-video), when a green run saved one.
+  Only a file named `clean-pass` is published, so a recording of anything else stays on the
+  machine. GitHub plays both formats as they are, the WebM from `playwright-cli` and the MP4 from
+  T3 Code. It may refuse a video that is too large for the plan. The document then says so,
+  and `recording` reads `failed`.
 
 **The version is tied to the commit that was verified**, which `shots record` writes into
 `verdict.json` as `commit`, not to the PR head. `/clean` often commits after `/verify`, so the

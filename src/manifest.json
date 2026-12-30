@@ -327,7 +327,7 @@
     },
     "verify": {
       "flags": ["--no-verify", "--rounds", "--smoke"],
-      "verbs": ["app", "browser", "doctor", "prs", "scope", "shots", "state"],
+      "verbs": ["app", "browser", "doctor", "prs", "scope", "section", "shots", "state"],
       "stores": ["shots"],
       "claudeProxy": "none"
     },

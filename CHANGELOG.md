@@ -7,6 +7,10 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-30
 
+### Added
+
+- **A verified frontend change now comes with one short video of the feature.** Once `/verify` is green in a browser, the verifier plays one pass from the starting route to the final result: smooth scrolling, a visible pointer, usually 5 to 20 seconds. `/pr` publishes that video and no other, so long recordings of the checking itself are gone. With no video, a line says why and the verdict stays green. See [verify](docs/features/verify.md#the-clean-pass-video).
+
 ### Fixed
 
 - **Codex `$god` resumes in T3 without closing twice.** It checks the current PR head after a wake, keeps borrowed worktrees, and reports agent models and verification gaps. The independent grader can use Codex run records. Playwright scratch stays outside the checkout.
@@ -15,7 +19,7 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ### Changed
 
-- **`/verify`'s evidence is now a pull request artifact.** `/pr` publishes one Markdown document named `verification` on the PR's Artifacts tab. It holds the verdict, recorded failures, screenshots, what they do not prove, and the T3 Code recording. It is tied to the commit that was verified, a re-run adds a version, and the PR body gets one line with the verdict and a link. This needs `gh extension install github/gh-pr-artifact`; without it you still get the screenshot comment. See [pr](docs/features/pr.md#the-evidence-is-a-pull-request-artifact).
+- **`/verify`'s evidence is now a pull request artifact.** `/pr` publishes one Markdown document named `verification` on the PR's Artifacts tab. It holds the verdict, recorded failures, screenshots, what they do not prove, and the recording. It is tied to the commit that was verified, a re-run adds a version, and the PR body gets one line with the verdict and a link. This needs `gh extension install github/gh-pr-artifact`; without it you still get the screenshot comment. See [pr](docs/features/pr.md#the-evidence-is-a-pull-request-artifact).
 - **Codex skills run their smaller jobs on cheaper GPT models.** The agent that cleans up and opens the PR and the `$docs` auditors use the newest Luna, and the verifier uses the newest Terra. Coding and review stay on your main model. The newest version is looked up on each run, and the report names the models used. If a family is missing, that agent uses your main model. See [Codex model families](docs/specs/subagent-definitions.md#codex-model-families).
 - **On Codex, `$task` always hands cleanup and the PR to one separate agent,** with or without `--sub`. Claude Code still does this only with `--sub`. See [task](docs/features/task.md).
 - **On Codex, `$docs` checks each doc in its own agent.** They run about four at a time, and your main session decides what to change. See [docs](docs/features/docs.md).

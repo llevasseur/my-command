@@ -65,7 +65,8 @@ Always include every added or changed feature map file even if route matching mi
    it is derived from the branch and the round number, so a later sweep recognises it — and spawn
    the verification agent once, handing it the intent, the changed files, the contract or
    the detected boot, the feature map paths step 2 picked, the static page URLs as routes to open, the screenshot directory (asking
-   the screenshot helper's `dir` action for it when no worktree reported one), that session name with its closing command, and the round ceiling. When
+   the screenshot helper's `dir` action for it when no worktree reported one), the device's
+   `playwright-cli` command when `my-command-tools doctor` reports `playwright.installed`, that session name with its closing command, and the round ceiling. When
    the screenshot helper reports a baseline — the newest earlier run's shots — hand it over too,
    stated as for comparison only: the agent describes what changed in its observation lines,
    never copies a baseline image into this run's screenshot directory or records one, and
@@ -93,6 +94,16 @@ Always include every added or changed feature map file even if route matching mi
      it records a gap and saves no image, and it never installs one. The static tier and rounds
      that saved no screenshots are unchanged, and the observations stay one line
      each — logs, markup, stack traces and image bytes are still never pasted into a reply.
+   - **A green round on the browser tier ends with one short video of the whole feature.** Put this
+     in the brief: once the round is green, and never before, run
+     `my-command-tools section clean-pass` and follow it. The agent plays one script in one call,
+     from the starting route to the final result, at the pace of a person using the app, in 5 to 20
+     seconds, and saves it as `clean-pass.webm` in the screenshot directory. The pull-request
+     workflow publishes only that file, from a run recorded as green. The reply names it on a
+     `recording:` line. When a second try also fails, the verdict stays green and the reply carries
+     `gap: No video of the clean pass was recorded: <reason>.` When a green reply has neither, look
+     for the file yourself and pass that gap when it is missing. A recording problem never changes
+     the verdict and never costs a round. The HTTP and static tiers record nothing.
 5. Repair in this run's own context, which holds the intent; the agent never edits code. Green
    ends the loop. Unverified and skipped end it too — neither improves by repeating. The one
    exception is a map file this branch made wrong: correct it and spend one round on it. Red is
@@ -106,8 +117,8 @@ Always include every added or changed feature map file even if route matching mi
    the run's screenshot directory, which the helper copies in before recording, and report the
    verdict, tier, round count,
    the `exercised` line or what stood in the way, whether the intent was given or inferred,
-   whether the contract or detection was used, the map files used with any `map:` line, and the
-   evidence path.
+   whether the contract or detection was used, the map files used with any `map:` line, the
+   evidence path, and the clean pass video's path or the gap that says why there is none.
    - Record right after the last round, before any other commit: the record keeps `HEAD` as the
      commit that was verified, and the pull-request workflow ties the published evidence to it.
    - That record is what makes the screenshots publishable: the pull-request workflow publishes
