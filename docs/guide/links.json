@@ -55,7 +55,7 @@
   },
   "docs": {
     "command": "a3922317b993",
-    "skill": "b1374f1ac3bb",
+    "skill": "2a8da464b00b",
     "doc": "bebd6587d492",
     "walkthrough": "d61fd3783514"
   },
@@ -169,8 +169,8 @@
   },
   "task": {
     "command": "75f1fb6a018c",
-    "skill": "144cfadc39a6",
-    "doc": "0a001cd58d5b",
+    "skill": "c4732fb9a495",
+    "doc": "2d1625726ac8",
     "walkthrough": "946488fd4f93"
   },
   "task-bootstrap": {
@@ -243,7 +243,7 @@
   },
   "verify": {
     "command": "451646668a1a",
-    "skill": "bb8f027fc5f4",
+    "skill": "4aa7dcecd100",
     "doc": "827f398019a7",
     "walkthrough": "fa197a5a911a"
   },

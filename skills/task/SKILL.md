@@ -35,7 +35,7 @@ the step in prose.
 
 This applies only on Codex, where this session can call `list_agent_models`. On any other host, skip it and spawn agents as the steps say.
 
-Where a step says an agent runs on the newest model of a family, call `list_agent_models`, keep the models whose name contains that family, and take the highest version number, comparing its parts as numbers (6.10 is newer than 6.9). Set it as the `model` on a spawn that inherits no turns, so the brief carries everything the agent needs. If the family is not listed or the spawn refuses the model, spawn without a `model`, and the agent inherits this session's. An agent with no family named inherits it too. The final report names the model each agent ran on, and says which ones fell back and why.
+Where a step says an agent runs on the newest model of a family, call `list_agent_models`, keep the models whose name contains that family, and take the highest version number, comparing its parts as numbers (6.10 is newer than 6.9). Set it as the `model` on a spawn that inherits no turns, so the brief carries everything the agent needs. If the family is not listed or the spawn refuses the model, spawn without a `model`, and the agent inherits this session's. An agent with no family named inherits it too. If no agent can be spawned at all, such as at the agent depth limit, do that job in this session. The final report names the model each agent ran on, and says which ones fell back, or ran in this session, and why.
 
 ## Step 0 — Incorporate added workflows
 
@@ -153,7 +153,7 @@ Run `$clean` then `$pr` on this branch. `--sub` changes only where:
 
 - **Default:** both inline in this session, one after the other.
 - **`--sub`:** one subagent (the finisher agent where installed) runs both, never one each (shared context lets `$pr` see what `$clean` touched). The prompt holds only the branch, worktree path, and any `--draft`.
-- **On Codex:** always as under `--sub`, and **the finisher runs on the newest Luna.** No finisher agent is installed there, so its brief also says to run `$clean`, commit its edits, then run `$pr` with the options in 1; to implement and review nothing; to leave the worktree in place; and to report the commits, the pull request URL, and anything it could not do. Add the file step 2.6 recorded the verifier's replies from, when there is one. When no subagent can be spawned, run the pair inline and say so in the report.
+- **On Codex:** always as under `--sub`, and **the finisher runs on the newest Luna.** No finisher agent is installed there, so its brief also says to run `$clean`, commit its edits, then run `$pr` with the options in 1; to implement and review nothing; to leave the worktree in place; and to report the commits, the pull request URL, and anything it could not do. Since it sees none of this session, the brief also carries what the pull request description needs: the criteria and what changed, step 2.5's lint result or skip, step 2.6's verdict with its tier and round count or its skip reason, the gates that ran and the commit they passed on, and the file step 2.6 recorded the verifier's replies from, when there is one.
 
 A step 0 workflow scheduled here runs in the same place as the pair.
 

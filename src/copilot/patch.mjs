@@ -72,7 +72,7 @@ export class CopilotPatchError extends Error {
 /** @type {Patch} */
 const DROP_AGENT_MODELS = {
   from: '## Agent models on Codex\n',
-  to: 'says which ones fell back and why.\n\n',
+  to: 'says which ones fell back, or ran in this session, and why.\n\n',
   replace: '',
 };
 const CODEX_MODELS = ['list_agent_models', 'the newest Luna', 'the newest Terra', 'Agent models on'];
@@ -91,7 +91,7 @@ const SKILL_PATCHES = {
       { find: ' **On Codex, the verifier runs on the newest Terra.**', replace: '' },
       {
         from: '- **On Codex:** always as under `--sub`',
-        to: 'run the pair inline and say so in the report.\n',
+        to: "the verifier's replies from, when there is one.\n",
         replace: '',
       },
       {
@@ -113,7 +113,7 @@ const SKILL_PATCHES = {
       DROP_AGENT_MODELS,
       {
         from: ' **On Codex, audit each doc in its own fresh read-only subagent,**',
-        to: 'audit the docs here and say so in the report.',
+        to: 'This session decides each finding and makes the edits.',
         replace: '',
       },
     ],

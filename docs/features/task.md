@@ -136,7 +136,7 @@ path in the shots folder, where the run opens it, looks, and writes the line. Un
 Step 3 hands the same file to the finisher, so a `shotsUnlabelled` pass in `/pr` starts from
 the verifier's own words.
 
-Delegation is opt-in. Step 3 runs `/clean` then `/pr` inline in the calling session unless
+In Claude Code, delegation is opt-in. Step 3 runs `/clean` then `/pr` inline in the calling session unless
 `--sub` is given, in which case both go to **one** fresh subagent — never one each, so
 `/pr`'s description picks up whatever `/clean` touched without a second handoff. That
 subagent runs on the cheap tier: it reshapes comments under a rule `/clean` already

@@ -47,7 +47,7 @@
 #      the device makes a named one do the same. Each declared model matches the tier the spec's
 #      table assigns it, and the one site that departs from its definition's tier still says so
 #      (docs/specs/subagent-definitions.md).
-# 20b. the GPT model family each Codex skill names for a job matches the spec's one table, by
+# 24b. the GPT model family each Codex skill names for a job matches the spec's one table, by
 #      family and never by version (scripts/check-codex-models.mjs).
 #  25. the skills choice is the one surface that installs skills, it says in the menu that it
 #      serves opencode as well as Codex, and it still reaches ~/.agents/skills — where opencode

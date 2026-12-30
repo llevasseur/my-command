@@ -141,12 +141,21 @@ the only table of which job uses which family:
 | doc auditor | `$docs` | newest Luna |
 | reviewer | `$review` | inherit |
 | density evaluator | `$truncate` | inherit |
-| claim checker | `$task`, `$god` | inherit |
-| workflow delegate | `$work`, `$manage` | inherit |
+| claim checker | `$task`, `$god`, `$manage`, `$work` | inherit |
+| workflow delegate | `$work`, `$manage`, `$improve` | inherit |
+| griller | `$dev` | inherit |
+| runners and judge | `$ab` | inherit |
+| grader | `$observer` | inherit |
 
-`inherit` means the agent runs on the main thread's model. The main thread itself does
+`inherit` means the agent runs on the main thread's model, and so does any job this table
+does not list. The main thread itself does
 the coding and the fixes. `$god`, `$work`, `$manage` and `$dev` name no family: they get
 the finisher and the verifier through the `$task` runs they start.
+
+**A `$task` that is itself a subagent needs room to nest.** `[agents] max_depth` in
+`~/.codex/config.toml` limits how deep agents can start agents. When the limit is too low,
+as it can be under `$work` or `$manage`, the job runs in the session that needed it, on that
+session's model, and the report says so.
 
 **The newest version wins, and no skill names a version.** The skill calls
 `list_agent_models`, which lists the models `spawn_agent` can use now, and takes the
