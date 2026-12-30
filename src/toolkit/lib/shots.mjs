@@ -552,8 +552,8 @@ export function findShots(cwd, branch) {
  * @property {FailureNote[]} [failures] The individual failures, each with its own provenance.
  * @property {string} [branch]
  * @property {string} [commit]          Full id of the commit the round ran on: `HEAD` at record time.
- * @property {boolean} [dirty]          Tracked files had uncommitted changes at record time, so the
- *                                      commit alone is not exactly what was verified.
+ * @property {boolean} [dirty]          The checkout had uncommitted or untracked files at record time,
+ *                                      so the commit alone is not exactly what was verified.
  * @property {string} [recordedAt]
  */
 
@@ -1132,8 +1132,9 @@ const UNLABELLED = {
 };
 
 /**
- * Verifier prose made safe for one table cell: one line, pipes escaped, and no dashes of the
- * kind the house style keeps out of generated markdown.
+ * Verifier prose made safe for one table cell: one line, pipes escaped, a tag shown as text
+ * rather than read as HTML, and no dashes of the kind the house style keeps out of generated
+ * markdown. A code span already shows its tags, and would show the escape too.
  * @param {string} text @returns {string}
  */
 export function cellText(text) {
@@ -1143,6 +1144,7 @@ export function cellText(text) {
     .replace(/\s*[—–]\s*/g, ', ')
     .replace(/\s*\n+\s*/g, ' ')
     .replace(/\|/g, '\\|')
+    .replace(/(`+)[^`]+\1(?!`)|<(?=[a-z/!?])/gi, (found) => (found === '<' ? '&lt;' : found))
     .trim();
 }
 

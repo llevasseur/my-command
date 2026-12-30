@@ -261,15 +261,17 @@ line giving the verdict, tier, rounds and commit, with a link to the artifact. T
 replaced on a re-run, and carried over when a run has nothing to publish.
 
 **The fallback is a \`## Screenshots\` comment**, posted when the \`gh pr-artifact\` extension is
-missing, the record names no commit, or publishing failed. Never both for one run. \`pr\` does
-not install the extension: \`doctor\` reports it and the command. The comment is one
+missing, the record names no commit, or publishing failed. Never both for one run: when GitHub
+cannot say whether an artifact is already up, nothing is posted and \`shotsWarning\` says to run
+\`pr\` again. \`pr\` does not install the extension: \`doctor\` reports it and the command. The
+comment is one
 \`gh pr comment --attach\`, reused while its images are unchanged. It carries the latest run's
 shots, links an earlier run's comment as "Earlier captures: &lt;url&gt;", and holds no recording.
 
 \`screenshots\` reports the count, tier and verdict, and \`via\`: \`artifact\` or \`comment\`.
 \`artifact\` comes with the URL, the \`commit\`, a \`status\` of \`created\`, \`updated\` or
-\`unchanged\`, and \`leftOut\`, the earlier runs whose images no version carries. \`comment\`
-comes with its URL and \`fallback\`, why the artifact was not used.
+\`unchanged\`, \`dirty\` when the checkout had uncommitted changes, and \`leftOut\`, the
+recorded runs whose images neither a version nor a comment carries. \`comment\` comes with its URL and \`fallback\`, why the artifact was not used.
 
 **Every image needs a label and a sentence.** While any shot has no record line, nothing is
 published either way, and \`shotsUnlabelled\` lists each such image by absolute path. Open each
@@ -384,7 +386,8 @@ function restCall(cwd, method, path, body) {
  * @property {string} [commit]    The commit the artifact is tied to.
  * @property {'created' | 'updated' | 'unchanged'} [status]  What this run did to the artifact.
  * @property {'published' | 'failed'} [recording]
- * @property {string[]} [leftOut] Earlier runs whose images no version of the artifact carries.
+ * @property {boolean} [dirty]    The checkout held uncommitted changes when that commit was verified.
+ * @property {string[]} [leftOut] Recorded runs whose images no version and no comment carries.
  * @property {string} [comment]   The attachment comment's URL.
  * @property {string} [fallback]  Why the comment was used instead of the artifact.
  * @property {number} rendered How many of them a reviewer actually sees.
@@ -579,14 +582,17 @@ function evidence(cwd, slug, shots, target, body) {
   const { number, url } = target;
   if (number === null) return { shotsWarning: 'no PR number to publish the screenshots to' };
 
-  const tried = artifactReport(cwd, slug, number, url);
+  const linked = lineIn(body) !== null;
+  const tried = artifactReport(cwd, slug, number, url, linked);
   if ('report' in tried) {
     const warning = tried.line ? setLine(cwd, slug, number, body, tried.line) : undefined;
     const warnings = [tried.report.shotsWarning, warning].filter(Boolean);
     return warnings.length ? { ...tried.report, shotsWarning: warnings.join('; ') } : tried.report;
   }
 
-  const report = commentReport(cwd, slug, shots, shots.comment, number);
+  // With an artifact up, merging every run into the comment would repeat what it carries.
+  const wanted = linked ? { ...shots, merged: undefined } : shots;
+  const report = commentReport(cwd, slug, wanted, shots.comment, number);
   if (!report.screenshots) {
     if (report.shotsWarning &amp;&amp; !report.shotsUnlabelled)
       report.shotsWarning += `; no artifact either: ${tried.fallback}`;
@@ -602,10 +608,10 @@ function evidence(cwd, slug, shots, target, body) {
 /**
  * Publish the artifact, or say why the comment has to carry the evidence.
  * @param {string} cwd @param {{owner: string, repo: string} | null} slug
- * @param {number} number @param {string | null} prUrl
+ * @param {number} number @param {string | null} prUrl @param {boolean} linked  Whether the body links one.
  * @returns {{report: EvidenceReport, line?: string} | {fallback: string}}
  */
-function artifactReport(cwd, slug, number, prUrl) {
+function artifactReport(cwd, slug, number, prUrl, linked) {
   if (!slug) return { fallback: 'the origin remote names no GitHub repository' };
   const plan = artifactPlan(cwd, currentBranch(cwd));
   if (!plan) return { fallback: 'no recorded run holds a screenshot' };
@@ -614,7 +620,11 @@ function artifactReport(cwd, slug, number, prUrl) {
   // GitHub keeps an artifact's old commit when none is given, so this cannot be left blank.
   if (!commit) return { fallback: 'the record names no commit, so the evidence cannot be tied to one' };
 
-  const answer = publishArtifact(cwd, slug, number, { ...plan, commit });
+  const answer = publishArtifact(cwd, slug, number, { ...plan, commit }, linked);
+  if ('unknown' in answer) {
+    const next = 'no comment was posted, since an artifact may already hold this evidence. Run `pr` again';
+    return { report: { shotsWarning: `${answer.unknown}; ${next}` } };
+  }
   if ('failure' in answer) return { fallback: answer.failure };
   const { published } = answer;
 
@@ -632,13 +642,17 @@ function artifactReport(cwd, slug, number, prUrl) {
     failed: published.failed,
   };
   if (published.recording) screenshots.recording = published.recording;
-  if (published.status === 'created' &amp;&amp; plan.leftOut.length) screenshots.leftOut = plan.leftOut;
+  if (plan.dirty) screenshots.dirty = true;
 
-  // A comment an earlier fallback posted for this same run is now a second copy of it.
-  if (published.rendered === plan.files.length) {
-    for (const old of findShotsComments(cwd, slug, number)) {
-      if (old.runs?.length &amp;&amp; old.runs.every((run) =&gt; plan.runs.includes(run))) deleteShotsComment(cwd, slug, old.id);
-    }
+  // A comment an earlier fallback posted with this run in it is now a second copy of the run.
+  const whole = published.rendered === plan.files.length;
+  const standing = findShotsComments(cwd, slug, number).filter(
+    (old) =&gt; !(whole &amp;&amp; old.runs?.some((run) =&gt; plan.runs.includes(run)) &amp;&amp; deleteShotsComment(cwd, slug, old.id)),
+  );
+  if (published.carried) {
+    const shown = new Set([...published.carried, ...standing.flatMap((old) =&gt; old.runs ?? [])]);
+    const leftOut = plan.leftOut.filter((run) =&gt; !shown.has(run));
+    if (leftOut.length) screenshots.leftOut = leftOut;
   }
 
   /** @type {EvidenceReport} */
@@ -897,15 +911,15 @@ const EDGES = [
   {"id":"e_rest","from":"pr","to":"rest","label":"REST fallback"},
 ];
 const STEPS = [
-  {"t":"/pr hands over the description","b":"<code>/pr</code> writes the description to a file and calls the verb with <code>--body-file</code>. The prose is the caller’s job and the mechanics are the verb’s. A PR from the default branch is refused first.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools pr --body-file /tmp/pr-body.md"},"code":{"f":"p","m":["if (branch === def) throw new ToolkitError(`refusing to open a PR from the default branch","const authored = textArg(ctx.flags, 'body', 'body-file', { usage });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:225"}},
-  {"t":"Title and body are checked before anything is sent","b":"With no <code>--title</code>, the title is the first commit’s subject. <code>bodyWarnings</code> measures the prose as written and returns warnings in the reply without blocking anything.","nodes":["pr"],"edges":[],"code":{"f":"p","m":["const title = str(ctx.flags.title)?.trim() || firstCommitSubject(cwd, str(ctx.flags.base));","const warnings = bodyWarnings(authored);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:230"}},
-  {"t":"The branch is pushed","b":"<code>git push -u origin HEAD</code> publishes the branch and sets its upstream. A failed push stops the run with git’s own error, before any PR call.","nodes":["pr","push"],"edges":["e_push"],"packets":[{"p":["e_push"],"c":"req"}],"code":{"f":"p","m":["const push = exec('git', ['push', '-u', 'origin', 'HEAD'], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:238"}},
-  {"t":"It looks for an open PR on this branch","b":"<code>gh pr view</code> for the current branch decides between create and update. Only an <code>OPEN</code> PR counts, so a closed or merged one gets a new PR.","nodes":["pr","view"],"edges":["e_view"],"packets":[{"p":["e_view"],"c":"req"},{"p":["-e_view"],"c":"res"}],"code":{"f":"p","m":["const existing = findExisting(cwd);","return pr && pr.state === 'OPEN' ? pr : null;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:243"}},
-  {"t":"An open PR is updated, its images kept","b":"On update, <code>carryOver</code> keeps every image already uploaded to the old body, and its verification line, so a rewrite never drops either. The title changes only with <code>--retitle</code>.","nodes":["pr","edit"],"edges":["e_edit"],"packets":[{"p":["e_edit"],"c":"req"}],"code":{"f":"p","m":["const merged = carryOver(authored, existing.body ?? '');","const args = ['pr', 'edit', String(existing.number), '--body', merged.body];"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:246"}},
-  {"t":"Otherwise a new PR is created","b":"<code>gh pr create</code> opens the PR against <code>--base</code> or the default branch, as a draft with <code>--draft</code>.","nodes":["pr","create"],"edges":["e_create"],"packets":[{"p":["e_create"],"c":"req"}],"code":{"f":"p","m":["const args = ['pr', 'create', '--base', base, '--title', title, '--body', authored];"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:285"}},
-  {"t":"The right GitHub account is used","b":"On a device logged in to several accounts, <code>gh</code> can write as the wrong one. <code>ghWrite</code> retries as the remote’s owner, then falls back to the REST API, and the reply names the <code>identity</code> that worked.","nodes":["pr","create","rest"],"edges":["e_create","e_rest"],"packets":[{"p":["e_rest"],"c":"req"}],"code":{"f":"p","m":["? restCall(cwd, 'POST',"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:289"}},
-  {"t":"A failed write stops the run","b":"If every route fails, the verb throws with <code>gh</code>’s exit code, its stderr and the identity it tried. The branch is already pushed, so the caller fixes the cause and runs <code>pr</code> again.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"gh pr create failed"},"code":{"f":"p","m":["throw new ToolkitError('gh pr create failed', {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:300"}},
-  {"t":"The reply carries the PR and its evidence","b":"The reply names the <code>action</code>, <code>number</code> and <code>url</code>. If the branch has recorded screenshots, the verb publishes them as one <code>verification</code> artifact, or as a PR comment when it cannot, and <code>screenshots.via</code> says which. The values are examples.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"action\": \"created\", \"number\": 214, \"url\": \"https://github.com/…/pull/214\", \"identity\": \"active account\", \"screenshots\": { \"via\": \"artifact\", \"status\": \"created\" } }"},"code":{"f":"p","m":["return { ...result, ...evidence(cwd, slug, shots, result, authored) };"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:321"}},
+  {"t":"/pr hands over the description","b":"<code>/pr</code> writes the description to a file and calls the verb with <code>--body-file</code>. The prose is the caller’s job and the mechanics are the verb’s. A PR from the default branch is refused first.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["e_call"],"c":"req"}],"ui":{"user":"my-command-tools pr --body-file /tmp/pr-body.md"},"code":{"f":"p","m":["if (branch === def) throw new ToolkitError(`refusing to open a PR from the default branch","const authored = textArg(ctx.flags, 'body', 'body-file', { usage });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:228"}},
+  {"t":"Title and body are checked before anything is sent","b":"With no <code>--title</code>, the title is the first commit’s subject. <code>bodyWarnings</code> measures the prose as written and returns warnings in the reply without blocking anything.","nodes":["pr"],"edges":[],"code":{"f":"p","m":["const title = str(ctx.flags.title)?.trim() || firstCommitSubject(cwd, str(ctx.flags.base));","const warnings = bodyWarnings(authored);"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:233"}},
+  {"t":"The branch is pushed","b":"<code>git push -u origin HEAD</code> publishes the branch and sets its upstream. A failed push stops the run with git’s own error, before any PR call.","nodes":["pr","push"],"edges":["e_push"],"packets":[{"p":["e_push"],"c":"req"}],"code":{"f":"p","m":["const push = exec('git', ['push', '-u', 'origin', 'HEAD'], { cwd });"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:241"}},
+  {"t":"It looks for an open PR on this branch","b":"<code>gh pr view</code> for the current branch decides between create and update. Only an <code>OPEN</code> PR counts, so a closed or merged one gets a new PR.","nodes":["pr","view"],"edges":["e_view"],"packets":[{"p":["e_view"],"c":"req"},{"p":["-e_view"],"c":"res"}],"code":{"f":"p","m":["const existing = findExisting(cwd);","return pr && pr.state === 'OPEN' ? pr : null;"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:246"}},
+  {"t":"An open PR is updated, its images kept","b":"On update, <code>carryOver</code> keeps every image already uploaded to the old body, and its verification line, so a rewrite never drops either. The title changes only with <code>--retitle</code>.","nodes":["pr","edit"],"edges":["e_edit"],"packets":[{"p":["e_edit"],"c":"req"}],"code":{"f":"p","m":["const merged = carryOver(authored, existing.body ?? '');","const args = ['pr', 'edit', String(existing.number), '--body', merged.body];"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:249"}},
+  {"t":"Otherwise a new PR is created","b":"<code>gh pr create</code> opens the PR against <code>--base</code> or the default branch, as a draft with <code>--draft</code>.","nodes":["pr","create"],"edges":["e_create"],"packets":[{"p":["e_create"],"c":"req"}],"code":{"f":"p","m":["const args = ['pr', 'create', '--base', base, '--title', title, '--body', authored];"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:288"}},
+  {"t":"The right GitHub account is used","b":"On a device logged in to several accounts, <code>gh</code> can write as the wrong one. <code>ghWrite</code> retries as the remote’s owner, then falls back to the REST API, and the reply names the <code>identity</code> that worked.","nodes":["pr","create","rest"],"edges":["e_create","e_rest"],"packets":[{"p":["e_rest"],"c":"req"}],"code":{"f":"p","m":["? restCall(cwd, 'POST',"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:292"}},
+  {"t":"A failed write stops the run","b":"If every route fails, the verb throws with <code>gh</code>’s exit code, its stderr and the identity it tried. The branch is already pushed, so the caller fixes the cause and runs <code>pr</code> again.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"err"}],"ui":{"error":"gh pr create failed"},"code":{"f":"p","m":["throw new ToolkitError('gh pr create failed', {"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:303"}},
+  {"t":"The reply carries the PR and its evidence","b":"The reply names the <code>action</code>, <code>number</code> and <code>url</code>. If the branch has recorded screenshots, the verb publishes them as one <code>verification</code> artifact, or as a PR comment when it cannot, and <code>screenshots.via</code> says which. The values are examples.","nodes":["cmd","pr"],"edges":["e_call"],"packets":[{"p":["-e_call"],"c":"res"}],"ui":{"reply":"{ \"action\": \"created\", \"number\": 214, \"url\": \"https://github.com/…/pull/214\", \"identity\": \"active account\", \"screenshots\": { \"via\": \"artifact\", \"status\": \"created\" } }"},"code":{"f":"p","m":["return { ...result, ...evidence(cwd, slug, shots, result, authored) };"]},"claim":{"kind":"code","ref":"src/toolkit/verbs/pr.mjs:324"}},
 ];
 
 // ── Player: keep as is ─────────────────────────────────────────────────

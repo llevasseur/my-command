@@ -83,8 +83,10 @@ open.
      the URL, the commit, and a status: `created`, `updated`, or `unchanged` when
      nothing was published. `comment` is the fallback, a `## Screenshots` comment,
      and `fallback` says why: the `gh pr-artifact` extension is missing, the
-     record names no commit, or publishing failed. Report the route, and the
-     reason for a fallback. When the extension is missing, give the user the
+     record names no commit, or publishing failed. When GitHub cannot say whether
+     an artifact is already up, nothing is posted and the warning says so: make
+     the same call once more, and report it if it repeats. Report the route, and
+     the reason for a fallback. When the extension is missing, give the user the
      install command `fallback` names; do not run it. Never publish either by
      hand.
    - The helper ends the PR body with one `**Verification:**` line giving the
@@ -95,8 +97,9 @@ open.
      count: every image must have an attachment-host URL that answers 2xx with
      image bytes, with no local path left behind. A failed count above zero, or a
      failed `recording`, means something is up but dead: name it in the report
-     and do not re-post it by hand. `leftOut` names earlier runs whose images
-     were never published; report those too. Report nothing about screenshots
+     and do not re-post it by hand. `leftOut` names earlier runs whose
+     images are nowhere on the PR, and `dirty` says the checkout had uncommitted
+     changes when it was verified; report both. Report nothing about screenshots
      when the helper reports nothing. A warning means something could not be
      published, so name it.
    - **Hand the body over as a file, never on stdin.** Write the description to a

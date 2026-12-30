@@ -85,15 +85,17 @@ line giving the verdict, tier, rounds and commit, with a link to the artifact. T
 replaced on a re-run, and carried over when a run has nothing to publish.
 
 **The fallback is a \`## Screenshots\` comment**, posted when the \`gh pr-artifact\` extension is
-missing, the record names no commit, or publishing failed. Never both for one run. \`pr\` does
-not install the extension: \`doctor\` reports it and the command. The comment is one
+missing, the record names no commit, or publishing failed. Never both for one run: when GitHub
+cannot say whether an artifact is already up, nothing is posted and \`shotsWarning\` says to run
+\`pr\` again. \`pr\` does not install the extension: \`doctor\` reports it and the command. The
+comment is one
 \`gh pr comment --attach\`, reused while its images are unchanged. It carries the latest run's
 shots, links an earlier run's comment as "Earlier captures: <url>", and holds no recording.
 
 \`screenshots\` reports the count, tier and verdict, and \`via\`: \`artifact\` or \`comment\`.
 \`artifact\` comes with the URL, the \`commit\`, a \`status\` of \`created\`, \`updated\` or
-\`unchanged\`, and \`leftOut\`, the earlier runs whose images no version carries. \`comment\`
-comes with its URL and \`fallback\`, why the artifact was not used.
+\`unchanged\`, \`dirty\` when the checkout had uncommitted changes, and \`leftOut\`, the
+recorded runs whose images neither a version nor a comment carries. \`comment\` comes with its URL and \`fallback\`, why the artifact was not used.
 
 **Every image needs a label and a sentence.** While any shot has no record line, nothing is
 published either way, and \`shotsUnlabelled\` lists each such image by absolute path. Open each
@@ -208,7 +210,8 @@ function restCall(cwd, method, path, body) {
  * @property {string} [commit]    The commit the artifact is tied to.
  * @property {'created' | 'updated' | 'unchanged'} [status]  What this run did to the artifact.
  * @property {'published' | 'failed'} [recording]
- * @property {string[]} [leftOut] Earlier runs whose images no version of the artifact carries.
+ * @property {boolean} [dirty]    The checkout held uncommitted changes when that commit was verified.
+ * @property {string[]} [leftOut] Recorded runs whose images no version and no comment carries.
  * @property {string} [comment]   The attachment comment's URL.
  * @property {string} [fallback]  Why the comment was used instead of the artifact.
  * @property {number} rendered How many of them a reviewer actually sees.
@@ -403,14 +406,17 @@ function evidence(cwd, slug, shots, target, body) {
   const { number, url } = target;
   if (number === null) return { shotsWarning: 'no PR number to publish the screenshots to' };
 
-  const tried = artifactReport(cwd, slug, number, url);
+  const linked = lineIn(body) !== null;
+  const tried = artifactReport(cwd, slug, number, url, linked);
   if ('report' in tried) {
     const warning = tried.line ? setLine(cwd, slug, number, body, tried.line) : undefined;
     const warnings = [tried.report.shotsWarning, warning].filter(Boolean);
     return warnings.length ? { ...tried.report, shotsWarning: warnings.join('; ') } : tried.report;
   }
 
-  const report = commentReport(cwd, slug, shots, shots.comment, number);
+  // With an artifact up, merging every run into the comment would repeat what it carries.
+  const wanted = linked ? { ...shots, merged: undefined } : shots;
+  const report = commentReport(cwd, slug, wanted, shots.comment, number);
   if (!report.screenshots) {
     if (report.shotsWarning && !report.shotsUnlabelled)
       report.shotsWarning += `; no artifact either: ${tried.fallback}`;
@@ -426,10 +432,10 @@ function evidence(cwd, slug, shots, target, body) {
 /**
  * Publish the artifact, or say why the comment has to carry the evidence.
  * @param {string} cwd @param {{owner: string, repo: string} | null} slug
- * @param {number} number @param {string | null} prUrl
+ * @param {number} number @param {string | null} prUrl @param {boolean} linked  Whether the body links one.
  * @returns {{report: EvidenceReport, line?: string} | {fallback: string}}
  */
-function artifactReport(cwd, slug, number, prUrl) {
+function artifactReport(cwd, slug, number, prUrl, linked) {
   if (!slug) return { fallback: 'the origin remote names no GitHub repository' };
   const plan = artifactPlan(cwd, currentBranch(cwd));
   if (!plan) return { fallback: 'no recorded run holds a screenshot' };
@@ -438,7 +444,11 @@ function artifactReport(cwd, slug, number, prUrl) {
   // GitHub keeps an artifact's old commit when none is given, so this cannot be left blank.
   if (!commit) return { fallback: 'the record names no commit, so the evidence cannot be tied to one' };
 
-  const answer = publishArtifact(cwd, slug, number, { ...plan, commit });
+  const answer = publishArtifact(cwd, slug, number, { ...plan, commit }, linked);
+  if ('unknown' in answer) {
+    const next = 'no comment was posted, since an artifact may already hold this evidence. Run `pr` again';
+    return { report: { shotsWarning: `${answer.unknown}; ${next}` } };
+  }
   if ('failure' in answer) return { fallback: answer.failure };
   const { published } = answer;
 
@@ -456,13 +466,17 @@ function artifactReport(cwd, slug, number, prUrl) {
     failed: published.failed,
   };
   if (published.recording) screenshots.recording = published.recording;
-  if (published.status === 'created' && plan.leftOut.length) screenshots.leftOut = plan.leftOut;
+  if (plan.dirty) screenshots.dirty = true;
 
-  // A comment an earlier fallback posted for this same run is now a second copy of it.
-  if (published.rendered === plan.files.length) {
-    for (const old of findShotsComments(cwd, slug, number)) {
-      if (old.runs?.length && old.runs.every((run) => plan.runs.includes(run))) deleteShotsComment(cwd, slug, old.id);
-    }
+  // A comment an earlier fallback posted with this run in it is now a second copy of the run.
+  const whole = published.rendered === plan.files.length;
+  const standing = findShotsComments(cwd, slug, number).filter(
+    (old) => !(whole && old.runs?.some((run) => plan.runs.includes(run)) && deleteShotsComment(cwd, slug, old.id)),
+  );
+  if (published.carried) {
+    const shown = new Set([...published.carried, ...standing.flatMap((old) => old.runs ?? [])]);
+    const leftOut = plan.leftOut.filter((run) => !shown.has(run));
+    if (leftOut.length) screenshots.leftOut = leftOut;
   }
 
   /** @type {EvidenceReport} */

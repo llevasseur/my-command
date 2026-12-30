@@ -194,7 +194,7 @@ rather than writing anything of its own. **An image with no line is refused, not
 the verb writes nothing, leaves the run open, and lists each such image by absolute path under
 `undescribed`. `shots describe` adds a line to a run already recorded, and `pr` publishes no
 screenshots while one is missing, listing them under `shotsUnlabelled`. The record also keeps
-`commit`, the full id of `HEAD`, with `dirty: true` when tracked files had uncommitted changes. It
+`commit`, the full id of `HEAD`, with `dirty: true` when the checkout had uncommitted or untracked files. It
 refuses a tier or verdict outside `mycommand-verifier`'s own vocabulary rather than storing
 a typo, since a misspelled tier would record fine and silently withhold the screenshots
 later. Recording also **closes the run**, so a second loop in the same workspace — routine

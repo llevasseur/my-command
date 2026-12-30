@@ -130,13 +130,14 @@ Artifacts tab, through GitHub's `gh pr-artifact` extension
 **The version is tied to the commit that was verified**, which `shots record` writes into
 `verdict.json` as `commit`, not to the PR head. `/clean` often commits after `/verify`, so the
 two differ. GitHub's own list of artifacts then leaves this one out by default, because that
-list shows only versions for the current head. The link in the PR body still opens it.
+list shows only versions for the current head. The link in the PR body still opens it. When the
+checkout had uncommitted or untracked files, the document, the body line and `dirty` all say so.
 
 **A re-run adds a version under the same name.** GitHub's version history keeps the earlier
 runs, so this path has no "Earlier captures" link and deletes nothing. A digest hidden in the
 document covers its words and its files. A re-run with the same digest publishes nothing, and
-`status` reads `unchanged`. A branch verified several times before its first PR publishes only
-the newest run, and `leftOut` names the others.
+`status` reads `unchanged`. Each publish carries only the newest run. `leftOut` names every
+recorded run whose images are in no version and in no comment still on the PR.
 
 **The PR body ends with one `**Verification:**` line**: the verdict, tier, rounds and commit,
 then the link. The Artifacts tab is a preview each user turns on, and for anyone who has not,
@@ -145,8 +146,10 @@ and an update with nothing to publish carries it over.
 
 **The screenshot comment is the fallback.** `pr` posts it when the extension is missing, the
 record names no commit, or publishing failed. `via` says which route was used and `fallback`
-says why. One run never reaches both: `pr` looks for an artifact holding this evidence before it
-posts a comment, and removes a fallback comment for the same run once the artifact is up.
+says why. One run never reaches both. `pr` looks for an artifact holding this evidence before it
+posts a comment. When that lookup fails and an artifact may be up, it posts nothing and
+`shotsWarning` says to run `pr` again. Once the artifact is up, `pr` removes any fallback comment
+that shows the same run, and `leftOut` names an older run that went with it.
 `my-command-tools doctor` reports the extension under `prArtifact`, with the install command.
 Nothing installs it for you.
 

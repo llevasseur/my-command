@@ -132,9 +132,9 @@
     "walkthrough": "eb92a9257995"
   },
   "pr": {
-    "command": "8fb35c1ff3de",
-    "skill": "24897f378f21",
-    "doc": "6671ab21b802",
+    "command": "b4862da7447d",
+    "skill": "c3ab742a1d57",
+    "doc": "86f227438c0a",
     "walkthrough": "f799abb654e8"
   },
   "read-tweet": {
@@ -200,7 +200,7 @@
     "walkthrough": "733927e8750e"
   },
   "tools/pr": {
-    "source": "0bb7cbb00ad2",
+    "source": "4e4659e4e419",
     "walkthrough": "9c8d79f25b90"
   },
   "tools/sandbox": {
@@ -208,7 +208,7 @@
     "walkthrough": "110ca405348b"
   },
   "tools/shots": {
-    "source": "c655ec26eb76",
+    "source": "0381f361766f",
     "walkthrough": "9ed78cc9c77e"
   },
   "tools/state": {

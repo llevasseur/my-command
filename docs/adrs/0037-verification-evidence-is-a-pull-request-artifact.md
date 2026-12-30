@@ -59,9 +59,15 @@ Artifacts tab was not checked by eye.
 ### Decided here
 
 - **A digest in the document decides "unchanged".** It covers the words and the files' bytes.
-- **Only the newest run is published.** Version history holds the earlier ones. Runs from before
-  the first publish are named in `leftOut` rather than merged in, because one version can name only
+- **Only the newest run is published.** Version history holds the earlier ones. Runs that were
+  never published are named in `leftOut` rather than merged in, because one version can name only
   one commit.
+- **A failed lookup posts nothing when an artifact may be up.** The run warns and asks for another
+  `pr`. Showing the evidence twice was ruled out by the request, and a late artifact is not lost.
+- **A fallback comment goes once the artifact shows its newest run**, even when it also showed older
+  ones. `leftOut` names those, and their files stay in the shots folder until they age out.
+- **An artifact whose image uploads all failed still counts as published.** Its text is on the PR, so
+  a comment would repeat it. `failed` and a warning report it, and the next `pr` uploads again.
 - **A record with no commit uses the comment.** Publishing it could leave the evidence tied to an
   earlier run's commit.
 - **The body line states the outcome, not only a link**, since the link shows a reader without the

@@ -47,6 +47,8 @@ const VIDEO_LIMIT_BYTES = 100 * 1024 * 1024;
 const MARKER_RE = /<!-- my-command-verification ([0-9a-f]+) -->/;
 const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const ATTACHMENT_LINE = /^https:\/\/github\.com\/user-attachments\/assets\/\S+$/m;
+const RECORDING_HEADING = '\n## Recording\n';
+const RECORDING_REFUSED = 'GitHub did not accept the recording.';
 
 /**
  * Whether the `gh pr-artifact` extension is on this device. Read from `gh extension list`,
@@ -74,6 +76,7 @@ export function prArtifactExtension(gh = (args) => exec('gh', args)) {
  * @property {string} verdict
  * @property {number} [rounds]
  * @property {string | null} commit  The full id of the commit that was verified.
+ * @property {boolean} dirty        The checkout held uncommitted changes, so the commit is not all of it.
  * @property {string} digest
  * @property {(url: (name: string) => string) => string} render  The document, given where each file is.
  * @property {string} [warning]
@@ -133,7 +136,9 @@ export function artifactPlan(cwd, branch) {
   const notes = source.record.shots ?? [];
   const gaps = [...new Set([...(record.gaps ?? []), ...(source.record.gaps ?? [])])];
   const commit = record.commit && COMMIT_RE.test(record.commit) ? record.commit : null;
-  const failures = record.failures ?? [];
+  // `shots resolve` may have settled a failure in an older record only, and the fold carries that.
+  const settled = new Map((merged.failures ?? []).map((failure) => [failure.id, failure]));
+  const failures = (record.failures ?? []).map((failure) => settled.get(failure.id) ?? failure);
 
   const render = (/** @type {(name: string) => string} */ url) => {
     const lines = [
@@ -146,7 +151,7 @@ export function artifactPlan(cwd, branch) {
     ];
     if (record.dirty)
       lines.push(
-        'Tracked files had uncommitted changes when this ran, so the commit is not the whole of what was verified.',
+        'The checkout had uncommitted changes when this ran, so the commit is not the whole of what was verified.',
         '',
       );
     lines.push('## Recorded failures', '');
@@ -191,6 +196,7 @@ export function artifactPlan(cwd, branch) {
     tier: record.tier,
     verdict: record.verdict,
     commit,
+    dirty: Boolean(record.dirty),
     digest: hash.digest('hex'),
     render,
   };
@@ -234,28 +240,54 @@ function findArtifacts(cwd, slug, number) {
  * @property {number} rendered
  * @property {number} failed
  * @property {'published' | 'failed'} [recording]
+ * @property {string[]} [carried]  Every run some version shows images of. Absent when it could not be read.
  * @property {string} [warning]
  */
+
+/** What the document says where the recording goes. @param {string} body */
+function recordingState(body) {
+  const section = body.split(RECORDING_HEADING)[1] ?? '';
+  const url = section.match(ATTACHMENT_LINE)?.[0];
+  if (url) return { state: 'up', url };
+  return { state: section.includes(RECORDING_REFUSED) ? 'refused' : 'path' };
+}
+
+/**
+ * Run a `gh pr-artifact` command, and again as the repository's owner when the active account
+ * is refused.
+ * @param {string} cwd @param {Slug} slug @param {string[]} args
+ */
+function asOwner(cwd, slug, args) {
+  const r = exec('gh', args, { cwd });
+  if (r.ok || !isWrongIdentity(`${r.stderr}\n${r.stdout}`)) return r;
+  const token = ownerToken(slug.owner);
+  return token ? exec('gh', args, { cwd, env: { GH_TOKEN: token } }) : r;
+}
 
 /**
  * Publish the plan, unless the PR already carries exactly this evidence.
  *
- * `failure` comes back only when no artifact holds this evidence, which is what makes it safe
- * for the caller to post the comment instead: one run never reaches both places.
+ * `failure` means no artifact holds this evidence, so the caller may post the comment instead.
+ * `unknown` means GitHub could not say, while an artifact may well be up: the caller posts
+ * nothing, because one run must never reach both places.
  * @param {string} cwd @param {Slug} slug @param {number} number
  * @param {ArtifactPlan & {commit: string}} plan
- * @returns {{published: PublishedArtifact} | {failure: string}}
+ * @param {boolean} linked  Whether the PR body already links an artifact.
+ * @returns {{published: PublishedArtifact} | {failure: string} | {unknown: string}}
  */
-export function publishArtifact(cwd, slug, number, plan) {
+export function publishArtifact(cwd, slug, number, plan, linked) {
   const before = findArtifacts(cwd, slug, number);
   const isSame = (/** @type {FoundArtifact} */ found) => found.body.match(MARKER_RE)?.[1] === plan.digest;
   const names = plan.files.map((shot) => shot.name);
 
   const same = before.found.find(isSame);
   // An upload that failed part way left a path from this machine in the document: try it again.
-  if (same && !verifyRendered(same.body, names, null).failed) {
+  const whole = (/** @type {string} */ body) =>
+    !verifyRendered(body, names, null).failed && (!plan.recording || recordingState(body).state !== 'path');
+  if (same && whole(same.body)) {
     return { published: check(cwd, slug, number, plan, same.number, 'unchanged') };
   }
+  if (before.error && linked) return { unknown: `could not list the PR's artifacts: ${before.error}` };
   // Asked only now: evidence already up needs no extension, and must not go into a comment too.
   if (!prArtifactExtension().installed) {
     if (same) return { published: check(cwd, slug, number, plan, same.number, 'unchanged') };
@@ -274,11 +306,7 @@ export function publishArtifact(cwd, slug, number, plan) {
     const args = ['pr-artifact', 'publish', String(number), '--repo', `${slug.owner}/${slug.repo}`];
     args.push('--name', ARTIFACT_NAME, '--type', 'generic', '--body-file', file, '--commit', plan.commit);
     for (const path of staged.values()) args.push('--attach', path);
-    let r = exec('gh', args, { cwd });
-    if (!r.ok && isWrongIdentity(`${r.stderr}\n${r.stdout}`)) {
-      const token = ownerToken(slug.owner);
-      if (token) r = exec('gh', args, { cwd, env: { GH_TOKEN: token } });
-    }
+    const r = asOwner(cwd, slug, args);
 
     // Piped, it prints `status, number, name, source, reason`. A partial upload keeps its
     // success status, carries a reason, and still exits non-zero.
@@ -287,15 +315,31 @@ export function publishArtifact(cwd, slug, number, plan) {
       return { published: check(cwd, slug, number, plan, Number(id), status, dir) };
     }
     // The save can land and its answer be lost, and the comment must not repeat it.
-    const landed = findArtifacts(cwd, slug, number).found.find(isSame);
+    const after = findArtifacts(cwd, slug, number);
+    const landed = after.found.find(isSame);
     if (landed) {
       return { published: check(cwd, slug, number, plan, landed.number, same ? 'unchanged' : 'updated', dir) };
     }
-    return { failure: `publishing failed: ${reason || firstLine(r.stderr) || `exit ${r.code}`}` };
+    const why = `publishing failed: ${reason || firstLine(r.stderr) || `exit ${r.code}`}`;
+    if (after.error) return { unknown: `${why}, and the PR's artifacts could not be listed: ${after.error}` };
+    return { failure: why };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/** The document and its versions, from the read-back's JSON. @param {string} text @returns {string[]} */
+function bodiesIn(text) {
+  try {
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed.map((body) => String(body ?? '')).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The runs whose images a document shows from GitHub's own host. @param {string} body */
+const runsShown = (body) => [...body.matchAll(/!\[(run-\d+)\/[^\]]*\]\(https:/g)].map((m) => m[1]);
 
 /**
  * Read the artifact back and check that a reviewer sees its files.
@@ -310,9 +354,10 @@ function check(cwd, slug, number, plan, artifact, status, staged) {
   /** @type {PublishedArtifact} */
   const result = { number: artifact, status, rendered: 0, failed: 0 };
   const path = `repos/${slug.owner}/${slug.repo}/pulls/${number}/artifacts/${artifact}`;
-  const read = exec('gh', ['api', path, '--jq', '.artifact.body'], { cwd, raw: true });
-  if (!read.ok) {
-    const why = firstLine(read.stderr) ?? `exit ${read.code}`;
+  const read = exec('gh', ['api', path, '--jq', '[.artifact.body, .versions[]?.body] | @json'], { cwd });
+  const bodies = read.ok ? bodiesIn(read.stdout) : [];
+  if (!bodies.length) {
+    const why = read.ok ? 'the answer held no document' : (firstLine(read.stderr) ?? `exit ${read.code}`);
     return { ...result, warning: `could not re-read the ${ARTIFACT_NAME} artifact to check it rendered: ${why}` };
   }
 
@@ -322,24 +367,29 @@ function check(cwd, slug, number, plan, artifact, status, staged) {
   const probe =
     process.env.MY_COMMAND_SHOTS_PROBE === '0' ? null : (/** @type {string} */ url) => probeAttachment(url, token);
 
-  let body = read.stdout;
+  let [body] = bodies;
+  result.carried = [...new Set(bodies.flatMap(runsShown))];
   if (plan.recording) {
     // `gh` turns a video reference into a bare URL on its own line, which GitHub plays.
-    const section = body.split('\n## Recording\n')[1] ?? '';
-    const url = section.match(ATTACHMENT_LINE)?.[0];
+    const { state, url } = recordingState(body);
     result.recording = url && (!probe || probe(url).ok) ? 'published' : 'failed';
     if (result.recording === 'failed')
       warnings.push(`the recording ${plan.recording.name} did not upload or does not load`);
-    if (!url) {
-      const [head] = body.split('\n## Recording\n');
+    if (state === 'path') {
+      const [head] = body.split(RECORDING_HEADING);
       const marker = body.match(MARKER_RE)?.[0] ?? '';
-      body = `${head}\n## Recording\n\nGitHub did not accept the recording.\n\n${marker}\n`;
+      const repaired = `${head}${RECORDING_HEADING}\n${RECORDING_REFUSED}\n\n${marker}\n`;
+      let why = 'the gh pr-artifact extension is not installed';
       if (staged) {
         const file = join(staged, 'repaired.md');
-        writeFileSync(file, body);
+        writeFileSync(file, repaired);
         const target = ['--repo', `${slug.owner}/${slug.repo}`, '--body-file', file];
-        exec('gh', ['pr-artifact', 'edit', String(number), String(artifact), ...target], { cwd });
+        const edited = asOwner(cwd, slug, ['pr-artifact', 'edit', String(number), String(artifact), ...target]);
+        why = edited.ok ? '' : (firstLine(edited.stderr) ?? `exit ${edited.code}`);
       }
+      // Left as it is when the edit was refused, so the next run finds the path and tries again.
+      if (why) warnings.push(`the recording's local path is still in the artifact, run \`pr\` again: ${why}`);
+      else body = repaired;
     }
   }
 
@@ -358,6 +408,9 @@ function check(cwd, slug, number, plan, artifact, status, staged) {
 
 const LINE_MARKER = '<!-- my-command-verification -->';
 
+/** Whether a line is the generated one, and not prose that quotes its marker. @param {string} text */
+const isLine = (text) => text.startsWith('**Verification:** ') && text.trimEnd().endsWith(LINE_MARKER);
+
 /**
  * The PR body's one line on the evidence. It carries the outcome itself, because the link
  * opens the plain PR page for a reader who has not turned the artifacts preview on.
@@ -365,18 +418,14 @@ const LINE_MARKER = '<!-- my-command-verification -->';
  */
 export function verificationLine(plan, url) {
   const rounds = plan.rounds ? ` after ${plan.rounds} round${plan.rounds === 1 ? '' : 's'}` : '';
-  const at = plan.commit ? ` at commit ${plan.commit.slice(0, 7)}` : '';
+  const extra = plan.dirty ? ' plus uncommitted changes' : '';
+  const at = plan.commit ? ` at commit ${plan.commit.slice(0, 7)}${extra}` : '';
   return `**Verification:** \`${plan.verdict}\` on the \`${plan.tier}\` tier${rounds}${at}. [Screenshots and gaps](${url}) (needs GitHub's artifacts preview). ${LINE_MARKER}`;
 }
 
 /** The verification line a PR body already carries, or null. @param {string} body */
 export function lineIn(body) {
-  return (
-    body
-      .split('\n')
-      .find((line) => line.includes(LINE_MARKER))
-      ?.trim() ?? null
-  );
+  return body.split('\n').find(isLine)?.trim() ?? null;
 }
 
 /**
@@ -384,10 +433,10 @@ export function lineIn(body) {
  * @param {string} body @param {string | null} line
  */
 export function withLine(body, line) {
-  if (line === null && !body.includes(LINE_MARKER)) return body;
+  if (line === null && lineIn(body) === null) return body;
   const kept = body
     .split('\n')
-    .filter((text) => !text.includes(LINE_MARKER))
+    .filter((text) => !isLine(text))
     .join('\n')
     .replace(/\s+$/, '');
   return line === null ? `${kept}\n` : `${kept}${kept ? '\n\n' : ''}${line}\n`;

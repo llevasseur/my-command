@@ -20,7 +20,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { flagsFrom } from '../lib/flags.mjs';
 import { porcelain } from '../lib/repo.mjs';
-import { noteFor, shotCell, writeVerdict } from '../lib/shots.mjs';
+import { keepDirFor, noteFor, shotCell, writeVerdict } from '../lib/shots.mjs';
 import { run as abDiff } from './ab-diff.mjs';
 import { run as cleanup } from './cleanup.mjs';
 import { run as commit, usage as commitUsage } from './commit.mjs';
@@ -819,7 +819,7 @@ const COMMENT_URL = 'https://github.test/o/r/pull/9#issuecomment-77';
  * uploads the images and refuses the recording.
  * @param {Record<string, unknown>} json  What `gh pr view --json ...` should report.
  * @param {{commentFails?: boolean, createUrl?: string, attachMismatch?: boolean, artifacts?: boolean,
- *   artifactFails?: boolean, videoRejected?: boolean}} [options]
+ *   artifactFails?: boolean, videoRejected?: boolean, lookupFails?: boolean, editFails?: boolean}} [options]
  */
 function repoWithFakeGh(json, options = {}) {
   const { dir, git } = repoWithOrigin();
@@ -827,6 +827,9 @@ function repoWithFakeGh(json, options = {}) {
 
   const bin = join(dir, '.fakebin');
   mkdirSync(bin);
+  // The stand-in's own files are not changes anybody verified.
+  const scratch = ['.fakebin/', 'gh.log', 'pr-view.json', 'comment*', 'artifacts.json'];
+  writeFileSync(join(dir, '.git', 'info', 'exclude'), `${scratch.join('\n')}\n`);
   const log = join(dir, 'gh.log');
   const view = join(dir, 'pr-view.json');
   const posted = join(dir, 'comment-body.md');
@@ -907,14 +910,20 @@ exit 0
   /** @returns {{body: string, commit: string}[]} every version published, oldest first */
   const versions = () => (existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : []);
   const setView = (/** @type {Record<string, unknown>} */ next) => writeFileSync(view, `${JSON.stringify(next)}\n`);
-  return { dir, git, calls, commentBody, setComments, versions, setView, restore };
+  /** Change how the artifact endpoints behave from here on. @param {Parameters<typeof fakeArtifacts>[1]} next */
+  const setArtifacts = (next) => writeFileSync(artifactStub, fakeArtifacts(store, next));
+  return { dir, git, calls, commentBody, setComments, versions, setView, setArtifacts, restore };
 }
 
 /**
  * The source of a stand-in for `gh pr-artifact` and the artifacts endpoints: one artifact,
  * number 3, whose versions are the entries of `store`.
  * @param {string} store
- * @param {{artifacts?: boolean, artifactFails?: boolean, videoRejected?: boolean}} options
+ *
+ * Like GitHub, it lists a version for an older commit only under `commit_oid=all`, filters by the
+ * name it was published under, and answers `HTTP 502` to a listing under `lookupFails`.
+ * @param {{artifacts?: boolean, artifactFails?: boolean, videoRejected?: boolean, lookupFails?: boolean,
+ *   editFails?: boolean}} options
  */
 function fakeArtifacts(store, options) {
   return `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -927,7 +936,17 @@ if (args[0] === 'extension') {
   if (options.artifacts) console.log('gh pr-artifact\\tgithub/gh-pr-artifact\\tv0.5.1');
 } else if (args[0] === 'api') {
   const last = versions[versions.length - 1];
-  if (last) console.log(args.includes('--paginate') ? JSON.stringify([3, last.body]) : last.body);
+  if (!args.includes('--paginate')) {
+    console.log(JSON.stringify([last.body, ...versions.map((version) => version.body)]));
+  } else if (options.lookupFails) {
+    console.error('gh: HTTP 502');
+    process.exit(1);
+  } else if (last && args[2].includes('commit_oid=all') && after('--jq')[0].includes(JSON.stringify(last.name))) {
+    console.log(JSON.stringify([3, last.body]));
+  }
+} else if (args[1] === 'edit' && options.editFails) {
+  console.error('gh: HTTP 500');
+  process.exit(1);
 } else if (options.artifactFails) {
   console.log('failed\\t\\tverification\\t\\tHTTP 422: artifacts are not enabled');
   process.exit(1);
@@ -941,7 +960,8 @@ if (args[0] === 'extension') {
     else body = body.replace(new RegExp('!\\\\[[^\\\\]]*\\\\]\\\\(' + path + '\\\\)'), url);
   }
   const commit = after('--commit')[0] ?? versions[versions.length - 1]?.commit;
-  writeFileSync(store, JSON.stringify([...versions, { body, commit }]));
+  const name = after('--name')[0] ?? versions[versions.length - 1]?.name;
+  writeFileSync(store, JSON.stringify([...versions, { body, commit, name }]));
   console.log([versions.length ? 'updated' : 'created', 3, 'verification', '', reason].join('\\t'));
   if (reason) process.exit(1);
 }
@@ -3140,7 +3160,7 @@ test('pr leaves no local path in the artifact when GitHub refuses the recording'
   }
 });
 
-test('shots record writes the commit it ran on, and says when tracked files had changed', () => {
+test('shots record writes the commit it ran on, and says when the checkout had other changes', () => {
   const { dir, git } = repoWithOrigin();
   git(['checkout', '-qb', 'feat/commit']);
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
@@ -3152,7 +3172,213 @@ test('shots record writes the commit it ran on, and says when tracked files had 
     return { commit, dirty };
   };
   assert.deepEqual(record(), { commit: head, dirty: undefined });
+  writeFileSync(join(dir, 'new-page.html'), '<p>new</p>\n');
+  assert.deepEqual(record(), { commit: head, dirty: true });
+  rmSync(join(dir, 'new-page.html'));
   const tracked = execFileSync('git', ['ls-files'], { cwd: dir, encoding: 'utf8' }).split('\n')[0];
   writeFileSync(join(dir, tracked), 'changed\n');
   assert.deepEqual(record(), { commit: head, dirty: true });
+});
+
+/** Put the line `pr` last wrote into the body GitHub reports. @param {ReturnType<typeof repoWithFakeGh>} repo */
+function keepLine({ calls, setView }) {
+  const line = calls().match(LINE)?.pop();
+  setView(openPr({ body: `- wrote notes\n\n${line}\n` }));
+  return String(line);
+}
+
+test('pr posts no comment while GitHub cannot say whether the artifact is up', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, setArtifacts, restore } = repo;
+  try {
+    withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    runPr(dir);
+    const line = keepLine(repo);
+    for (const options of [{ artifacts: true, lookupFails: true }, { lookupFails: true }]) {
+      setArtifacts(options);
+      const r = /** @type {{screenshots?: unknown, shotsWarning: string}} */ (runPr(dir));
+      assert.equal(r.screenshots, undefined);
+      assert.match(r.shotsWarning, /HTTP 502; no comment was posted.* Run `pr` again/);
+      const last = calls().split(/^pr edit /m);
+      assert.ok(last.pop()?.includes(line));
+    }
+    assert.doesNotMatch(calls(), /^pr comment/m);
+  } finally {
+    restore();
+  }
+});
+
+test('pr falls back on a failed lookup when nothing suggests an artifact is up', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true, lookupFails: true });
+  try {
+    withNotes(repo);
+    captured(repo.dir, 'playwright', ['home.png']);
+    const r = shotsOf(runPr(repo.dir));
+    assert.equal(r.via, 'comment');
+    assert.match(String(r.fallback), /could not list the PR's artifacts: gh: HTTP 502/);
+  } finally {
+    repo.restore();
+  }
+});
+
+test('pr finds its artifact by name once the verified commit is no longer the head', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, restore } = repo;
+  try {
+    withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    runPr(dir);
+    assert.match(calls(), /artifacts\?commit_oid=all/);
+    assert.match(calls(), /^pr-artifact publish .*--name verification /m);
+    assert.equal(shotsOf(runPr(dir)).status, 'unchanged');
+    assert.equal(versions().length, 1);
+  } finally {
+    restore();
+  }
+});
+
+test('pr says on the body line and in its result that uncommitted changes were verified', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, restore } = repo;
+  try {
+    const commit = withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    const shots = [{ name: 'home.png', label: 'Home', description: 'It renders.' }];
+    const failures = [{ id: 'f-1', gate: 'a11y', summary: 'expected <dialog> open <!-- x', provenance: null }];
+    const file = join(keepDirFor(dir, 'feat/x'), 'run-1', 'verdict.json');
+    writeFileSync(
+      file,
+      JSON.stringify({ tier: 'playwright', verdict: 'green', commit, dirty: true, shots, failures, gaps: ['`<nav>`'] }),
+    );
+    assert.equal(shotsOf(runPr(dir)).dirty, true);
+    assert.match(calls().match(LINE)?.[0] ?? '', /at commit [0-9a-f]{7} plus uncommitted changes\. /);
+    const [{ body }] = versions();
+    assert.match(body, /The checkout had uncommitted changes when this ran/);
+    // Shown as text, so a tag is not lost and an open comment hides nothing after it.
+    assert.match(body, /expected &lt;dialog> open &lt;!-- x/);
+    assert.match(body, /^- `<nav>`$/m);
+  } finally {
+    restore();
+  }
+});
+
+test('pr publishes a provenance that only an earlier run recorded', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, versions, restore } = repo;
+  try {
+    withNotes(repo);
+    const failure = 'lint | unused import';
+    const shot = 'home.png | Home | It renders.';
+    const shots = join(dir, '.my-command', 'shots');
+    const take = () => {
+      mkdirSync(shots, { recursive: true });
+      writeFileSync(join(shots, 'home.png'), 'pixels');
+      return /** @type {{failures: {id: string}[]}} */ (
+        shotsVerb(ctx(dir, ['record'], { tier: 'playwright', verdict: 'red', failure, shot }))
+      );
+    };
+    const [{ id }] = take().failures;
+    shotsVerb(ctx(dir, ['resolve'], { failure: id, provenance: 'pre-existing' }));
+    take();
+    runPr(dir);
+    assert.match(versions()[0].body, /unused import \(already failing on the default branch\)/);
+  } finally {
+    restore();
+  }
+});
+
+test('pr removes a merged fallback comment, and names the older run that went with it', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, setComments, restore } = repo;
+  try {
+    withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    captured(dir, 'playwright', ['home.png']);
+    const url = 'https://github.test/o/r/pull/9#issuecomment-4';
+    setComments([{ id: 4, url, body: `<!-- my-command-shots ${'0'.repeat(64)} runs=run-1,run-2 -->` }]);
+    const r = shotsOf(runPr(dir));
+    assert.match(calls(), /--method DELETE .*comments\/4/);
+    assert.deepEqual(r.leftOut, ['run-1']);
+  } finally {
+    restore();
+  }
+});
+
+test('pr names a run no version and no comment carries, on an update as well', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, setComments, restore } = repo;
+  try {
+    withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    runPr(dir);
+    captured(dir, 'playwright', ['home.png']);
+    captured(dir, 'playwright', ['home.png']);
+    const r = shotsOf(runPr(dir));
+    assert.equal(r.status, 'updated');
+    assert.deepEqual(r.leftOut, ['run-2']);
+
+    const url = 'https://github.test/o/r/pull/9#issuecomment-4';
+    setComments([{ id: 4, url, body: `<!-- my-command-shots ${'0'.repeat(64)} runs=run-2 -->` }]);
+    assert.equal(shotsOf(runPr(dir)).leftOut, undefined);
+  } finally {
+    restore();
+  }
+});
+
+test('pr puts only the latest run in a fallback comment once an artifact is up', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, commentBody, setArtifacts, restore } = repo;
+  try {
+    withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    runPr(dir);
+    keepLine(repo);
+    setArtifacts({});
+    captured(dir, 'playwright', ['home.png']);
+    assert.equal(shotsOf(runPr(dir)).via, 'comment');
+    assert.match(commentBody(), /runs=run-2 -->/);
+    assert.doesNotMatch(commentBody(), /run-1\//);
+  } finally {
+    restore();
+  }
+});
+
+test('pr reports a recording path it could not take out, and tries again on the next run', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true, videoRejected: true, editFails: true });
+  const { dir, versions, setArtifacts, restore } = repo;
+  try {
+    withNotes(repo);
+    mkdirSync(join(dir, '.my-command', 'shots'), { recursive: true });
+    writeFileSync(join(dir, '.my-command', 'shots', 'home-round-1.mp4'), 'frames');
+    captured(dir, 'playwright', ['home.png']);
+    const { shotsWarning } = /** @type {{shotsWarning: string}} */ (runPr(dir));
+    assert.match(shotsWarning, /local path is still in the artifact, run `pr` again: gh: HTTP 500/);
+    assert.match(versions()[0].body, /\.mp4\)/);
+
+    setArtifacts({ artifacts: true, videoRejected: true });
+    assert.equal(shotsOf(runPr(dir)).recording, 'failed');
+    assert.doesNotMatch(versions().pop()?.body ?? '', /\.mp4\)/);
+  } finally {
+    restore();
+  }
+});
+
+test('pr keeps a line of the description that only quotes the verification marker', () => {
+  const quoted = '- The line ends with `<!-- my-command-verification -->`.';
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, restore } = repo;
+  try {
+    withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    pr(ctx(dir, [], { title: 'T', body: quoted }));
+    const last =
+      calls()
+        .split(/^pr edit /m)
+        .pop() ?? '';
+    assert.ok(last.includes(quoted));
+    assert.equal(last.match(LINE)?.length, 1);
+  } finally {
+    restore();
+  }
 });
