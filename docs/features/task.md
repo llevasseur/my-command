@@ -17,6 +17,8 @@ branch/worktree, bootstrap it, implement, verify, then run `/clean` and `/pr` �
 inline in the calling session by default, or in one fresh subagent with `--sub`.
 The end goal is always an open PR.
 
+In T3, Codex adopts the thread’s worktree or hands off before starting a new branch. Use `--mc-worktree` for a separate checkout outside the diff panel. The report carries model and fallback details through the handoff to the caller.
+
 ## Flags / Parameters
 
 - `--here` / `-h` — no worktree; work on the **current branch**. If `state` reports

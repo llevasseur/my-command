@@ -196,6 +196,9 @@ const SKILL_PATCHES = {
 
 /** Substitutions every Copilot skill takes, after its own patches. */
 const SHARED = [
+  // Copilot appends its own host section below.
+  /** @param {string} text */
+  (text) => text.replace(/^Inside T3 Code, run `my-command-tools section codex-t3-host`.*\n\n/m, ''),
   // Codex invokes a skill as `$name`; Copilot CLI as `/name`.
   /** @param {string} text @param {string} file */
   (text, file) =>
@@ -239,7 +242,7 @@ function applyPatch(text, patch, file) {
 
 /**
  * Whether a workflow takes the T3 Code section: exactly those whose Claude command points at
- * `my-command-tools section t3-host`. The Codex skills carry no T3 text to patch, and Copilot CLI
+ * `my-command-tools section t3-host`. Copilot CLI
  * runs inside T3 Code over ACP, so the Copilot build adds its own port of that section.
  * @param {string} name
  */

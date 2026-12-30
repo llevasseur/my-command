@@ -28,6 +28,8 @@ runs will meet it.
 The verdict is **advisory**. See [The advisory
 tradeoff](#the-advisory-tradeoff).
 
+Codex runs Playwright from a temporary directory outside the checkout. Every changed feature map is followed in order. The report names the file, step and reason for each gap.
+
 ## Flags / Parameters
 
 - `--rounds <n>` — the round ceiling. Default `12`, and it **must exceed 10**; a

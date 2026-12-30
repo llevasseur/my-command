@@ -16,6 +16,8 @@ Applies a plain-language feedback request. Thin wrapper around [task](task.md):
 by default it works on the current branch (via `/task --here`), or targets an
 existing branch in a fresh worktree.
 
+Codex in T3 reuses an available checkout of the target branch. Feedback removes only a checkout it created and passes task models and verification gaps back to the caller.
+
 ## Flags / Parameters
 
 - `--target` / `-t <branch>` — apply the feedback onto **existing** `<branch>` in a

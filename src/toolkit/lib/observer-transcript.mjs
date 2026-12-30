@@ -24,6 +24,7 @@ import { ToolkitError } from './proc.mjs';
  * @property {Record<string, unknown>} [input]
  * @property {string | null} [result]
  * @property {boolean} [isError]
+ * @property {boolean} [unknownExit]
  * @property {number | null} [resultLine]
  *
  * @typedef {{line: number, path: string, type: string, content: string}} Instruction
@@ -105,7 +106,7 @@ const PATH_KEYS = ['file_path', 'path', 'glob', 'notebook_path'];
 
 /** @param {string} tool @param {Record<string, unknown>} input */
 function namesEnvFile(tool, input) {
-  if (tool === 'Bash') return ENV_FILE.test(String(input.command ?? ''));
+  if (ENV_FILE.test(String(input.command ?? ''))) return true;
   return [...PATH_KEYS, ...(tool === 'Glob' ? ['pattern'] : [])].some((key) => ENV_FILE.test(String(input[key] ?? '')));
 }
 
@@ -172,6 +173,11 @@ function withoutOutput(call, text) {
  * @returns {Transcript}
  */
 export function load(path, bounds = {}) {
+  return parseRows(readFileSync(path, 'utf8').split('\n'), bounds);
+}
+
+/** @param {string[]} rows @param {{until?: number, untilTime?: string}} [bounds] @returns {Transcript} */
+export function parseRows(rows, bounds = {}) {
   /** @type {Event[]} */
   const events = [];
   /** @type {Map<string, Event>} */
@@ -186,7 +192,6 @@ export function load(path, bounds = {}) {
   const prs = [];
   const models = new Set();
   const about = { version: '', cwd: '', branch: '' };
-  const rows = readFileSync(path, 'utf8').split('\n');
   if (rows[rows.length - 1] === '') rows.pop();
   let line = 0;
 
@@ -288,6 +293,7 @@ export function load(path, bounds = {}) {
         const call = calls.get(String(block.tool_use_id));
         if (!call || call.resultLine) continue;
         call.isError = Boolean(block.is_error);
+        if (block.unknownExit && call.tool === 'Bash') call.unknownExit = true;
         call.resultLine = line;
         const text = redact(textOf(block.content)).replace(ENV_LINE, '[removed: an env file]');
         call.result = env.has(String(call.id)) ? withoutOutput(call, text) : text;

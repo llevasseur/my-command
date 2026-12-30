@@ -21,6 +21,8 @@ findings only. The session that dispatched it checks each finding against the co
 folds the valid ones into one `/fb` line, and applies it by invoking [fb](fb.md), which chains into [task](task.md), `/clean`,
 and `/pr` — updating the same PR.
 
+In T3, Codex reuses the matching checkout for an existing PR and leaves it to its owner. The reviewer inherits the session model. Review passes the model and any verification gaps back to its caller.
+
 ## Flags / Parameters
 
 - `--target` / `-t <PR-number-or-branch>` — review this PR/branch instead of the

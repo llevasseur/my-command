@@ -480,7 +480,7 @@ window.MC_GUIDE_COMMANDS = {
   "fb": {
     "description": "Implement a feedback request via /task — on the current branch by default, or inside a worktree of a named existing branch with --target; --no-implement verifies, cleans and PRs existing work without implementing",
     "argumentHint": "[--target|-t <branch>] [--no-implement] [--defer-checks] [<feedback request>]",
-    "summary": "Applies a plain-language feedback request. Thin wrapper around task: by default it works on the current branch (via `/task --here`), or targets an existing branch in a fresh worktree.",
+    "summary": "Applies a plain-language feedback request. Thin wrapper around task: by default it works on the current branch (via `/task --here`), or targets an existing branch in a fresh worktree. Codex in T3 reuses an available checkout of the target branch. Feedback removes only a checkout it created and passes task models and verification gaps back to the caller.",
     "steps": [],
     "flags": [
       [
@@ -505,7 +505,7 @@ window.MC_GUIDE_COMMANDS = {
   "god": {
     "description": "Take a task all the way to merged — run /task, have the PR reviewed independently with /review, resolve conflicts with /mc, wait for CI, merge the PR into main, pull main, then check its own report and the deploy. No human in the loop.",
     "argumentHint": "[--here|-h] [--base <branch>] [--into <branch>] [--add|-a <list>] [--squash|--merge|--rebase] [--auto] [--fix <n>] [--no-review] [--defer-checks] <task criteria>",
-    "summary": "`/task`'s pipeline plus the last mile. `/task` takes the criteria to an open PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its merge target — `main` by default, any branch under `--into` — and pulls that branch into the local checkout. Before it reports, a separate agent checks the report's claims and a script reads the deploy. Designed to run unattended — invoking it is standing permission to merge this run's own PR.",
+    "summary": "`/task`'s pipeline plus the last mile. `/task` takes the criteria to an open PR; `god` then has that PR reviewed by an agent that did not write it, makes it mergeable, gets it green, merges it into its merge target — `main` by default, any branch under `--into` — and pulls that branch into the local checkout. Before it reports, a separate agent checks the report's claims and a script reads the deploy. Designed to run unattended — invoking it is standing permission to merge this run's own PR. A T3 watch or worktree handoff pauses Codex `$god` without a return marker. On wake it checks the PR head and CI again, then ends the watch before closing once. The report includes agent models, fallbacks and verification gaps. A fresh grader can check Codex call results across the pause.",
     "steps": [
       {
         "n": "1",
@@ -1040,7 +1040,7 @@ window.MC_GUIDE_COMMANDS = {
   "pr": {
     "description": "Create or update a PR for the current branch with a concise bulleted description, written directly to GitHub",
     "argumentHint": "[--draft|-d] [--base <branch>] [--spec <dir>] [optional title or extra context]",
-    "summary": "Pushes the current branch and creates or updates its pull request with a concise, bulleted description derived from the branch's commits and diff. Removes the local worktree at the end only when this session created it **and** no command that invoked `/pr` owns its teardown.",
+    "summary": "Pushes the current branch and creates or updates its pull request with a concise, bulleted description derived from the branch's commits and diff. Removes the local worktree at the end only when this session created it **and** no command that invoked `/pr` owns its teardown. In T3, Codex links an opened or updated PR immediately, even from the finisher. It leaves the thread checkout and any borrowed worktree in place.",
     "steps": [
       {
         "n": "1",
@@ -1094,7 +1094,7 @@ window.MC_GUIDE_COMMANDS = {
   "review": {
     "description": "Independently review an open PR, check each finding against the code, and apply the valid ones via /fb",
     "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>] [--defer-checks]",
-    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and applies it by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
+    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and applies it by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR. In T3, Codex reuses the matching checkout for an existing PR and leaves it to its owner. The reviewer inherits the session model. Review passes the model and any verification gaps back to its caller.",
     "steps": [
       {
         "n": "1",
@@ -1232,7 +1232,7 @@ window.MC_GUIDE_COMMANDS = {
   "task": {
     "description": "Take a task from criteria to PR — set up an isolated branch/worktree, implement, then /clean and /pr (inline, or in one subagent with --sub)",
     "argumentHint": "[--here|-h] [--base <branch>] [--spec <dir>] [--draft|-d] [--sub|-s] [--no-verify] [--no-implement] [--jev] [--add|-a <command + prompt>[, <command + prompt>]] <task criteria>",
-    "summary": "Takes free-text criteria and drives the whole pipeline: set up an isolated branch/worktree, bootstrap it, implement, verify, then run `/clean` and `/pr` — inline in the calling session by default, or in one fresh subagent with `--sub`. The end goal is always an open PR.",
+    "summary": "Takes free-text criteria and drives the whole pipeline: set up an isolated branch/worktree, bootstrap it, implement, verify, then run `/clean` and `/pr` — inline in the calling session by default, or in one fresh subagent with `--sub`. The end goal is always an open PR. In T3, Codex adopts the thread’s worktree or hands off before starting a new branch. Use `--mc-worktree` for a separate checkout outside the diff panel. The report carries model and fallback details through the handoff to the caller.",
     "steps": [
       {
         "n": "0",
@@ -1600,7 +1600,7 @@ window.MC_GUIDE_COMMANDS = {
   "verify": {
     "description": "Close the loop on a branch — boot the repo's app, have an agent exercise the change in it, repair what it reports, and re-check until the verdict is green or the rounds run out",
     "argumentHint": "[--rounds <n>] [--no-verify] [--smoke] [what the change was supposed to do]",
-    "summary": "Every gate this repo's commands run before now answers a question about the *code*: does it compile, does it lint, does the test suite pass. None of them answers the question the criteria were actually written about — does the thing the change was supposed to do actually happen in the app. `/task` could ship a settings toggle that renders, compiles, lints, tests green, and does nothing when clicked. `/verify` closes that loop. It boots the repo's own app, spawns an agent that exercises the change against it, reads back a verdict, repairs the code, and re-checks — against the same server, up to a round ceiling. It is invokable standalone against a branch, and it is also `/task` Step 2.6, which is where most runs will meet it. The verdict is **advisory**. See The advisory tradeoff.",
+    "summary": "Every gate this repo's commands run before now answers a question about the *code*: does it compile, does it lint, does the test suite pass. None of them answers the question the criteria were actually written about — does the thing the change was supposed to do actually happen in the app. `/task` could ship a settings toggle that renders, compiles, lints, tests green, and does nothing when clicked. `/verify` closes that loop. It boots the repo's own app, spawns an agent that exercises the change against it, reads back a verdict, repairs the code, and re-checks — against the same server, up to a round ceiling. It is invokable standalone against a branch, and it is also `/task` Step 2.6, which is where most runs will meet it. The verdict is **advisory**. See The advisory tradeoff. Codex runs Playwright from a temporary directory outside the checkout. Every changed feature map is followed in order. The report names the file, step and reason for each gap.",
     "steps": [
       {
         "n": "1",

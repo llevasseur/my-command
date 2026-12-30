@@ -5,6 +5,8 @@ description: Take a plain-language task from criteria through implementation, ve
 
 # Task to Pull Request
 
+Inside T3 Code, run `my-command-tools section codex-t3-host` before setup. Its workspace, linking and pause rules override the steps and closing turn below. A watch or handoff pauses without `RETURN`. Resume the same run and close only once.
+
 Take a task from a plain-language description all the way to an open pull request — feature, bug fix, update, refactor, anything. The end goal is always a pull request, and `$clean` always runs before `$pr`.
 
 Parse leading flags; everything else is the **task criteria**.
@@ -37,6 +39,10 @@ This applies only on Codex, where this session can call `list_agent_models`. On 
 
 Where a step says an agent runs on the newest model of a family, call `list_agent_models`, keep the models whose name contains that family, and take the highest version number, comparing its parts as numbers (6.10 is newer than 6.9). Set it as the `model` on a spawn that inherits no turns, so the brief carries everything the agent needs. If the family is not listed or the spawn refuses the model, spawn without a `model`, and the agent inherits this session's. An agent with no family named inherits it too. If no agent can be spawned at all, such as at the agent depth limit, do that job in this session. The final report names the model each agent ran on, and says which ones fell back, or ran in this session, and why.
 
+## Dispatch record
+
+Before each dispatch record the selected model, role and reason for any fallback. Confirm the model from the spawn result or host metadata and mark it unknown if unavailable. Pass this list through pauses and inline handbacks. Never substitute self-grading or self-review when an independent agent is unavailable.
+
 ## Step 0 — Incorporate added workflows
 
 Only with `--add`, before step 1: follow `references/add.md`.
@@ -47,6 +53,7 @@ Before any tool call, put this run's steps in the todo list, ending with step 4'
 
 Decide where the work happens before touching code, from live `my-command-tools state` (`branch`, `defaultBranch`, `onDefaultBranch`, `worktree`, `base`), never the session's startup snapshot.
 
+- **`--mc-worktree`:** opt into the helper-managed default even in T3.
 - **Default:** a fresh worktree off the latest default branch.
   - Branch name `<type>/<kebab-summary>`, type `feat`, `fix`, `chore`, or `docs` (e.g. `fix/artifact-panel-scroll`).
   - `my-command-tools worktree begin --branch <name> --bootstrap` fetches first, creates the worktree under `.codex/worktrees/`, and reports the `path` and `base`.
@@ -108,6 +115,10 @@ The lint output is input, not a gate. A finding you leave standing (false positi
 
 ## Step 2.6 — Verify against the running app, while the code is still yours to change
 
+Include these requirements in every verifier brief and recheck. Use a fresh temporary directory **outside every checkout** as the working directory for all Playwright commands, including open and close. Keep .playwright-cli, traces, scripts, snapshots and logs there. Use absolute paths for inputs and shotsDir for evidence. Close the named session on every exit and remove only this round's scratch. Check git status for leftovers before the sweep. Never remove pre-existing files.
+
+Always include every added or changed feature map file even if route matching misses it. Require an observed result for each step in order, or a `gap:` naming the file, step and reason. Missing coverage cannot earn green for affected criteria. Carry gaps through the PR and final report.
+
 Step 2.5 asked whether the code reads well; this asks whether it works in the repository's running app. Default-on and self-skipping.
 
 **Skip conditions — check both first, and record whichever fired:**
@@ -158,8 +169,8 @@ Run `$clean` then `$pr` on this branch. `--sub` changes only where:
 A step 0 workflow scheduled here runs in the same place as the pair.
 
 1. **Clean, then pull request.** Run `$clean` and commit any edits it makes, then `$pr`, passing `--draft` if given, `--spec <dir>` for a spec run, `--base <branch>` whenever this run branched off something other than the default (the `--base` given, or the spec branch under `stacked`), and any title or context the user supplied. Under `--sub`, tell the subagent not to tear down the worktree. **When the criteria ask for something between the two,** such as a check that has to pass on the cleaned code, run the pair inline even under `--sub`. Do it once `$clean`'s edits are committed, and run `$pr` only when it passes. A fix it needs is step 2 work: commit it, sweep again, and repeat it. Do it again before any later `$pr` in this run. On Codex, keep the finisher for this too: it runs `$clean` and returns, this session does the check, and a message to the same finisher starts `$pr`.
-2. **Check the report's claims,** unless `--defer-checks` was given, after `$pr` returns or on the no-change path. Write the draft closing report to a file, run `my-command-tools claims record --report <that file>`, and hand the `brief` it prints, word for word, to one fresh read-only subagent (the grader agent where installed) that did not write, prepare, or review the change. For each unsupported claim, run the check that settles it, take the claim out, or reword it to what the record shows. One round only. Then delete the folder with `my-command-tools claims end --dir <folder>`. The report says how many claims were checked and corrected. **When the check cannot run,** it says the claims were not checked, and why: no subagent, or a verb that refuses, as it does for a Codex session, because it reads Claude Code transcripts only. When the check shows the code is wrong, fix it here once, because the pull request is still open: fix it on this branch, run the tests that cover it, commit, run `$pr` again, and report what was wrong and what fixed it. If it is still wrong, say so and leave the pull request open.
-3. **Teardown,** after `$pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`. Remove it even for a draft pull request. Skip teardown for `--here` and for `--worktree <path>` (the caller's), and report the path as still standing.
+2. **Check the report's claims,** unless `--defer-checks` was given, after `$pr` returns or on the no-change path. Write the draft closing report to a file, run `my-command-tools claims record --report <that file>`, and hand the `brief` it prints, word for word, to one fresh read-only subagent (the grader agent where installed) that did not write, prepare, or review the change. For each unsupported claim, run the check that settles it, take the claim out, or reword it to what the record shows. One round only. Then delete the folder with `my-command-tools claims end --dir <folder>`. The report says how many claims were checked and corrected. **When the check cannot run,** it says the claims were not checked, and why: no subagent, or a missing or unusable run record. Pass any evidence gaps through to the report. Never grade your own work or treat agent summaries as proof. The independent grader inherits the session model. When the check shows the code is wrong, fix it here once, because the pull request is still open: fix it on this branch, run the tests that cover it, commit, run `$pr` again, and report what was wrong and what fixed it. If it is still wrong, say so and leave the pull request open.
+3. **Teardown,** after `$pr` returns or straight away on the no-change path. `worktree begin` made the worktree, so `my-command-tools worktree end --branch <branch>` removes it, run from outside its `path`. Remove it even for a draft pull request. Skip teardown for borrowed and T3-owned paths, for `--here` and for `--worktree <path>` (the caller's), and report the path as still standing.
    - **On the no-change path** the new branch was never pushed, so `worktree end` refuses it, and pushing an empty branch helps nobody. When `state` reports `hasWork: false` and `git status --porcelain` prints nothing, run `my-command-tools worktree end --branch <branch> --force`, then `my-command-tools cleanup --branch <branch> --keep-remote`, each in its own call. When this run branched off something other than the default, pass that branch as `--base` to `state` and to `cleanup`. Any commit or changed file, untracked ones included: leave the worktree and report its path.
    - `worktree end` checks that `HEAD` matches `origin/<branch>` and stops the processes rooted in the worktree first. If it refuses an unpushed `HEAD`, push and re-run. If it refuses uncommitted changes, commit and push the ones that belong to this work and re-run; otherwise leave the worktree and report its path and the files. Outside the case above never `--force`. If another live session holds the worktree, stop and report the path as left in place.
 
@@ -194,6 +205,8 @@ In every case:
   if it was lost.
 - After a message to another agent or a subagent's result returns, close in a
   message of your own. Their output is not this turn.
+
+Include criteria, commits, gate results and SHA, lint, verification tier, rounds, verdict or skip reason, evidence, exercised steps, map files and all gaps, PR, claims and checkout disposition. Hand every agent role, actual model and fallback reason to the caller even with deferred checks.
 
 Here the run is not over when the pull request opens or the worktree goes. Lead with what shipped, the branch, and the pull request, or what stopped the run. Under `--sub` the subagent's report is not this turn. Close even if the anchor was lost to a compaction.
 

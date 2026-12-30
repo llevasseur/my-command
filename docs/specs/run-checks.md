@@ -55,8 +55,9 @@ verb and shares only the transcript code and the grader definition.
 **Cost.** The record is cut to 80,000 characters, and the rules allow about ten short lookups
 in the full calls. That is what keeps one check well under the price of the change it checks.
 
-**It can fail to run.** No `Agent` tool, no installed `mycommand-grader`, or no Claude Code
-transcript, as in a Codex session: the report then says the claims were not checked, and why.
+**Codex** uses the active thread’s rollout and the agents identified by its spawn results.
+A PR wake continues the same run. Missing agent evidence is listed as a gap.
+Without usable tool results or an independent grader the report says what went unchecked and why.
 
 ### When the code is wrong
 

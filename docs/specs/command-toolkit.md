@@ -597,7 +597,11 @@ answers from what the user typed and returns the comparison. The rules are in
 
 ### `claims`
 
-`claims record --report <file>` finds the run whose call wrote that draft, in this session or one
+With `CODEX_THREAD_ID` and no Claude session, `claims record --report <file>` reads the matching
+rollout in `$CODEX_HOME/sessions` (default `~/.codex/sessions`) from the workflow invocation.
+Only linked child sessions contribute evidence. Missing results cannot establish success.
+
+In Claude Code, `claims record --report <file>` finds the run whose call wrote that draft, in this session or one
 of its agents, and writes a folder under `~/.my-command/claims/`: `draft.md` with numbered lines,
 `record.md` with each call and its shortened result, `full-<agent>.md` with the whole calls, and
 the rules. What an agent said along the way is left out. Its briefs, notices and results are

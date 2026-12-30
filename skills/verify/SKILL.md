@@ -5,6 +5,8 @@ description: Close the loop on a branch by running the repository's own applicat
 
 # Verify
 
+Open each step with `STEP <n>/<N>` and its name, once per entry. Count the top-level numbered steps, including skipped ones in the denominator.
+
 Parse `--rounds <n>`, `--no-verify`, and `--smoke`. Anything else is the intent — what the change
 was supposed to do. `--rounds` defaults to 12 and must exceed 10; refuse a smaller value rather
 than clamping it. `--no-verify` reports `skipped` and changes nothing.
@@ -16,6 +18,10 @@ This applies only on Codex, where this session can call `list_agent_models`. On 
 Where a step says an agent runs on the newest model of a family, call `list_agent_models`, keep the models whose name contains that family, and take the highest version number, comparing its parts as numbers (6.10 is newer than 6.9). Set it as the `model` on a spawn that inherits no turns, so the brief carries everything the agent needs. If the family is not listed or the spawn refuses the model, spawn without a `model`, and the agent inherits this session's. An agent with no family named inherits it too. If no agent can be spawned at all, such as at the agent depth limit, do that job in this session. The final report names the model each agent ran on, and says which ones fell back, or ran in this session, and why.
 
 ## Steps
+
+Include these requirements in every verifier brief and recheck. Use a fresh temporary directory **outside every checkout** as the working directory for all Playwright commands, including open and close. Keep .playwright-cli, traces, scripts, snapshots and logs there. Use absolute paths for inputs and shotsDir for evidence. Close the named session on every exit and remove only this round's scratch. Check git status for leftovers before the sweep. Never remove pre-existing files.
+
+Always include every added or changed feature map file even if route matching misses it. Require an observed result for each step in order, or a `gap:` naming the file, step and reason. Missing coverage cannot earn green for affected criteria. Carry gaps through the PR and final report.
 
 1. Resolve the branch, its base, and its changed files through the repository helper. With no
    intent given, infer it from the branch diff, the branch name, and the pull request body, and
