@@ -1,13 +1,13 @@
 ---
 name: cp
-description: Compose another skill's invocation from a prompt and copy it to the system clipboard, without running it.
+description: Compose another skill's invocation from a prompt and copy it to the system clipboard, without running it. Inside T3 Code, start it in a new thread instead.
 ---
 
 # Copy a prompt to the clipboard
 
-Hand the user a ready-to-paste invocation of another workflow. Never run that
-workflow, load its `SKILL.md`, or print the composed text. Spend as few tokens as
-possible.
+Hand the user a ready-to-paste invocation of another workflow, or start it in a
+new thread inside T3 Code. Never run that workflow in this session, load its
+`SKILL.md`, or print the composed text. Spend as few tokens as possible.
 
 1. **Restore, with `--again` / `-a`.** This flag short-circuits everything below:
    no composing, no reading, no enrichment, and no target skill or prompt
@@ -31,7 +31,24 @@ possible.
    cannot see this conversation — resolve pronouns, name files, branches, and PR
    numbers, keep every stated constraint, and add no scope. Keep the user's flags
    as typed. With `--verbatim` / `-v`, copy the prompt unchanged.
-3. **Copy.** Two calls. Write `$<skill> <composed prompt>` to
+3. **Inside T3 Code, start a thread instead of copying.** This step applies when
+   this session has T3 Code's `create_threads` tool and the user did not pass
+   `--clip` / `-c`. Look for the tool by name, bare or under a server prefix such
+   as `mcp__t3_code__`. If this host loads tools on demand, search for it before
+   deciding it is missing. Make one call:
+
+   ```
+   create_threads({threads: [{title: "$<skill> <short summary>", prompt: "$<skill> <composed prompt>"}]})
+   ```
+
+   Pass no `target`: the new thread inherits this project, branch, worktree and
+   model, and starts working at once. Skip step 4, because nothing is stashed or
+   written. Report `Done!` followed by the thread's `link` exactly as the tool
+   returned it, then at most one short line naming the direction taken. If the call
+   fails, say so and do not retry it, since the thread may already exist. Without
+   the tool, or with `--clip`, go on to step 4. `--clip` belongs to this skill, so
+   leave it out of the composed prompt.
+4. **Copy.** Two calls. Write `$<skill> <composed prompt>` to
    `~/.claude/cp-compose-<unique>.txt` with the file-writing tool, spelling the home
    directory out, then hand that same path to the stash — it rotates the ring,
    installs the line as the newest entry, and feeds the clipboard from it, so the
@@ -69,7 +86,8 @@ possible.
    platform-detected, and the verb does that itself — `pbcopy`, `wl-copy`,
    `xclip -selection clipboard`, `clip.exe`. With no clipboard sink the stash is
    written anyway: print the composed line and say why.
-4. **Report.** `Done!` followed by the slot the copy is in — `Done! 0` — then at
+5. **Report.** A thread started in step 3 has its own report there. Otherwise,
+   `Done!` followed by the slot the copy is in — `Done! 0` — then at
    most one short line naming the direction taken. Nothing else. The slot is what
    reaches that copy again without recomposing it: `--again 0` puts the newest
    entry back, and every later copy shifts it one slot older. Take the number from

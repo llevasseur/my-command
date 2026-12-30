@@ -104,6 +104,18 @@ const SKILL_PATCHES = {
     // Reference files left out of the Copilot build.
     dropRefs: ['jev.md'],
   },
+  cp: {
+    // `$<skill>` is a placeholder, so the shared `$name` substitution does not reach it.
+    patches: [
+      {
+        find: 'title: "$<skill> <short summary>", prompt: "$<skill> <composed prompt>"',
+        replace: 'title: "/<skill> <short summary>", prompt: "/<skill> <composed prompt>"',
+      },
+      { find: 'Write `$<skill> <composed prompt>`', replace: 'Write `/<skill> <composed prompt>`' },
+      { find: '(`$name` or a bare', replace: '(`/name` or a bare' },
+    ],
+    forbid: ['$<skill>', '$name'],
+  },
   verify: {
     patches: [DROP_AGENT_MODELS, { find: ' **On Codex, the\n   verifier runs on the newest Terra.**', replace: '' }],
     forbid: CODEX_MODELS,

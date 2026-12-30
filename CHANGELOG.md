@@ -7,6 +7,10 @@ latest commit (SHA-based versioning), so changes are grouped by date.
 
 ## 2026-12-30
 
+### Fixed
+
+- **`$cp` on Codex starts a new thread inside T3 Code.** It only copied to the clipboard before, while `/cp` on Claude Code already started a thread. The new thread keeps your current model. Use `--clip` to copy instead. See [cp](docs/features/cp.md).
+
 ### Changed
 
 - **Codex skills run their smaller jobs on cheaper GPT models.** The agent that cleans up and opens the PR and the `$docs` auditors use the newest Luna, and the verifier uses the newest Terra. Coding and review stay on your main model. The newest version is looked up on each run, and the report names the models used. If a family is missing, that agent uses your main model. See [Codex model families](docs/specs/subagent-definitions.md#codex-model-families).
