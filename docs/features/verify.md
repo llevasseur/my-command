@@ -214,7 +214,9 @@ reported is evidence nobody reads.
 Step 6 also **records what the loop did**, beside the images:
 `my-command-tools shots record --tier <tier> --verdict <verdict> --rounds <n> --saw-file <the verifier's replies>`
 writes `verdict.json` into the same run directory, beside the screenshots it
-describes and nowhere they can be parted. That record is what makes them
+describes and nowhere they can be parted. It also keeps `HEAD` as the commit that was
+verified, which `/pr` ties the published evidence to, so the loop records before anything
+else is committed. That record is what makes them
 publishable — `/pr` publishes a branch's screenshots when it says a **browser**
 tier took them, and publishes nothing when no record exists.
 

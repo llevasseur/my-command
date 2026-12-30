@@ -56,50 +56,49 @@ open.
 3. Use `my-command-tools pr` when available to push and create or update the PR
    without embedding credentials. Preserve existing body assets. Convert to
    draft only when requested; never silently mark a draft ready.
-   - A branch whose screenshots were taken by a browser gets them published
-     under a `## Screenshots` heading, and so does an `http` run whose
-     recorded evidence images the verifier read back. That caption says the
-     images were rendered from recorded HTTP exchanges and were not loaded in a
-     browser; an `http` run with no read-back publishes nothing. Every image sits in a table cell, even a
-     lone one: a bold label naming the shot, the image, then one sentence on
-     what it proves. Before/after pairs share a row per view, the rest fill a
-     two-column grid, and the comment closes with "What these shots do not
-     prove". The gate is the tier the verification loop recorded beside the
-     images, not the diff or the verdict. The labels, sentences, and gaps are
-     the verifier's own read-back as the verification loop recorded them. A shot
-     with no recorded line is never published: the helper posts no screenshot
-     comment and lists each unlabelled image by its absolute path in the
-     device's shots folder. The PR itself is already created or updated. For
-     each listed image, use its `saw:` line from what verification handed over,
-     unchanged, if there is one; otherwise open the image at that path in the
-     shots folder (never on the PR), look at it, and write a label of a few
-     words naming the view and one sentence on what it proves, or that it
-     proves nothing. Record them all with one
+   - A branch whose screenshots were taken by a browser gets its newest
+     verification run published as one Markdown pull request artifact named
+     `verification`, and so does an `http` run whose recorded evidence images the
+     verifier read back. It holds the verdict, tier, rounds and commit, the
+     recorded failures, each screenshot under a bold label with one sentence on
+     what it proves, "What these shots do not prove", and the run's last
+     recording when it has one. An `http` caption says the images were rendered
+     from recorded HTTP exchanges and were not loaded in a browser; an `http`
+     run with no read-back publishes nothing. The version is tied to the commit
+     that was verified, which can be older than the PR head. The gate is the
+     recorded tier, not the diff or the verdict.
+   - A shot with no recorded line is never published: the helper publishes no
+     screenshots and lists each unlabelled image under `shotsUnlabelled`, by its
+     absolute path in the device's shots folder. The PR itself is already created
+     or updated. For each listed image, use its `saw:` line from what
+     verification handed over, unchanged, if there is one; otherwise open the
+     image at that path in the shots folder (never on the PR), look at it, and
+     write a label of a few words naming the view and one sentence on what it
+     proves, or that it proves nothing. Record them all with one
      `my-command-tools shots describe --shot "<absolute path> | <label> | <sentence>"`
      call, one `--shot` per image, then run the same publish call again once
      nothing is left undescribed. Never invent a claim the image does not show,
-     and never switch screenshots off to get past this. The caption says the images were
-     captured and inspected, which is what that tier means.
-     The helper moves the image bytes itself and reports the count, tier, and
-     verdict. There is one route and every repository takes it whatever its
-     visibility: one attachment comment per verification run, reused when the
-     images are unchanged, with its URL reported beside the rest. A branch
-     verified more than once publishes the latest run's shots only; when an
-     earlier run's comment is already on the PR the new one links it as
-     "Earlier captures: <url>" instead of re-uploading those images, and every
-     run is merged into one comment only when no earlier comment exists. Never post
-     screenshots by hand with an attachment comment; the helper handles the
-     path matching. Report nothing about screenshots when the helper reports
-     nothing. A warning means something could not be published, so name it.
-   - The helper checks the comment after posting it, and reports the result as a
-     rendered count and a failed count. A successful upload is not a visible
-     image: the body-to-attachment rewrite matches on the reference string, and a
-     mismatch leaves the reference pointing at a path on the author's machine. So
-     the comment is read back, every attached file must have an attachment-host
-     image URL with no local path left behind, and each of those URLs must answer
-     2xx with image bytes. A comment reused from a previous run is checked the
-     same way. A failed count above zero means the images are up but dead — name
-     it in the report and do not re-post the comment by hand.
+     and never switch screenshots off to get past this.
+   - `via` says which route was used, and it is never both. `artifact` comes with
+     the URL, the commit, and a status: `created`, `updated`, or `unchanged` when
+     nothing was published. `comment` is the fallback, a `## Screenshots` comment,
+     and `fallback` says why: the `gh pr-artifact` extension is missing, the
+     record names no commit, or publishing failed. Report the route, and the
+     reason for a fallback. When the extension is missing, give the user the
+     install command `fallback` names; do not run it. Never publish either by
+     hand.
+   - The helper ends the PR body with one `**Verification:**` line giving the
+     verdict and a link to the artifact, and replaces it on a re-run. The
+     Artifacts tab is a preview each reader turns on, and the link opens the
+     plain PR page for anyone who has not. Never write or copy that line.
+   - What was published is read back and reported as a rendered count and a failed
+     count: every image must have an attachment-host URL that answers 2xx with
+     image bytes, with no local path left behind. A failed count above zero, or a
+     failed `recording`, means something is up but dead: name it in the report
+     and do not re-post it by hand. `leftOut` names earlier runs whose images
+     were never published; report those too. Report nothing about screenshots
+     when the helper reports nothing. A warning means something could not be
+     published, so name it.
    - **Hand the body over as a file, never on stdin.** Write the description to a
      path and pass `--body-file <absolute path>`. A description is multi-line, and
      a heredoc is refused wholesale inside an isolated worktree, which is where

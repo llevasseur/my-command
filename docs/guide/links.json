@@ -132,10 +132,10 @@
     "walkthrough": "eb92a9257995"
   },
   "pr": {
-    "command": "72a1f1ff9dd9",
-    "skill": "2bd7e638d941",
-    "doc": "f40acc29822a",
-    "walkthrough": "a1dec3204ad5"
+    "command": "8fb35c1ff3de",
+    "skill": "24897f378f21",
+    "doc": "6671ab21b802",
+    "walkthrough": "f799abb654e8"
   },
   "read-tweet": {
     "command": "a4e605d92cec",
@@ -200,16 +200,16 @@
     "walkthrough": "733927e8750e"
   },
   "tools/pr": {
-    "source": "fe0ab2391e8b",
-    "walkthrough": "b42b7c8762ad"
+    "source": "0bb7cbb00ad2",
+    "walkthrough": "9c8d79f25b90"
   },
   "tools/sandbox": {
     "source": "bb8f461f123c",
     "walkthrough": "110ca405348b"
   },
   "tools/shots": {
-    "source": "5e58b043c397",
-    "walkthrough": "16389589a127"
+    "source": "c655ec26eb76",
+    "walkthrough": "9ed78cc9c77e"
   },
   "tools/state": {
     "source": "bfb39b0bf3a2",
@@ -242,10 +242,10 @@
     "walkthrough": "4f9f5bda3d09"
   },
   "verify": {
-    "command": "451646668a1a",
-    "skill": "dd32e9a40ae8",
-    "doc": "230c9d86df13",
-    "walkthrough": "fa197a5a911a"
+    "command": "f9c4bc4fccf7",
+    "skill": "80583eb01f72",
+    "doc": "403d192e88e6",
+    "walkthrough": "faa71549430e"
   },
   "warm": {
     "command": "04519a22221b",

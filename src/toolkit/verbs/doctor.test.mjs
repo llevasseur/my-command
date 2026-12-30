@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { prArtifactExtension } from '../lib/pr-artifact.mjs';
 import {
   boundedProbe,
   DEVICE_IGNORE_PATTERNS,
@@ -358,5 +359,24 @@ test('an unwritable excludes path is reported, not fatal', () => {
     assert.match(out, /Installed \d+ marketplace command\(s\)/, 'the install itself still completed');
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('prArtifact reports the extension, or the command that installs it', () => {
+  const gh = (/** @type {string} */ stdout) => () => ({ ok: true, stdout });
+  assert.deepEqual(
+    prArtifactExtension(gh('gh stack\tgithub/gh-stack\tv1\ngh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1')),
+    {
+      installed: true,
+      version: 'v0.5.1',
+      hint: null,
+    },
+  );
+  for (const answer of [gh('gh stack\tgithub/gh-stack\tv1'), () => ({ ok: false, stdout: '' })]) {
+    assert.deepEqual(prArtifactExtension(answer), {
+      installed: false,
+      version: null,
+      hint: 'gh extension install github/gh-pr-artifact',
+    });
   }
 });

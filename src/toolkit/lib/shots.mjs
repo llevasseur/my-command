@@ -19,7 +19,8 @@
 // evidence page and read each image back. `docs/features/pr.md` covers why the shape of
 // the diff cannot answer that.
 //
-// There is one way in, whatever the repository's visibility: an attachment comment.
+// `pr` publishes the evidence as a pull request artifact, which `pr-artifact.mjs` owns. This
+// file holds the fallback, an attachment comment, and the rendering both share.
 // `gh pr comment --body-file <path> --attach <file>` uploads each file to GitHub's own
 // `user-attachments` CDN, which serves under the reader's own credential, so a private
 // repository renders it too. `docs/features/pr.md` carries the reasoning.
@@ -85,6 +86,9 @@ export const PROVENANCES = ['regression', 'pre-existing'];
 
 /** What counts as an image worth embedding. */
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif']);
+
+/** What counts as a recording of a round. Only the artifact carries one; see `pr-artifact.mjs`. */
+export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm']);
 
 /** How many images a grid row carries before it wraps. */
 const GRID_COLUMNS = 2;
@@ -479,6 +483,11 @@ export function pruneKeep(options = {}) {
  * @param {string} dir @returns {string[]}
  */
 export function collectShots(dir) {
+  return collectFiles(dir, IMAGE_EXT);
+}
+
+/** @param {string} dir @param {Set<string>} extensions @returns {string[]} */
+function collectFiles(dir, extensions) {
   if (!existsSync(dir)) return [];
   /** @type {string[]} */
   const found = [];
@@ -488,7 +497,7 @@ export function collectShots(dir) {
     for (const name of readdirSync(full).sort()) {
       const next = rel ? `${rel}/${name}` : name;
       if (statSync(join(dir, next)).isDirectory()) walk(next);
-      else if (IMAGE_EXT.has(extname(name).toLowerCase())) found.push(next);
+      else if (extensions.has(extname(name).toLowerCase())) found.push(next);
     }
   };
   walk('');
@@ -542,6 +551,9 @@ export function findShots(cwd, branch) {
  * @property {string[]} [gaps]          What the round could not prove.
  * @property {FailureNote[]} [failures] The individual failures, each with its own provenance.
  * @property {string} [branch]
+ * @property {string} [commit]          Full id of the commit the round ran on: `HEAD` at record time.
+ * @property {boolean} [dirty]          Tracked files had uncommitted changes at record time, so the
+ *                                      commit alone is not exactly what was verified.
  * @property {string} [recordedAt]
  */
 
@@ -667,7 +679,7 @@ export function writeVerdict(cwd, branch, record, options = {}) {
 }
 
 /**
- * Copy every image under `from` into `dir`, keeping its path relative to `from`.
+ * Copy every image and recording under `from` into `dir`, keeping its path relative to `from`.
  *
  * A copy, not a move: `from` is the caller's own directory and this verb does not own it. A
  * name already taken in `dir` is left alone, the same rule `sweepInTree` follows.
@@ -678,7 +690,7 @@ export function adoptShots(from, dir) {
   if (source === resolvePath(dir)) return [];
   /** @type {string[]} */
   const copied = [];
-  for (const name of collectShots(source)) {
+  for (const name of [...collectShots(source), ...collectFiles(source, VIDEO_EXT)]) {
     const target = join(dir, name);
     if (existsSync(target)) continue;
     mkdirSync(dirname(target), { recursive: true });
@@ -1047,7 +1059,7 @@ export function isPublishable(record) {
 }
 
 /** The caption's opening, which says how the images were made. @param {string} tier */
-function provenanceOf(tier) {
+export function provenanceOf(tier) {
   if (isBrowserTier(tier)) return `Captured and inspected by the \`${tier}\` tier`;
   return `These images were rendered from recorded HTTP exchanges and were not loaded in a browser. Captured and inspected by the \`${tier}\` tier`;
 }
@@ -1135,7 +1147,7 @@ export function cellText(text) {
 }
 
 /** The run directory a screenshot or a note sits under, or '' for one that sits under none. */
-const runOf = (/** @type {string} */ name) => (RUN_DIR.test(name.split('/')[0]) ? name.split('/')[0] : '');
+export const runOf = (/** @type {string} */ name) => (RUN_DIR.test(name.split('/')[0]) ? name.split('/')[0] : '');
 
 /**
  * The verifier's note for a screenshot, by the name it used.
@@ -1294,6 +1306,27 @@ export const commentMarker = (digest, runs) =>
     : `<!-- ${COMMENT_MARKER} ${digest} -->`;
 
 /**
+ * Copy files into `dir` under markdown-safe, distinct names, and answer where each one went.
+ * @param {string} dir @param {{name: string, path: string}[]} files @returns {Map<string, string>}
+ */
+export function stageFiles(dir, files) {
+  /** @type {Map<string, string>} */
+  const staged = new Map();
+  const taken = new Set();
+  for (const shot of files) {
+    const ext = extname(shot.name);
+    const stem = segment(basename(shot.name, ext));
+    let safe = `${stem}${ext}`;
+    for (let n = 2; taken.has(safe); n += 1) safe = `${stem}-${n}${ext}`;
+    taken.add(safe);
+    const copy = join(dir, safe);
+    copyFileSync(shot.path, copy);
+    staged.set(shot.name, copy);
+  }
+  return staged;
+}
+
+/**
  * Post the attachment comment, once the PR it belongs to has a number.
  *
  * One comment per run, whatever the image count: `gh` takes every file in a single call and
@@ -1312,20 +1345,7 @@ export const commentMarker = (digest, runs) =>
 export function postShotsComment(cwd, number, plan, earlier) {
   const dir = mkdtempSync(join(tmpdir(), 'mct-shots-comment-'));
   try {
-    /** @type {Map<string, string>} */
-    const staged = new Map();
-    const taken = new Set();
-    for (const shot of plan.files) {
-      const ext = extname(shot.name);
-      const stem = segment(basename(shot.name, ext));
-      let safe = `${stem}${ext}`;
-      for (let n = 2; taken.has(safe); n += 1) safe = `${stem}-${n}${ext}`;
-      taken.add(safe);
-      const copy = join(dir, safe);
-      copyFileSync(shot.path, copy);
-      staged.set(shot.name, copy);
-    }
-
+    const staged = stageFiles(dir, plan.files);
     const section = renderShots({
       groups: groupShots(plan.files.map((shot) => shot.name)),
       url: (name) => staged.get(name) ?? name,
@@ -1417,14 +1437,15 @@ export function commentId(url) {
  * all — see `verifyShotsComment`.
  * @param {string} body @param {string[]} names
  * @param {((url: string) => ProbeResult) | null} probe
+ * @param {'comment' | 'artifact'} [where]  What the body was read from, for the wording.
  * @returns {RenderReport}
  */
-export function verifyRendered(body, names, probe) {
+export function verifyRendered(body, names, probe, where = 'comment') {
   const refs = imageRefs(body);
   /** @type {ImageCheck[]} */
   const images = names.map((name) => {
     const url = refs.get(name) ?? null;
-    if (!url) return { name, url: null, rendered: false, why: 'no image reference in the posted comment' };
+    if (!url) return { name, url: null, rendered: false, why: `no image reference in the posted ${where}` };
     if (!ATTACHMENT_HOST.test(url)) {
       return {
         name,
@@ -1451,12 +1472,12 @@ export function verifyRendered(body, names, probe) {
   // A local path under a name nobody attached is the same broken link, counted once.
   const claimed = new Set(images.map((image) => image.url));
   const orphaned = [...refs.values()].filter((href) => !ATTACHMENT_HOST.test(href) && !claimed.has(href)).length;
-  if (orphaned) notes.push(`${orphaned} local path(s) still in the comment body`);
+  if (orphaned) notes.push(`${orphaned} local path(s) still in the ${where} body`);
 
   if (notes.length) {
     const lead = failed
       ? `${failed} of ${images.length} screenshot(s) do not render`
-      : 'the screenshot comment carries a broken reference';
+      : `the screenshot ${where} carries a broken reference`;
     report.warning = `${lead} — ${notes.join('; ')}`;
   }
   return report;

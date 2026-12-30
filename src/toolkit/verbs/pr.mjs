@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
 import { ghWrite, originSlug } from '../lib/gh.mjs';
+import { artifactPlan, lineIn, publishArtifact, verificationLine, withLine } from '../lib/pr-artifact.mjs';
 import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { commitsSince, currentBranch, defaultBranch, repoRoot, resolveBase } from '../lib/repo.mjs';
 import { inSandbox } from '../lib/sandbox-root.mjs';
@@ -52,7 +53,7 @@ Push the current branch and create or update its PR.
                       An existing draft is never taken out of draft, flag or not.
   --base <branch>     Target branch (default: the repo's default branch).
   --retitle           Also update the title of an existing PR.
-  --no-shots          Do not embed the branch's screenshots, whatever the diff touched.
+  --no-shots          Do not publish the branch's verification evidence.
   --dry-run           Push nothing and write nothing to GitHub. Print the title, the body
                       exactly as it would be published, and whether it would create or
                       update, and save that preview to \`pr-dry-run.json\` in the worktree's
@@ -71,40 +72,41 @@ Assets already in an existing PR's description — images, videos, GitHub attach
 links — are always carried over into the new body. They are never dropped.
 
 A branch whose screenshots were taken by a **browser** tier, or by the \`http\` tier with a
-\`saw:\` read-back for its evidence pages, gets them published under a
-\`## Screenshots\` heading. An \`http\` caption says the images were rendered from recorded
-HTTP exchanges and were not loaded in a browser. Every image sits in a markdown table cell, even a lone one:
-a bold label naming the shot, the image, then one sentence on what it proves, all three
-taken from the verifier's own read-back as \`shots record --shot\` stored it. Before/after
-pairs share a row per view; the rest fill a two-column grid. The comment closes with
-"What these shots do not prove", listing the \`--gap\` entries. The gate is the tier
-\`shots record\` wrote beside the images, not the shape of the diff — so a backend change
-proven through a frontend that needed no edit still shows its screenshots, and the
-verdict itself never withholds them. **A missing label does**: while any shot the comment
-would carry has no record line, no comment is posted, and \`shotsUnlabelled\` lists each such
-image by absolute path. Open each one, add its line with \`shots describe\`, and run \`pr\`
-again; the PR itself is already created or updated.
+\`saw:\` read-back for its evidence pages, gets its evidence published as one Markdown pull
+request artifact named \`verification\`: the verdict, tier, rounds and commit, the recorded
+failures, the labelled screenshots, "What these shots do not prove", and the run's last
+recording when it has one. The version is tied to the commit \`shots record\` wrote, not to the
+PR head. The gate is the recorded tier, not the diff or the verdict: a red run still shows its
+screenshots.
 
-They land in one \`gh pr comment --attach\`, whatever the repository's visibility, which
-uploads each file to GitHub's own \`user-attachments\` CDN and renders under the reader's
-own credential. A re-run with the same images reuses the comment already posted. A branch
-verified more than once publishes the latest run's shots only, and when an earlier run's
-comment is already on the PR the new one links it as "Earlier captures: <url>" instead of
-re-uploading those images; every run's shots are merged into one comment only when no
-earlier comment exists. A comment covering the latest run with different images is
-replaced. \`screenshots\` reports the count, tier, and verdict, plus \`via: comment\`, the
-comment's URL, and \`earlier\` when it linked one.
+A re-run publishes a new version under the same name, so GitHub's version history keeps the
+earlier ones, and a re-run with the same evidence publishes nothing. The PR body ends with one
+line giving the verdict, tier, rounds and commit, with a link to the artifact. That line is
+replaced on a re-run, and carried over when a run has nothing to publish.
 
-Once it is up, the comment is read back and checked: every attached file must have a
-\`user-attachments\` image URL in the body, no local path may be left behind, and each of
-those URLs must answer 2xx with image bytes. \`screenshots\` reports it as \`rendered\` and
-\`failed\` counts, and anything that does not render lands in \`shotsWarning\` — the PR is
-already open, so a dead image link is reported rather than raised. The same check runs on a
-comment reused from a previous run.
+**The fallback is a \`## Screenshots\` comment**, posted when the \`gh pr-artifact\` extension is
+missing, the record names no commit, or publishing failed. Never both for one run. \`pr\` does
+not install the extension: \`doctor\` reports it and the command. The comment is one
+\`gh pr comment --attach\`, reused while its images are unchanged. It carries the latest run's
+shots, links an earlier run's comment as "Earlier captures: <url>", and holds no recording.
+
+\`screenshots\` reports the count, tier and verdict, and \`via\`: \`artifact\` or \`comment\`.
+\`artifact\` comes with the URL, the \`commit\`, a \`status\` of \`created\`, \`updated\` or
+\`unchanged\`, and \`leftOut\`, the earlier runs whose images no version carries. \`comment\`
+comes with its URL and \`fallback\`, why the artifact was not used.
+
+**Every image needs a label and a sentence.** While any shot has no record line, nothing is
+published either way, and \`shotsUnlabelled\` lists each such image by absolute path. Open each
+one, add its line with \`shots describe\`, and run \`pr\` again; the PR itself is already
+created or updated.
+
+What was published is read back and checked: every image must point at a \`user-attachments\`
+URL that answers 2xx with image bytes, and no local path may be left behind. \`rendered\` and
+\`failed\` count them, and anything that does not render lands in \`shotsWarning\`. The PR is
+already open, so it is reported rather than raised.
 
 A branch with no screenshots, one whose screenshots came from the \`static\` tier, and an
-\`http\` run with no read-back all publish nothing and say nothing. \`shotsWarning\` is left for what genuinely could not be
-published — images beside no recorded verdict, or a comment \`gh\` refused.
+\`http\` run with no read-back all publish nothing and say nothing.
 
 The description's shape is measured, never enforced: a body over ${WORD_BUDGET} words, or one
 carrying no bullet at all, comes back as \`bodyWarnings\` alongside the PR that was still
@@ -199,10 +201,16 @@ function restCall(cwd, method, path, body) {
 /**
  * @typedef {object} Screenshots
  * @property {number} count
- * @property {'comment'} via   Where they were published. Only ever the attachment comment.
+ * @property {'artifact' | 'comment'} via  Where they were published. Never both.
  * @property {string} tier     The driver tier that took them.
  * @property {string} verdict  The verdict the verification loop ended on.
- * @property {string} comment  The attachment comment's URL.
+ * @property {string} [artifact]  The artifact's URL.
+ * @property {string} [commit]    The commit the artifact is tied to.
+ * @property {'created' | 'updated' | 'unchanged'} [status]  What this run did to the artifact.
+ * @property {'published' | 'failed'} [recording]
+ * @property {string[]} [leftOut] Earlier runs whose images no version of the artifact carries.
+ * @property {string} [comment]   The attachment comment's URL.
+ * @property {string} [fallback]  Why the comment was used instead of the artifact.
  * @property {number} rendered How many of them a reviewer actually sees.
  * @property {number} failed   How many resolved to nothing, or to a path on this machine.
  * @property {string} [earlier] The earlier run's screenshot comment, linked rather than re-posted.
@@ -235,7 +243,7 @@ export function run(ctx) {
   const existing = findExisting(cwd);
 
   if (existing) {
-    const merged = preserveAssets(authored, existing.body ?? '');
+    const merged = carryOver(authored, existing.body ?? '');
     const retitle = bool(ctx.flags.retitle);
     const args = ['pr', 'edit', String(existing.number), '--body', merged.body];
     if (retitle) args.push('--title', title);
@@ -271,7 +279,7 @@ export function run(ctx) {
       identity: attempt.identity,
     };
     if (warnings.length) result.bodyWarnings = warnings;
-    return { ...result, ...shotsReport(cwd, slug, shots, existing.number) };
+    return { ...result, ...evidence(cwd, slug, shots, existing, merged.body) };
   }
 
   const args = ['pr', 'create', '--base', base, '--title', title, '--body', authored];
@@ -310,7 +318,17 @@ export function run(ctx) {
     identity: attempt.identity,
   };
   if (warnings.length) result.bodyWarnings = warnings;
-  return { ...result, ...shotsReport(cwd, slug, shots, result.number) };
+  return { ...result, ...evidence(cwd, slug, shots, result, authored) };
+}
+
+/**
+ * The body an update writes: the caller's prose, every asset the old body held, and the old
+ * verification line, which stands until this run publishes something newer.
+ * @param {string} authored @param {string} old @returns {{body: string, preserved: number}}
+ */
+function carryOver(authored, old) {
+  const merged = preserveAssets(authored, old);
+  return { ...merged, body: withLine(merged.body, lineIn(old)) };
 }
 
 /** The PR number a `/pull/<n>` URL names, or null. @param {string | null} url */
@@ -343,7 +361,7 @@ function dryRun(ctx, cwd, { branch, base, title, authored, draft, warnings }) {
         url: existing.url,
         branch,
         title: retitle ? title : existing.title,
-        body: preserveAssets(authored, existing.body ?? '').body,
+        body: carryOver(authored, existing.body ?? '').body,
         draft: draft || existing.isDraft,
       }
     : { dryRun: true, action: 'create', number: null, url: null, branch, base, title, body: authored, draft };
@@ -367,19 +385,109 @@ function screenshots(ctx, cwd, branch) {
   return attachShots(cwd, branch);
 }
 
+/** @typedef {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}} EvidenceReport */
+
 /**
- * What a screenshot attempt adds to the result — nothing at all on the silent paths.
+ * Publish the branch's evidence and report where it went, or nothing at all on the silent paths.
  *
- * The attachment comment is posted from here rather than from `attachShots`, because it
- * needs the PR number, which does not exist until the create or edit above has run.
+ * It runs after the create or edit, because both routes need the PR number. The artifact is
+ * tried first, and the comment is posted only when no artifact holds this run's evidence.
  * @param {string} cwd @param {{owner: string, repo: string} | null} slug
- * @param {import('../lib/shots.mjs').Attached} shots @param {number | null} number
- * @returns {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}}
+ * @param {import('../lib/shots.mjs').Attached} shots
+ * @param {{number: number | null, url: string | null}} target @param {string} body  The PR body as it now stands.
+ * @returns {EvidenceReport}
  */
-function shotsReport(cwd, slug, shots, number) {
+function evidence(cwd, slug, shots, target, body) {
   if (shots.warning) return { shotsWarning: shots.warning };
-  if (shots.comment) return commentReport(cwd, slug, shots, shots.comment, number);
-  return {};
+  if (!shots.comment) return {};
+  const { number, url } = target;
+  if (number === null) return { shotsWarning: 'no PR number to publish the screenshots to' };
+
+  const tried = artifactReport(cwd, slug, number, url);
+  if ('report' in tried) {
+    const warning = tried.line ? setLine(cwd, slug, number, body, tried.line) : undefined;
+    const warnings = [tried.report.shotsWarning, warning].filter(Boolean);
+    return warnings.length ? { ...tried.report, shotsWarning: warnings.join('; ') } : tried.report;
+  }
+
+  const report = commentReport(cwd, slug, shots, shots.comment, number);
+  if (!report.screenshots) {
+    if (report.shotsWarning && !report.shotsUnlabelled)
+      report.shotsWarning += `; no artifact either: ${tried.fallback}`;
+    return report;
+  }
+  report.screenshots.fallback = tried.fallback;
+  // The old line gives an earlier run's verdict, which the comment has now replaced.
+  const warning = setLine(cwd, slug, number, body, null);
+  if (warning) report.shotsWarning = [report.shotsWarning, warning].filter(Boolean).join('; ');
+  return report;
+}
+
+/**
+ * Publish the artifact, or say why the comment has to carry the evidence.
+ * @param {string} cwd @param {{owner: string, repo: string} | null} slug
+ * @param {number} number @param {string | null} prUrl
+ * @returns {{report: EvidenceReport, line?: string} | {fallback: string}}
+ */
+function artifactReport(cwd, slug, number, prUrl) {
+  if (!slug) return { fallback: 'the origin remote names no GitHub repository' };
+  const plan = artifactPlan(cwd, currentBranch(cwd));
+  if (!plan) return { fallback: 'no recorded run holds a screenshot' };
+  if (plan.unlabelled.length) return { report: unlabelledReport(plan.unlabelled, plan.files.length) };
+  const { commit } = plan;
+  // GitHub keeps an artifact's old commit when none is given, so this cannot be left blank.
+  if (!commit) return { fallback: 'the record names no commit, so the evidence cannot be tied to one' };
+
+  const answer = publishArtifact(cwd, slug, number, { ...plan, commit });
+  if ('failure' in answer) return { fallback: answer.failure };
+  const { published } = answer;
+
+  const url = `${prUrl ?? `https://github.com/${slug.owner}/${slug.repo}/pull/${number}`}/artifacts/${published.number}`;
+  /** @type {Screenshots} */
+  const screenshots = {
+    count: plan.files.length,
+    via: 'artifact',
+    tier: plan.tier,
+    verdict: plan.verdict,
+    artifact: url,
+    commit,
+    status: published.status,
+    rendered: published.rendered,
+    failed: published.failed,
+  };
+  if (published.recording) screenshots.recording = published.recording;
+  if (published.status === 'created' && plan.leftOut.length) screenshots.leftOut = plan.leftOut;
+
+  // A comment an earlier fallback posted for this same run is now a second copy of it.
+  if (published.rendered === plan.files.length) {
+    for (const old of findShotsComments(cwd, slug, number)) {
+      if (old.runs?.length && old.runs.every((run) => plan.runs.includes(run))) deleteShotsComment(cwd, slug, old.id);
+    }
+  }
+
+  /** @type {EvidenceReport} */
+  const report = { screenshots };
+  const warnings = [published.warning, plan.warning].filter(Boolean);
+  if (warnings.length) report.shotsWarning = warnings.join('; ');
+  return { report, line: verificationLine(plan, url) };
+}
+
+/**
+ * Put `line` in the PR body, or take the old one out for null. Writes nothing when the body
+ * already reads that way, and answers with a warning when the edit was refused.
+ * @param {string} cwd @param {{owner: string, repo: string} | null} slug
+ * @param {number} number @param {string} body @param {string | null} line
+ * @returns {string | undefined}
+ */
+function setLine(cwd, slug, number, body, line) {
+  const next = withLine(body, line);
+  if (next === body) return undefined;
+  const { result } = ghWrite(cwd, ['pr', 'edit', String(number), '--body', next], {
+    restFallback: slug
+      ? restCall(cwd, 'PATCH', `repos/${slug.owner}/${slug.repo}/pulls/${number}`, { body: next })
+      : undefined,
+  });
+  return result.ok ? undefined : 'could not update the verification line in the PR body';
 }
 
 /**
@@ -391,12 +499,10 @@ function shotsReport(cwd, slug, shots, number) {
  * different images is replaced once the new one is up.
  * @param {string} cwd @param {{owner: string, repo: string} | null} slug
  * @param {import('../lib/shots.mjs').Attached} shots
- * @param {import('../lib/shots.mjs').ShotsComment} latest @param {number | null} number
+ * @param {import('../lib/shots.mjs').ShotsComment} latest @param {number} number
  * @returns {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}}
  */
 function commentReport(cwd, slug, shots, latest, number) {
-  if (number === null) return { shotsWarning: 'no PR number to attach the screenshot comment to' };
-
   const ours = slug ? findShotsComments(cwd, slug, number) : [];
   const newest = (/** @type {typeof ours} */ list) => list[list.length - 1] ?? null;
   const plans = shots.merged ? [latest, shots.merged] : [latest];
@@ -418,7 +524,7 @@ function commentReport(cwd, slug, shots, latest, number) {
     earlier = newest(ours.filter((c) => !covers(c)))?.url;
     plan = earlier || !shots.merged ? latest : shots.merged;
     // Nothing goes up while a shot has no label.
-    if (plan.unlabelled.length) return unlabelledReport(plan);
+    if (plan.unlabelled.length) return unlabelledReport(plan.unlabelled, plan.count);
     posted = postShotsComment(cwd, number, plan, earlier);
     if (posted.url && same && same.url !== posted.url && slug) deleteShotsComment(cwd, slug, same.id);
   }
@@ -445,16 +551,16 @@ function commentReport(cwd, slug, shots, latest, number) {
 }
 
 /**
- * What a withheld screenshot comment reports: every unlabelled image by absolute path, and the
- * pass that clears them.
- * @param {import('../lib/shots.mjs').ShotsComment} plan
+ * What withheld evidence reports: every unlabelled image by absolute path, and the pass that
+ * clears them.
+ * @param {{path: string}[]} unlabelled @param {number} count
  * @returns {{shotsUnlabelled: string[], shotsWarning: string}}
  */
-function unlabelledReport(plan) {
+function unlabelledReport(unlabelled, count) {
   return {
-    shotsUnlabelled: plan.unlabelled.map((shot) => shot.path),
+    shotsUnlabelled: unlabelled.map((shot) => shot.path),
     shotsWarning:
-      `${plan.unlabelled.length} of ${plan.count} screenshot(s) have no label or sentence, so no screenshot comment was posted. ` +
+      `${unlabelled.length} of ${count} screenshot(s) have no label or sentence, so no screenshots were published. ` +
       'Open each listed image, write its line with `shots describe --shot "<path> | <label> | <sentence>"`, and run `pr` again',
   };
 }

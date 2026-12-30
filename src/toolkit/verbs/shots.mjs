@@ -16,7 +16,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { bool, list, str } from '../lib/flags.mjs';
-import { ToolkitError, UsageError } from '../lib/proc.mjs';
+import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { currentBranch, repoRoot } from '../lib/repo.mjs';
 import {
   baselineOf,
@@ -57,7 +57,8 @@ shots prune [--max-age-days <n>] [--dry-run]
   record  Write ${VERDICT_FILE} into this run's directory in the keep —
           ~/.my-command/shots/<repo>/<branch>/run-N/, the one \`worktree begin\` reported
           as \`shotsDir\` — recording the driver tier and verdict a verification loop
-          ended on, and what the verifier said it saw in each screenshot. Recording
+          ended on, the commit it ran on (\`HEAD\`, plus \`dirty\` when tracked files had
+          uncommitted changes), and what the verifier said it saw in each screenshot. Recording
           closes the run, so the next loop in this workspace opens its own directory
           rather than writing over this one.
           --tier <tier>       ${TIERS.join(' | ')}
@@ -201,6 +202,18 @@ function captureDir(ctx, cwd, branch) {
   return from;
 }
 
+/**
+ * The commit a round verified, which is what `pr` ties the published evidence to. Read here
+ * because nothing later can: `/clean` commits after the loop, so the PR head has moved on.
+ * @param {string} cwd @returns {{commit?: string, dirty?: boolean}}
+ */
+function verifiedCommit(cwd) {
+  const head = exec('git', ['rev-parse', '--verify', 'HEAD'], { cwd });
+  if (!head.ok) return {};
+  const changes = exec('git', ['status', '--porcelain', '--untracked-files=no'], { cwd });
+  return changes.ok && changes.stdout ? { commit: head.stdout, dirty: true } : { commit: head.stdout };
+}
+
 /** @param {import('../cli.mjs').Ctx} ctx @param {string} cwd */
 function record(ctx, cwd) {
   const branch = currentBranch(cwd);
@@ -214,6 +227,7 @@ function record(ctx, cwd) {
     recordedAt: new Date().toISOString(),
   };
   if (rounds) record.rounds = Number(rounds);
+  Object.assign(record, verifiedCommit(cwd));
 
   const given = givenNotes(ctx);
   const notes = given.notes;
