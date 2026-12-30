@@ -57,7 +57,7 @@ test('the clean pass script is one bare function expression, which is all `run-c
   const script = String(run(ctx(['clean-pass'])).text).match(/```js\n([\s\S]*?)\n```/)?.[1] ?? '';
   // `playwright-cli run-code` wraps the file in parentheses, so a trailing semicolon breaks it.
   const pass = new Function(`return (${script}\n)`)();
-  assert.equal(typeof pass, 'function');
+  assert.ok(pass instanceof Function);
   assert.equal(pass.length, 1);
 });
 
