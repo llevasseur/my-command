@@ -120,7 +120,8 @@ on demand. Each command keeps one line that says when to read its file:
 Codex side.** `/task`'s `--spec`, `--add` and `--jev` sections are `skills/task/references/spec.md`,
 `add.md` and `jev.md`. The printed sections speak the Claude harness (Claude step numbers, the
 `Skill` and `Agent` tools), so a Codex skill cannot run them unedited. A reference file holds the
-translated text and costs the same nothing on a run that skips the flag. The Copilot build drops
+translated text and costs the same nothing on a run that skips the flag. `clean-pass` is the exception:
+it needs nothing a Codex agent lacks, so both sides print the one copy. The Copilot build drops
 `jev.md` with the `--jev` flag. The T3 Code section has no Codex counterpart, because no Codex skill
 carries T3 rules.
 
