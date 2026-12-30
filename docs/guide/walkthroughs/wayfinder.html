@@ -385,7 +385,7 @@ what you report back.
 ### 2. Add a task to the wayfinder
 
 1. Read the map for the next number `NN`.
-2. Write the plan to exactly `&lt;plans&gt;/&lt;slug&gt;-NN-&lt;task-slug&gt;.md`, opening with the **Plan header**. State criteria plainly enough to hand `/task` unedited.
+2. Write the plan to exactly `&lt;plans&gt;/&lt;slug&gt;-NN-&lt;task-slug&gt;.md`, opening with the **Plan header**. State criteria plainly enough to hand `/task` unedited, and end with the **Start here** list.
 3. Add an **Active tasks** row: number, task slug, plan link, branch `task/&lt;slug&gt;-NN-&lt;task-slug&gt;`, status **`todo`**, Note empty. `todo` is the only status this operation writes.
 4. Regenerate the docs index. Report the task and plan path.
 
@@ -407,6 +407,7 @@ what you report back.
    /task --base wayfinder/&lt;slug&gt; [forwarded flags] &lt;the plan's criteria&gt;
    /god --base wayfinder/&lt;slug&gt; --into wayfinder/&lt;slug&gt; [forwarded flags] &lt;the plan's criteria&gt;   # --unattended only
    ```
+   Put the plan's **Start here** list after the criteria, word for word.
    **The `/god` form needs both `--base` (cut point) and `--into` (merge target).** Without `--into`, `/god` retargets the PR onto the default branch and merges there. **A ticket that cannot be given `--into` is a stop, not a merge.**
 4. **Retarget the ticket PR to the base branch** as soon as `/pr` opens it, and confirm it landed:
    ```bash
@@ -459,6 +460,23 @@ Every plan opens with this header, above its criteria:
 ```
 
 The plan's `**Status:**` takes two values: `active`, and `done · YYYY-MM-DD` once its PR merged and **Complete a task** ran. **It is not the map's Status column**: that describes a table row, which a completed task loses; this describes the file, which it keeps. Never copy a plan to an `archive/` or `done/` directory; a second copy drifts.
+
+### Start here
+
+Every plan except `zz` ends with a short list of what its ticket needs, so the agent that builds it does not search the repo for what charting already found:
+
+```markdown
+## Start here
+
+Read these first, in one batch. This list is a starting point and not a limit. It can miss
+something, and line numbers move, so look further whenever the work needs it.
+Checked at `&lt;short sha&gt;`.
+
+- `&lt;path&gt;:&lt;first line&gt;-&lt;last line&gt;` — &lt;what is there and why this ticket needs it&gt;
+- `&lt;path of a spec or decision doc&gt;` — &lt;the decision that applies, in one line&gt;
+```
+
+At most ten entries. Open each range before listing it, and give the narrowest one that holds the point. List a file the ticket creates by its path alone. When earlier tickets have landed since the list was checked, the ticket's agent trusts the code over the list. Choose the entries by judgement: build no scoring or ranking.
 
 ## Map template
 
@@ -615,11 +633,11 @@ const STEPS = [
   {"t":"Start cuts one base branch and a map","b":"The integration branch is resolved once, \u003ccode>wayfinder/&lt;slug&gt;\u003c/code> is cut from it, and the map is written from the template with the first task plans.","nodes":["wf"],"edges":[],"ui":{"status":"Start"},"code":{"f":"md","m":["### 1. Start a wayfinder","3. Cut `wayfinder/\u003cslug>` from the up-to-date integration branch."]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:114"}},
   {"t":"The planning PR opens before any ticket","b":"\u003ccode>/pr\u003c/code> opens the planning PR while the base branch holds only the planning commit, so the scaffold is reviewable on its own.","nodes":["wf","pr"],"edges":["e_pr"],"packets":[{"p":["e_pr"],"c":"req"}],"ui":{"status":"Start"},"code":{"f":"md","m":["8. **Open the planning PR with `/pr`**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:124"}},
   {"t":"Execute marks the task in-progress","b":"The task’s plan is read in full and its row set to \u003ccode>in-progress\u003c/code>, the only status this operation writes on the way in.","nodes":["wf"],"edges":[],"ui":{"status":"Execute"},"code":{"f":"md","m":["### 3. Execute a task","2. Mark it **`in-progress`** and clear any Note."]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:213"}},
-  {"t":"/task runs the ticket, or /god under --unattended","b":"By default \u003ccode>/task\u003c/code> stops at an open PR and leaves the merge to you. \u003ccode>--unattended\u003c/code> runs \u003ccode>/god\u003c/code>, which also merges.","nodes":["wf","task","god"],"edges":["e_task","e_god"],"packets":[{"p":["e_task","e_god"],"c":"req"}],"ui":{"status":"Execute"},"code":{"f":"md","m":["- **Default: `/task`**","- **`--unattended`: `/god`**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:217"}},
-  {"t":"The ticket PR is retargeted to the base","b":"The ticket runs with \u003ccode>--base wayfinder/&lt;slug&gt;\u003c/code>. As soon as \u003ccode>/pr\u003c/code> opens the ticket PR, the run points it at \u003ccode>wayfinder/&lt;slug&gt;\u003c/code> with \u003ccode>gh pr edit --base\u003c/code> and confirms the change took.","nodes":["wf","edit"],"edges":["e_edit"],"packets":[{"p":["e_edit"],"c":"req"}],"ui":{"status":"Execute"},"code":{"f":"md","m":["4. **Retarget the ticket PR to the base branch**","gh pr edit \u003cnumber> --base wayfinder/\u003cslug>"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:232"}},
-  {"t":"A ticket that stops records why","b":"A row left on \u003ccode>in-progress\u003c/code> would read as live. The run writes the status that says why it stopped. The status is an example.","nodes":["wf"],"edges":[],"ui":{"error":"auth-revamp-03 → blocked-limit: CI timed out twice (example)","status":"Execute"},"code":{"f":"md","m":["6. **If the ticket stops before it lands, write why**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:238"}},
-  {"t":"Complete appends a summary to the map","b":"Once the base branch carries the work, the plan is marked done where it is, a summary of what was built goes into Completed, and the row is removed.","nodes":["wf"],"edges":[],"ui":{"status":"Complete"},"code":{"f":"md","m":["### 4. Complete a task","3. **Append a Completed entry**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:245"}},
-  {"t":"Close opens one campaign PR","b":"One PR from \u003ccode>wayfinder/&lt;slug&gt;\u003c/code> to the integration branch the map records, summarizing the whole campaign.","nodes":["wf","pr"],"edges":["e_pr"],"packets":[{"p":["e_pr"],"c":"req"}],"ui":{"status":"Close"},"code":{"f":"md","m":["### 5. Close the wayfinder","3. Open **one** PR from `wayfinder/\u003cslug>`"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:261"}},
+  {"t":"/task runs the ticket, or /god under --unattended","b":"By default \u003ccode>/task\u003c/code> stops at an open PR and leaves the merge to you. \u003ccode>--unattended\u003c/code> runs \u003ccode>/god\u003c/code>, which also merges. The plan’s Start here list goes along with the criteria.","nodes":["wf","task","god"],"edges":["e_task","e_god"],"packets":[{"p":["e_task","e_god"],"c":"req"}],"ui":{"status":"Execute"},"code":{"f":"md","m":["- **Default: `/task`**","- **`--unattended`: `/god`**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:217"}},
+  {"t":"The ticket PR is retargeted to the base","b":"The ticket runs with \u003ccode>--base wayfinder/&lt;slug&gt;\u003c/code>. As soon as \u003ccode>/pr\u003c/code> opens the ticket PR, the run points it at \u003ccode>wayfinder/&lt;slug&gt;\u003c/code> with \u003ccode>gh pr edit --base\u003c/code> and confirms the change took.","nodes":["wf","edit"],"edges":["e_edit"],"packets":[{"p":["e_edit"],"c":"req"}],"ui":{"status":"Execute"},"code":{"f":"md","m":["4. **Retarget the ticket PR to the base branch**","gh pr edit \u003cnumber> --base wayfinder/\u003cslug>"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:233"}},
+  {"t":"A ticket that stops records why","b":"A row left on \u003ccode>in-progress\u003c/code> would read as live. The run writes the status that says why it stopped. The status is an example.","nodes":["wf"],"edges":[],"ui":{"error":"auth-revamp-03 → blocked-limit: CI timed out twice (example)","status":"Execute"},"code":{"f":"md","m":["6. **If the ticket stops before it lands, write why**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:239"}},
+  {"t":"Complete appends a summary to the map","b":"Once the base branch carries the work, the plan is marked done where it is, a summary of what was built goes into Completed, and the row is removed.","nodes":["wf"],"edges":[],"ui":{"status":"Complete"},"code":{"f":"md","m":["### 4. Complete a task","3. **Append a Completed entry**"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:246"}},
+  {"t":"Close opens one campaign PR","b":"One PR from \u003ccode>wayfinder/&lt;slug&gt;\u003c/code> to the integration branch the map records, summarizing the whole campaign.","nodes":["wf","pr"],"edges":["e_pr"],"packets":[{"p":["e_pr"],"c":"req"}],"ui":{"status":"Close"},"code":{"f":"md","m":["### 5. Close the wayfinder","3. Open **one** PR from `wayfinder/\u003cslug>`"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:262"}},
   {"t":"Close in a text-only turn","b":"The report names the operation, the map path, the branch and any PR, and ends with \u003ccode>RETURN /wayfinder\u003c/code>. The PR number is an example.","nodes":["wf"],"edges":[],"ui":{"reply":"Executed auth-revamp-03: PR #233 open against wayfinder/auth-revamp; map updated. RETURN /wayfinder"},"code":{"f":"md","m":["3. **Report** the operation, map path, branch, and any PR","## Close the run in a text-only turn"]},"claim":{"kind":"code","ref":"src/commands/wayfinder.md:64"}},
 ];
 

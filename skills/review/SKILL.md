@@ -17,9 +17,14 @@ Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-
    does not. A finding is **valid** when the code does what it says and the change
    is right for this pull request. Otherwise it is **rejected**, with a one-line
    reason; one that stays unsettled is rejected as unconfirmed. Fold only the valid
-   findings into one `$fb` request (`$fb --worktree <path>` outside here mode) and
-   run it in this session, never delegated to a subagent. With no valid finding,
-   skip `$fb`.
+   findings into one `$fb` request that names each file and line. Give it to a
+   fresh subagent (the delegate agent where installed), neither the reviewer nor a
+   fork of this session, as `$fb --worktree <path>` with the handoff note below, and
+   tell it to work by absolute path and make no worktree. Start the note from the
+   builder's when this session has one, and otherwise from the pull request and its
+   commits. When it returns, confirm that its commits are on the branch and nothing
+   is uncommitted. In here mode, or when no subagent can be dispatched, run `$fb` in
+   this session. With no valid finding, skip `$fb`.
 4. Let `$fb`/`$task` own commits, cleanup, and the PR update. Tear down the step 1
    worktree yourself, whether or not feedback ran, unless it came in through
    `--worktree`.
@@ -31,6 +36,21 @@ Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-
      left in place.
 5. Report what was applied, every rejected finding with its reason, and the final
    PR state in a text-only outcome.
+
+**The handoff note.** The receiver gets this note and the branch, and none of the earlier
+conversation. Under 60 lines, with `none` for an empty heading and `not known` for a missing
+fact, never a guess:
+
+- **Where:** branch, the worktree's absolute path, base, merge target, pull request number and URL, and who removes the worktree.
+- **Asked:** the criteria word for word, or the path of the file that holds them, and the paths this work must not touch.
+- **Built, and why:** what changed, by file, and each decision with its reason, including an approach tried and dropped.
+- **Proved:** each check that ran, its result, and the commit it ran on, from the command's output. Then what was not run.
+- **Open:** what is left, known gaps, and each finding already rejected, with its reason.
+
+One owner at a time: the sender makes no edit, commit or push on that branch until the receiver
+has returned. A check covers only the commit it ran on, so the receiver reports what it ran on
+the final commit apart from what the note says. Where the note and the code disagree, the code
+is right, and the report says so.
 
 Use `my-command-tools state`, `verify`, and worktree operations when available.
 Do not repeat a full run that already covers the pull request's head commit: read

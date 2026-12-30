@@ -4,7 +4,7 @@ title: Workflow gates
 description: The PreToolUse and Stop hooks, and the toolkit recoveries, that enforce the workflow rules mechanically instead of relying on an agent recalling them.
 tags: [process, hooks, toolkit, install, guardrails]
 timestamp: 2026-08-04
-updated: 2026-12-23
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -81,6 +81,7 @@ is allowed to be another sentence.
 | A shell program sent from inside a worktree | 3 | `PreToolUse` refuses it first, with the decomposition named — the harness's own refusal names none and repeats |
 | `EnterWorktree` from a subagent at a repository root | 3 | `PreToolUse` refuses the creating form when the input carries `agent_id`, naming `workingRoot` and the absolute-path mode |
 | A whole-file `Read` that cannot fit the token cap | 3 | `PreToolUse` refuses it above 90KB and names the `offset`/`limit` slice |
+| A subagent printing a large part of a file | 3 | `PreToolUse` refuses a `Read`, `cat`, `head`, `tail` or `sed -n` over 12,000 bytes from one file, or 24,000 in one shell call, once per file per agent. See [The read limit](#the-read-limit-for-subagents) |
 | A destructive command in a run `/observer` watches | 3 | `PreToolUse` refuses it once per target, for the watched worker and the agents it started only. Not a guarantee: see [Observed runs](#observed-runs) |
 | `/observer`'s grader reading outside its folder and the repo | 3 | `PreToolUse` refuses the read once per path, and any read of a `.env` file. Not a guarantee either |
 | A text sweep of an OKF bundle | 3 | `PreToolUse` refuses `grep`/`find` over a directory whose `index.md` declares `okf_version`, and names `okq` |
@@ -654,6 +655,30 @@ MCP tool or an editor tool, and any tool it has no pattern for.
 **No new registration.** Both run inside the registered `pre-tool-use.mjs`, in a `try` of their own.
 `doctor` compares the settings with the fragment, so a new entry would leave every device unarmed, and
 its runs refused, until the installer ran again.
+
+## The read limit for subagents
+
+Text an agent reads stays in its context, and every later call pays for it again. In one
+measured `/dev` run, 1,882 of 5,814 shell results were over 10,000 characters and held 77% of
+all shell output. Most of that was agents printing files.
+
+`src/hooks/lib/read-size.mjs` counts what a call would print, from the file on disk, before it
+runs. The gate refuses more than 12,000 bytes from one file, about 250 lines of code. It also
+refuses one shell call that prints more than 24,000 bytes from several files.
+
+- **Only subagents.** The call must carry an `agent_id`. `mycommand-ab-judge`,
+  `mycommand-doc-auditor` and `mycommand-grader` are exempt, because reading one document whole
+  is their job.
+- **Once per file per agent.** Subagents share the session's id, so the subject is the agent and
+  the file, whichever way the file is read. The claim is a file created exclusively, because an
+  agent's parallel calls race through the shared state file and a lost entry would refuse twice.
+  When the claim cannot be written, the call goes through.
+- **It replaces the 90 KB gate in a subagent.** Both would refuse the same file under two names.
+- **It does not guess.** A `grep`, a file piped into another program, a redirect, and a path the
+  shell expands are not judged. So a broad `grep` can still print a lot.
+
+The refusal names each file's size and the `rg` and `offset`/`limit` forms. It says that the
+same call goes through if it is sent again.
 
 ## Read-only classification
 

@@ -1094,7 +1094,7 @@ window.MC_GUIDE_COMMANDS = {
   "review": {
     "description": "Independently review an open PR, check each finding against the code, and apply the valid ones via /fb",
     "argumentHint": "[--here|-h] [--target|-t <PR-number-or-branch>] [--worktree <path>] [--defer-checks]",
-    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and applies it by invoking fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
+    "summary": "Reviews an open PR with an independent agent — no prior investment in the PR's approach. By default the command spawns that fresh reviewer; `--here` means the current agent is already fresh and performs the review itself. The reviewer verifies the PR does what it claims, compares the diff against the surrounding codebase for discrepancies, and hands back findings only. The session that dispatched it checks each finding against the code, folds the valid ones into one `/fb` line, and gives it to a fresh agent that runs fb, which chains into task, `/clean`, and `/pr` — updating the same PR.",
     "steps": [
       {
         "n": "1",

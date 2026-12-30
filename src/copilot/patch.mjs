@@ -223,8 +223,8 @@ const AGENT_PATCHES = {
   'mycommand-delegate': [
     { find: '/task, /god, /fb or /work', replace: '/task, /god or /fb' },
     {
-      find: 'Dispatched one per unit by /work, /manage and /improve, and once by /observer.',
-      replace: 'Dispatched one per unit by /manage.',
+      find: 'Dispatched one per unit by /work, /manage and /improve, once by /observer, and once per stage by /god and /review.',
+      replace: 'Dispatched one per unit by /manage, and once per stage by /god and /review.',
     },
   ],
   'mycommand-finisher': [

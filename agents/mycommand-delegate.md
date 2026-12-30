@@ -1,6 +1,6 @@
 ---
 name: mycommand-delegate
-description: Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, and once by /observer.
+description: Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, once by /observer, and once per stage by /god and /review.
 tools: "*"
 model: inherit
 ---
@@ -35,6 +35,10 @@ implemented and which you dropped, every gate that ran, and the verify verdict w
 round count as the command reported it, or that verify was skipped. A run that stopped early says where
 it stopped and what is on the branch. Do not report a PR that does not exist, and do not report
 criteria as met that you did not verify.
+
+**A handoff note works both ways.** When your brief carries one, start from it and the branch.
+Say which checks you ran on the final commit yourself, apart from the ones the note lists. When
+your brief asks for one, end your report with it, under the headings the brief gives.
 
 **Your final report is the outcome, and it goes to the run that dispatched you.** Send it once,
 after your last piece of work, with everything the caller needs in it. The caller sees that

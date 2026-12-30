@@ -4,7 +4,7 @@ title: god
 description: Carry a plain-language task all the way to merged — /task, an independent /review, /mc on conflict, wait for CI, merge the PR into main, pull main, then check its own report and the deploy. No human in the loop.
 tags: [command, workflow, git, merge]
 timestamp: 2026-07-24
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -80,10 +80,17 @@ branch.
 `/task` is then invoked with `--sub` and the forwarded flags. `--sub` gives `/clean` and
 `/pr` to one finisher subagent.
 
+**A dispatched run gives the build to a fresh agent.** When `god` is itself a subagent, such as a
+`/dev` ticket or a `/manage` unit, it makes the worktree and hands `/task` to a
+`mycommand-delegate`. The builder ends its report with a handoff note, and `god` works from that
+note. The review, the CI wait and the merge then run in a small context. A `god` you type runs
+`/task` in its own session, and so does one under `--here`. See
+[ADR 0037](../adrs/0037-each-stage-of-a-ticket-gets-a-fresh-agent.md).
+
 **The review is independent.** Once the PR is resolved, and unless `--no-review`, `god` runs
 [review](review.md) inline in its own session. That dispatches a separate
-`mycommand-reviewer`, and `god`'s session checks each finding and applies the valid
-ones through [fb](fb.md). The finisher
+`mycommand-reviewer`. `god`'s session checks each finding, and a fresh agent applies the valid
+ones through [fb](fb.md), starting from the handoff note. The finisher
 never reviews: it has just run `/clean` and `/pr` on the branch, it is on the cheap tier, and it
 has no `Agent` tool to dispatch a reviewer or a verifier with. `/review` normally makes its own
 worktree. When the branch is still checked out (`--here`, a dispatcher's `--worktree`, a T3 Code
@@ -103,7 +110,7 @@ branch's base from its own open PR. Conflicts are detected locally with
 lazy and reports `UNKNOWN` for fresh branches) and delegated to `/mc -t <branch>`;
 a branch `/mc` lands in its 🔴 list stops the run. Checks are watched with
 `gh pr checks --watch --fail-fast`, and a red result spends up to `--fix <n>`
-rounds of `/fb -t <branch>` against the failure log before stopping. The merge is
+rounds of `/fb` against the failure log before stopping, each in a fresh agent that gets the handoff note. The merge is
 `gh pr merge` with the chosen method and no `--delete-branch` — the PR's base is
 already the merge target, so nothing extra is passed — falling back to `--auto`
 when GitHub blocks on pending checks and looping back to the conflict stage once

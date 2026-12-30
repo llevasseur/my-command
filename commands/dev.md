@@ -128,6 +128,8 @@ Those govern the ADR prose this step writes. They are not a licence to rewrite a
 
 `--integration` is `/my-command:wayfinder`'s own flag for this and is **read on `start` alone**: it names the branch `wayfinder/<slug>` is cut from and written into the map's header, after which every later `/my-command:wayfinder` operation reads the branch out of the map. Type it on the `start` invocation whatever `<integration branch>` resolved to — passing the repo default explicitly costs nothing and keeps the campaign's target stated in the map rather than inferred from what `state` happened to report.
 
+**Give every ticket its context list while the grill is fresh.** Each plan ends with `/my-command:wayfinder`'s **Start here** list. Fill it from what the grill and the charting already opened: the files and line ranges the ticket will change or call, and each spec, ADR and Step 3 decision that applies to it. The agent that builds the ticket receives it with the criteria. It is a starting point, and that agent can always look further.
+
 `/my-command:wayfinder start` writes the campaign map and its task plans and **opens the planning PR through `/my-command:pr`**. That planning PR merges to the integration branch:
 
 ```text
@@ -159,6 +161,8 @@ Do not type `--delegate`, `--base`, or `--into` on the `/my-command:manage` invo
 ```
 
 — the campaign base named twice, once as the cut point and once as the merge target. That pairing is unaffected by this run's `--into`: `--into` sets where the *campaign* lands, and a ticket still lands on `wayfinder/<slug>`. A ticket that cannot be given `--into wayfinder/<slug>` is a stop, not a merge into the integration branch.
+
+**Each ticket uses a fresh agent per stage.** `/my-command:god` sees that it was dispatched, so it gives the build to one agent. `/my-command:review` gives the fixes to another, which starts from a short handoff note. This run adds nothing to make that happen, and never asks one agent to do both.
 
 **Waves are the DEFAULT.** Run as many tickets in parallel as the **file-scope lanes** allow, bounded by `/my-command:manage`'s existing hard cap of **8**. Two tickets editing one file on a shared base branch is a conflict this run would pay **unattended, with no human at the merge** — which is why the lanes are the bound rather than the ticket count. `--sequential` is the escape hatch; `--parallel <n>` caps concurrency below the lanes. Both forward to `/my-command:manage` untouched.
 

@@ -206,7 +206,7 @@ what you report back.
 ### 2. Add a task to the wayfinder
 
 1. Read the map for the next number `NN`.
-2. Write the plan to exactly `<plans>/<slug>-NN-<task-slug>.md`, opening with the **Plan header**. State criteria plainly enough to hand `/my-command:task` unedited.
+2. Write the plan to exactly `<plans>/<slug>-NN-<task-slug>.md`, opening with the **Plan header**. State criteria plainly enough to hand `/my-command:task` unedited, and end with the **Start here** list.
 3. Add an **Active tasks** row: number, task slug, plan link, branch `task/<slug>-NN-<task-slug>`, status **`todo`**, Note empty. `todo` is the only status this operation writes.
 4. Regenerate the docs index. Report the task and plan path.
 
@@ -228,6 +228,7 @@ what you report back.
    /my-command:task --base wayfinder/<slug> [forwarded flags] <the plan's criteria>
    /my-command:god --base wayfinder/<slug> --into wayfinder/<slug> [forwarded flags] <the plan's criteria>   # --unattended only
    ```
+   Put the plan's **Start here** list after the criteria, word for word.
    **The `/my-command:god` form needs both `--base` (cut point) and `--into` (merge target).** Without `--into`, `/my-command:god` retargets the PR onto the default branch and merges there. **A ticket that cannot be given `--into` is a stop, not a merge.**
 4. **Retarget the ticket PR to the base branch** as soon as `/my-command:pr` opens it, and confirm it landed:
    ```bash
@@ -280,6 +281,23 @@ Every plan opens with this header, above its criteria:
 ```
 
 The plan's `**Status:**` takes two values: `active`, and `done · YYYY-MM-DD` once its PR merged and **Complete a task** ran. **It is not the map's Status column**: that describes a table row, which a completed task loses; this describes the file, which it keeps. Never copy a plan to an `archive/` or `done/` directory; a second copy drifts.
+
+### Start here
+
+Every plan except `zz` ends with a short list of what its ticket needs, so the agent that builds it does not search the repo for what charting already found:
+
+```markdown
+## Start here
+
+Read these first, in one batch. This list is a starting point and not a limit. It can miss
+something, and line numbers move, so look further whenever the work needs it.
+Checked at `<short sha>`.
+
+- `<path>:<first line>-<last line>` — <what is there and why this ticket needs it>
+- `<path of a spec or decision doc>` — <the decision that applies, in one line>
+```
+
+At most ten entries. Open each range before listing it, and give the narrowest one that holds the point. List a file the ticket creates by its path alone. When earlier tickets have landed since the list was checked, the ticket's agent trusts the code over the list. Choose the entries by judgement: build no scoring or ranking.
 
 ## Map template
 

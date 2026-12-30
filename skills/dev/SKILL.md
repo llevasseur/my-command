@@ -206,6 +206,13 @@ Type it whatever the branch resolved to — passing the repository default expli
 costs nothing and keeps the campaign's target stated in the map rather than
 inferred from what the repository helper happened to report.
 
+**Give every ticket its context list while the grill is fresh.** Each plan ends with
+the campaign workflow's **Start here** list. Fill it from what the grill and the
+charting already opened: the files and line ranges the ticket will change or call,
+and each spec, decision record and step 3 decision that applies to it. The agent that
+builds the ticket receives it with the criteria. It is a starting point, and that
+agent can always look further.
+
 Start writes the campaign map and its task plans and opens the **planning pull
 request** through the pull-request workflow. That planning pull request is then
 merged to the integration branch by the merge-through workflow, given that branch
@@ -243,6 +250,11 @@ run's cut point and once as its merge target. That pairing is unaffected by this
 run's `--into`, which sets where the *campaign* lands while a ticket still lands on
 the campaign base branch. A ticket that cannot be given the campaign base branch as
 its merge target is a stop, not a merge into the integration branch.
+
+**Each ticket uses a fresh agent per stage.** The merge-through workflow sees that it
+was dispatched, so it gives the build to one agent. The review workflow gives the
+fixes to another, which starts from a short handoff note. This run adds nothing to
+make that happen, and never asks one agent to do both.
 
 **Waves are the default.** Run as many tickets in parallel as the **file-scope
 lanes** allow, bounded by the orchestrator's hard cap of 8. Two tickets editing

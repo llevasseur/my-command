@@ -4,7 +4,7 @@ title: Subagent definitions
 description: The nine agent definitions in agents/, one per shape of delegation, that every dispatch site names by subagent_type — so a delegate's role is stated once in a file rather than restated in each dispatch prompt.
 tags: [process, commands, agents, install]
 timestamp: 2026-08-22
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -12,7 +12,7 @@ dirty: true
 
 ## Summary
 
-MyCommand dispatches subagents from thirteen sites across ten commands, and until
+MyCommand dispatches subagents from twenty sites across twelve commands, and until
 now every one of them took the **default agent**. Nothing named a type, so the
 role each delegate was supposed to play had to be restated in the dispatch prompt
 — once per site, in each site's own words, drifting per site. Measured on the
@@ -32,11 +32,11 @@ delegate is.
 A definition is written per shape of delegation, **not per command**. Two
 commands that delegate the same kind of work share one definition; that sharing is
 the point, because it is the restatement across those two sites that used to
-drift. Nine shapes cover the thirteen sites:
+drift. Nine shapes cover the twenty sites:
 
 | Definition | Shape | Dispatched by |
 |---|---|---|
-| `mycommand-delegate` | Run one whole MyCommand workflow command end to end, on its own branch, in its own worktree | `/work`, `/manage`, `/improve`, `/observer` |
+| `mycommand-delegate` | Run one whole MyCommand workflow command end to end, on its own branch, in its own worktree | `/work`, `/manage`, `/improve`, `/observer`, `/god` for the build and for a CI repair, `/review` for the fixes |
 | `mycommand-finisher` | Finish a branch that already carries the work — `/clean` then `/pr`, one shared context, a worktree it does not own | `/task --sub` (and `/god` through it) |
 | `mycommand-reviewer` | Review one PR independently and return findings only | `/review` (and `/god` through it) |
 | `mycommand-doc-auditor` | Audit one document against the code it describes, or evaluate one for density | `/docs`, `/truncate` |
@@ -46,10 +46,13 @@ drift. Nine shapes cover the thirteen sites:
 | `mycommand-ab-judge` | Compare two outputs of one command blind and return a verdict with reasons | `/ab` |
 | `mycommand-grader` | Grade one finished run against a frozen rubric, or check the claims in a draft report, quoting the transcript | `/observer`, `/god`, `/task`, `/manage`, `/work`, `/dev` |
 
-`/god` needs no dispatch site of its own: it always adds `--sub` to the `/task`
-invocation it makes, so its finisher dispatch happens inside `/task`, and it runs
-`/review` in its own session, which dispatches the reviewer. The two are never the
-same agent: the finisher has just worked on the branch, so it cannot review it.
+`/god` always adds `--sub` to the `/task` invocation it makes, so its finisher dispatch
+happens inside `/task`, and it runs `/review` in its own session, which dispatches the
+reviewer. The two are never the same agent: the finisher has just worked on the branch,
+so it cannot review it. A `/god` that was itself dispatched also gives `/task` to a
+delegate of its own, and `/review` gives the valid findings to another. A handoff note
+passes between them. See
+[ADR 0037](../adrs/0037-each-stage-of-a-ticket-gets-a-fresh-agent.md).
 
 ## What a definition declares
 

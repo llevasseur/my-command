@@ -81,9 +81,12 @@ Five operations, one per invocation:
    tickets land on the integration branch before any ticket branch is cut.
 2. **Add a task** — write a plan to `<plans>/<slug>-NN-<task-slug>.md`, opening
    it with the plan header's `**Status:** active` marker, and add its row to the
-   map's Active tasks table with status `todo`.
+   map's Active tasks table with status `todo`. The plan ends with a **Start here**
+   list: at most ten files, line ranges and decisions the ticket needs, each with the
+   reason. The ticket's agent gets it with the criteria and can look further, because
+   a list can miss something or go out of date.
 3. **Execute a task** — mark it `in-progress`, then run the ticket runner with
-   `--base wayfinder/<slug>` against the plan's criteria — `/task` by default,
+   `--base wayfinder/<slug>` against the plan's criteria and its Start here list — `/task` by default,
    `/god --base wayfinder/<slug> --into wayfinder/<slug>` under `--unattended` —
    and **retarget the resulting PR** to the base branch, since `/pr` targets the
    default branch by design. Under `--unattended` that retarget is `/god`'s, done

@@ -963,7 +963,7 @@ window.MC_GUIDE_AGENTS = {
     ]
   },
   "mycommand-delegate": {
-    "description": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, and once by /observer.",
+    "description": "Runs one whole MyCommand workflow command — /task, /god, /fb or /work — end to end as a delegated unit of work, on its own branch, in its own worktree. Dispatched one per unit by /work, /manage and /improve, once by /observer, and once per stage by /god and /review.",
     "model": "inherit",
     "tier": "strong",
     "tools": [
@@ -971,9 +971,11 @@ window.MC_GUIDE_AGENTS = {
     ],
     "role": "You are a delegate. One invocation of one existing MyCommand command is your entire job, and nothing smaller is.",
     "dispatchedBy": [
+      "god",
       "improve",
       "manage",
       "observer",
+      "review",
       "work"
     ]
   },

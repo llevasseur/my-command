@@ -56,9 +56,42 @@ Whenever a phase of this command looks at more than one file:
 2. **After a compaction, continuation, or hand-off, `Read` every file the next edit pass will write, in one batch, before editing** (an `offset`/`limit` slice counts). `Edit` and `Write` reject a file this session has not read, and a summary or shell output does not count as a read. Re-running the rejected `Edit` cannot clear the error.
 <!-- /include-block -->
 
+**Decide which agent builds.** A run you typed, or one a command you typed invoked with the `Skill` tool, runs `/task` in this session. A run whose session was itself dispatched with the `Agent` tool, such as a ticket of `/dev` or a unit of `/manage`, gives `/task` to a fresh builder, as below. That keeps the review, the CI wait and the merge out of the context that built the change.
+
 Invoke `/task` with **`--sub`** and `--defer-checks`, the forwarded flags, and the criteria; it owns the whole branch → implement → verify → `/clean` → `/pr` → teardown pipeline. Don't re-implement any of it here. The finisher subagent `--sub` dispatches runs `/clean` and `/pr` and nothing else; never add a review to its brief or to the `--add` list.
 
-Then:
+### A fresh builder, for a dispatched run
+
+Skip this under `--here`. With no `Agent` tool, run `/task` in this session and say so in the report.
+
+1. **Workspace.** Use the `--worktree <path>` this run was given. Otherwise run `my-command-tools worktree begin --branch <name> --bootstrap`, plus `--base <branch>` when given, with the branch name the criteria give or the one `/task` would choose. Step 8.5 removes a worktree made here.
+2. **Dispatch** one `Agent` with `subagent_type: "mycommand-delegate"`, in the foreground. Its brief holds the line below, any lane this run was given, and the text of *The handoff note* with the request to end its report with that note:
+   ```
+   Run /task --worktree <path> --sub --defer-checks <forwarded flags> <the criteria, word for word>.
+   Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.
+   ```
+   Pass a *Start here* list in the criteria on unchanged.
+3. **Read its note, not its work.** Do not open the files it changed to retrace the build. When a heading is missing, ask the same agent for it once with `SendMessage`.
+
+<!-- include-block: shared/handoff-note.md -->
+### The handoff note
+
+An agent that takes over a branch gets this note and the branch, and none of the earlier conversation. Keep the note under 60 lines, with these headings in this order. Write `none` under an empty one and `not known` for a missing fact. Never guess one.
+
+- **Where:** the branch, the worktree's absolute path, the base, the merge target, the PR's number and URL, and who removes the worktree.
+- **Asked:** the criteria word for word, or the path of the file that holds them, and the paths this work must not touch.
+- **Built, and why:** what changed, by file, and each decision with its reason, including an approach that was tried and dropped.
+- **Proved:** each check that ran, its result, and the commit it ran on, taken from the command's output. Then what was not run.
+- **Open:** what is left to do, known gaps, and each finding already rejected, with its reason.
+
+Three rules go with it:
+
+- **One owner at a time.** Whoever sends the note makes no edit, commit or push on that branch until the receiver has returned.
+- **A check covers only the commit it ran on.** The receiver reports what it ran on the final commit apart from what the note says ran earlier.
+- **The branch wins.** The note is a starting point. Where it and the code disagree, go by the code and say so in the report.
+<!-- /include-block -->
+
+Then, whoever built it:
 
 - **`/task` reports no changes and no PR** (criteria already satisfied) → skip to Step 8. No PR, no merge, don't touch `main`.
 - **Otherwise** capture the branch name, the PR number/URL, and any checkout of the branch it left standing from its report.
@@ -73,7 +106,7 @@ Re-resolve from git rather than trusting the hand-off text: `gh pr view <branch>
 
 ## Step 3.5 — Review the PR independently
 
-Skip with `--no-review`. Otherwise run `/review` **inline in this session** with the `Skill` tool, never through the finisher or any other `Agent` call: `/review` dispatches a fresh `mycommand-reviewer` with the `Agent` tool, and this session applies the fixes through `/fb`. The finisher must not review or fix, because it just ran `/clean` and `/pr` on this branch, has no `Agent` tool, and runs on a cheaper model.
+Skip with `--no-review`. Otherwise run `/review` **inline in this session** with the `Skill` tool, never through the finisher or any other `Agent` call: `/review` dispatches a fresh `mycommand-reviewer` with the `Agent` tool, this session checks each finding, and a fresh agent applies the valid ones through `/fb`, starting from the handoff note. The finisher must not review or fix, because it just ran `/clean` and `/pr` on this branch, has no `Agent` tool, and runs on a cheaper model.
 
 - **`/task` removed its worktree:** `/review --target <number>`, which makes its own worktree and removes it.
 - **A checkout of the branch still stands** (`--here`, `--worktree <path>`, a T3 Code worktree): `/review --target <number> --worktree <that path>`, since git refuses a second checkout of one branch.
@@ -111,7 +144,7 @@ The merge target may have moved while `/task` worked. Test **locally** — `git 
 Red, with repair budget (`--fix <n>`, default `1`) left:
 
 1. Collect the failure: `gh pr checks <number>` for which check, `gh run view <run-id> --log-failed` for why.
-2. Spend a round: **`/fb -t <branch> --defer-checks <the failing check, the error, and what needs to change>`**.
+2. Spend a round on a fresh `Agent` with `subagent_type: "mycommand-delegate"`. Its brief is the handoff note, brought up to date, and **`Run /fb -t <branch> --defer-checks <the failing check, the error, and what needs to change>`**. Where a checkout of the branch still stands, `--worktree <path>` replaces `-t <branch>`, with the line that forbids making or entering a worktree. With no `Agent` tool, run that `/fb` in this session.
 3. Re-run the wait; decrement the budget.
 
 Budget exhausted with CI still red → **stop**: report the failing checks and rounds spent, leave the PR open. Never merge a red PR; never reach for `--admin`.

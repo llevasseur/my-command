@@ -5,6 +5,18 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-30
+
+### Added
+
+- **Each `/wayfinder` ticket plan has a Start here list.** It names up to ten files, line ranges and decisions the ticket needs, and `/dev` fills it from what its grill already read. The agent that builds the ticket gets it and can still look further. See [wayfinder](docs/features/wayfinder.md).
+- **A hook limits how much of a file a subagent reads at once.** More than 12,000 bytes of one file is refused once, through `Read` or the shell, and the message says how to find the lines. The same call sent again goes through. Your own session is not limited. See [workflow gates](docs/specs/workflow-gates.md#the-read-limit-for-subagents).
+
+### Changed
+
+- **`/review` gives the fixes to a fresh agent.** It starts from a short handoff note, not from the context that built the change. This applies to every `/review`, and `/god` repairs red CI the same way. See [review](docs/features/review.md).
+- **A `/god` that another command dispatched builds in a separate agent.** The review, the CI wait and the merge no longer carry the build's context. This covers `/dev` tickets and `/manage --delegate god` units. A `/god` you type builds in its own session as before. See [god](docs/features/god.md).
+
 ## 2026-12-29
 
 ### Added

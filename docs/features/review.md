@@ -4,7 +4,7 @@ title: review
 description: Independently review an open PR against the codebase, check each finding, then apply the valid ones via fb.
 tags: [command, workflow, git]
 timestamp: 2026-07-22
-updated: 2026-12-29
+updated: 2026-12-30
 dirty: true
 ---
 
@@ -18,7 +18,7 @@ current agent is already fresh and performs the review itself. The reviewer
 verifies the PR does what it claims, compares the diff against the surrounding
 codebase for discrepancies, and hands back
 findings only. The session that dispatched it checks each finding against the code,
-folds the valid ones into one `/fb` line, and applies it by invoking [fb](fb.md), which chains into [task](task.md), `/clean`,
+folds the valid ones into one `/fb` line, and gives it to a fresh agent that runs [fb](fb.md), which chains into [task](task.md), `/clean`,
 and `/pr` — updating the same PR.
 
 ## Flags / Parameters
@@ -56,11 +56,17 @@ existing conventions. Its report is findings, or a line saying there are none.
 finding turns that into a code change. So `/review` shows the findings verbatim, then opens the
 cited code for each one. A valid finding goes into one `/fb` line. A rejected one is listed in
 the final report with a one-line reason. When none are valid, `/fb` is skipped. Otherwise
-`/review` runs the line via the `fb` skill with `--worktree <path>` naming that
-checkout, so the fix lands on the PR's branch even when the session is standing
-elsewhere. That `fb` run is always **inline**, never handed to another agent: the
-independence a spawned agent buys belongs to the review itself and was already
-spent, while applying known findings is ordinary work on the branch. It never merges or approves the PR, and never posts a GitHub PR
+`/review` gives the line to a fresh `mycommand-delegate`, with `--worktree <path>` naming that
+checkout, so the fix lands on the PR's branch. That agent is neither the reviewer nor the
+one that built the change, and it does not carry the builder's context. This holds for every
+`/review`, not only the ones a `/dev` ticket runs. Under `--here`, or where no agent can be
+dispatched, the session runs `/fb` itself.
+
+**A handoff note carries what the fix agent needs.** It says where the branch and worktree are,
+what was asked, what was built and why, which checks ran on which commit, and what is still
+open. `/review` leaves the branch alone until that agent returns, then confirms its commits are
+there. A check in the note counts only for the commit it names, so the agent reports separately
+what it ran on the final code. It never merges or approves the PR, and never posts a GitHub PR
 review/comment — its only output is the findings, the verdict on each, and the `/fb` line it applies.
 
 The review does not repeat a full test run. It reads the PR's checks, and any passing sweep

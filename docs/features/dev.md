@@ -113,6 +113,10 @@ matches arbitrary keys, per
 names. The invocation carries `--integration <integration branch>`, which
 `/wayfinder` reads on `start` alone and writes into the map header, so every later
 campaign operation takes the branch from the map rather than re-deriving it.
+Each plan ends with a **Start here** list, which `/dev` fills from what the grill already
+opened: files, line ranges and the decisions that apply. The agent that builds the ticket
+gets the list and can look further.
+
 `/wayfinder start` writes the campaign map and its task plans and opens the
 planning PR through [`/pr`](pr.md); that planning PR merges to the integration
 branch via `/god --into <integration branch>`.
@@ -135,6 +139,10 @@ twice, as cut point and as merge target. `/dev` then invokes
 claims beside the waves, holds the tickets that depend on a broken one, and dispatches one fix into
 the campaign branch. `/dev`'s own report reuses those results and checks only the lines it adds. See
 [Checking a run's claims and deploy](../specs/run-checks.md).
+
+**One ticket uses several agents.** The ticket's `/god` gives the build to one agent, the review
+to a second and the fixes to a third. A short handoff note passes between them instead of the
+whole history. See [ADR 0037](../adrs/0037-each-stage-of-a-ticket-gets-a-fresh-agent.md).
 
 A campaign of fewer than three tickets skips `/manage` entirely, since `/manage`
 documents that a goal decomposing into fewer than three units is not worth an

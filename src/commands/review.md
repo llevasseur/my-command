@@ -77,13 +77,36 @@ Review material:
    - An intentional deviation is reported and is neither.
    - When the code does not settle it, run the one test that would. If it is still unsettled, reject it as unconfirmed and say what would settle it.
 3. **No valid finding: skip `/fb`** and go to (5).
-4. **Otherwise fold the valid findings, and only those, into one `/fb` line**, a single imperative request that names every fix in full, and show it to me:
+4. **Otherwise fold the valid findings, and only those, into one `/fb` line**, a single imperative request that names every fix in full with its file and line, and show it to me:
    ```
    /fb fix the off-by-one in the pagination cursor at src/list.ts:42, and add the missing docs/features/review.md entry
    ```
-   Run it **inline in this session** via the `Skill` tool (`skill: "fb"`, `args:` the text after `/fb`), never through the `Agent` tool: the checked findings are in this context. Add `--worktree <path>` with the Step 2 path in front of the feedback, since this session may not be standing in that checkout; under `--here` add nothing. Never add `--target`: the branch is already checked out. `/fb` wraps `/task`, which implements, commits, then runs `/clean` and `/pr`, updating the **same** PR.
+   **A fresh agent applies it.** Dispatch one `Agent` with `subagent_type: "mycommand-delegate"`, in the foreground. It is neither the reviewer nor a fork of this session, and it does not carry the context that built the change. Its brief holds:
+   - `Run` and that `/fb` line, with `--worktree <path>` in front of the feedback, naming the Step 2 checkout. Never add `--target`: the branch is already checked out;
+   - `Work through absolute paths under that worktree. Do not create a worktree and do not call EnterWorktree.`;
+   - *The handoff note* below, filled in. Start from the builder's note when this session has one. Otherwise write it from the PR and its commits, with `not known` where they do not say.
+
+   `/fb` wraps `/task`, which implements, commits, then runs `/clean` and `/pr`, updating the **same** PR. When the agent returns, confirm with `my-command-tools state --cwd <path>` that its commits are there and nothing is left uncommitted, and take what was tested from its report, with the commit. Under `--here`, or with no `Agent` tool, run the line in this session with the `Skill` tool instead (`skill: "fb"`), without `--worktree` under `--here`.
 5. **Tear down the Step 2 worktree yourself** (default mode only — `--here` made none, and a `--worktree` path belongs to the invoking run, so touch nothing), whether or not `/fb` ran. `/pr` does **not** remove it: it skips teardown for any worktree its session didn't create. <!-- include: shared/worktree-ownership.md -->**Remove a worktree through the same mechanism that created it.** One created by `git worktree add` or `my-command-tools worktree begin` is not owned by the session worktree tool merely because the session later entered it via `EnterWorktree({path})` — `ExitWorktree` refuses to remove it. Step back out with `action: "keep"`, then run `my-command-tools worktree end --branch <branch>` from outside the worktree; it re-verifies the branch reached origin before removing, so push rather than forcing if it refuses. If it refuses uncommitted changes, commit and push the ones that belong to the work, or leave the worktree and report its path. If it refuses because another live session still holds the worktree, stop and report the path as left in place — never force past a live lock. **Whatever removes the worktree, stop the processes rooted in it first.** `worktree end` does this itself, and `ExitWorktree` does not: a dev server or watcher started inside a worktree outlives the directory, and where the repo symlinks shared state into each worktree, a survivor writing through the dangling path can empty the shared store (ADR 0027). Run `my-command-tools worktree reap --path <worktree path>` immediately before `ExitWorktree({action: "remove"})`, and pass `--no-reap` to `end` only when a survivor is deliberate.<!-- /include -->
 6. Report the verdict; what `/fb` applied, or that no finding was valid or none were found; **every rejected finding with its one-line reason**; and the PR. <!-- include: shared/text-only-turn.md -->Deliver that report in this run's **closing turn** — the terminal step below — rather than alongside the tool call that precedes it.<!-- /include -->
+
+<!-- include-block: shared/handoff-note.md -->
+### The handoff note
+
+An agent that takes over a branch gets this note and the branch, and none of the earlier conversation. Keep the note under 60 lines, with these headings in this order. Write `none` under an empty one and `not known` for a missing fact. Never guess one.
+
+- **Where:** the branch, the worktree's absolute path, the base, the merge target, the PR's number and URL, and who removes the worktree.
+- **Asked:** the criteria word for word, or the path of the file that holds them, and the paths this work must not touch.
+- **Built, and why:** what changed, by file, and each decision with its reason, including an approach that was tried and dropped.
+- **Proved:** each check that ran, its result, and the commit it ran on, taken from the command's output. Then what was not run.
+- **Open:** what is left to do, known gaps, and each finding already rejected, with its reason.
+
+Three rules go with it:
+
+- **One owner at a time.** Whoever sends the note makes no edit, commit or push on that branch until the receiver has returned.
+- **A check covers only the commit it ran on.** The receiver reports what it ran on the final commit apart from what the note says ran earlier.
+- **The branch wins.** The note is a starting point. Where it and the code disagree, go by the code and say so in the report.
+<!-- /include-block -->
 
 ## Notes
 
