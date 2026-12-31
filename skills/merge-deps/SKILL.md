@@ -20,7 +20,7 @@ Parse `--label <name>` (default `dependencies`), one merge method (default squas
    remote branch with the helper's `cleanup` verb, keeping the local ref, rather
    than deleting the ref by hand — the platform's auto-delete setting has usually
    already taken it, and the verb reports that as an outcome instead of a failure.
-5. Merge through `gh pr merge`, respecting branch protection. Refresh the default branch between PRs and report merged, queued, conflict-resolved, and blocked items.
+5. After the last push and before the merge, run `my-command-tools evidence <number>` once: it attaches the PR's `verification` artifact to the head commit, uploads nothing, and exits 0. A `warning` from it goes in the report and never holds up the merge. Merge through `gh pr merge`, respecting branch protection. Refresh the default branch between PRs and report merged, queued, conflict-resolved, and blocked items.
 
 ## Git call shape
 

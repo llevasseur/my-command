@@ -34,6 +34,7 @@ window.MC_GUIDE_CURATED = {
         'tools/concepts',
         'tools/deploy-check',
         'tools/doctor',
+        'tools/evidence',
         'tools/identity',
         'tools/jev-record',
         'tools/judge',

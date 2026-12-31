@@ -1,20 +1,22 @@
 // A branch's verification evidence as a GitHub pull request artifact.
 //
-// An artifact is a Markdown document on the PR's Artifacts tab, versioned by name and tied to
-// a commit. `pr` publishes one named `verification`, through the `gh pr-artifact` extension,
+// An artifact is a Markdown document on the PR's Artifacts tab, versioned by name and attached
+// to a commit. `pr` publishes one named `verification`, through the `gh pr-artifact` extension,
 // which uploads each `--attach` file and rewrites the body's reference to it. The screenshot
-// comment in `shots.mjs` is the fallback. ADR 0037 carries the reasoning.
+// comment in `shots.mjs` is the fallback. ADR 0037 and ADR 0038 carry the reasoning.
 //
-// Three facts about the API, measured rather than documented, shape this file. It accepts any
-// commit id, so the one passed is the one `shots record` wrote. Every upload mints a new URL,
-// so an unchanged run is recognised by a digest in the document, never by comparing bodies.
-// And its default list hides an artifact whose commit is no longer the PR head, so every
-// lookup here asks for `commit_oid=all`.
+// GitHub's default list hides an artifact whose commit is not the PR head, so the artifact is
+// attached to the head and `evidence` moves it after a later push. The document and the PR body
+// line name the verified commit and where it stands from a head they name by id, so the sentence
+// stays true once that head is old. A move rewrites that sentence and keeps the files' URLs.
+//
+// Measured, not documented: the API accepts any commit id, and every upload mints a new URL, so
+// an unchanged run is recognised by a digest in the document, never by comparing bodies.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
-import { isWrongIdentity, ownerToken } from './gh.mjs';
+import { ghWrite, isWrongIdentity, ownerToken, restCall } from './gh.mjs';
 import { run as exec } from './proc.mjs';
 import {
   cellText,
@@ -49,6 +51,13 @@ const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const ATTACHMENT_LINE = /^https:\/\/github\.com\/user-attachments\/assets\/\S+$/m;
 const RECORDING_HEADING = '\n## Recording\n';
 const RECORDING_REFUSED = 'GitHub did not accept the recording.';
+
+/** Ends the document's sentence on where the verified commit stands from the head. */
+const POSITION_MARKER = '<!-- my-command-verified-at -->';
+const POSITION_LINE = /^\*\*Verified at [0-9a-f]{7}, (.+ \(([0-9a-f]{7})\))\.\*\* .*<!-- my-command-verified-at -->$/m;
+const FAILURES_HEADING = '## Recorded failures';
+/** The document's first table row, whose last cell is the full id of the verified commit. */
+const VERIFIED_ROW = /^\| `[^`]*` \| `[^`]*` \| [^|]* \| ([0-9a-f]{40}|[0-9a-f]{64}) \|$/m;
 
 /**
  * Whether the `gh pr-artifact` extension is on this device. Read from `gh extension list`,
@@ -162,7 +171,7 @@ export function artifactPlan(cwd, branch) {
         'The checkout had uncommitted changes when this ran, so the commit is not the whole of what was verified.',
         '',
       );
-    lines.push('## Recorded failures', '');
+    lines.push(FAILURES_HEADING, '');
     if (failures.length) {
       for (const failure of failures) {
         const why = failure.note ? `. ${cellText(failure.note)}` : '';
@@ -214,7 +223,7 @@ export function artifactPlan(cwd, branch) {
 }
 
 /** @typedef {{owner: string, repo: string}} Slug */
-/** @typedef {{number: number, body: string}} FoundArtifact */
+/** @typedef {{number: number, body: string, commit: string | null}} FoundArtifact  `commit` is the one it is attached to. */
 
 const firstLine = (/** @type {string} */ text) => text.split('\n').find(Boolean);
 
@@ -225,15 +234,15 @@ const firstLine = (/** @type {string} */ text) => text.split('\n').find(Boolean)
  */
 function findArtifacts(cwd, slug, number) {
   const path = `repos/${slug.owner}/${slug.repo}/pulls/${number}/artifacts?commit_oid=all&per_page=100`;
-  const jq = `.[] | select(.name == "${ARTIFACT_NAME}") | [.number, .body] | @json`;
+  const jq = `.[] | select(.name == "${ARTIFACT_NAME}") | [.number, .body, .commit_oid] | @json`;
   const r = exec('gh', ['api', '--paginate', path, '--jq', jq], { cwd });
   if (!r.ok) return { found: [], error: firstLine(r.stderr) ?? `exit ${r.code}` };
   /** @type {FoundArtifact[]} */
   const found = [];
   for (const line of r.stdout.split('\n').filter(Boolean)) {
     try {
-      const [id, body] = JSON.parse(line);
-      if (Number.isInteger(id)) found.push({ number: id, body: String(body ?? '') });
+      const [id, body, commit] = JSON.parse(line);
+      if (Number.isInteger(id)) found.push({ number: id, body: String(body ?? ''), commit: commit ?? null });
     } catch {
       // Not an artifact row.
     }
@@ -244,7 +253,9 @@ function findArtifacts(cwd, slug, number) {
 /**
  * @typedef {object} PublishedArtifact
  * @property {number} number
- * @property {'created' | 'updated' | 'unchanged'} status
+ * @property {'created' | 'updated' | 'moved' | 'unchanged'} status  `moved` changed only the commit it is attached to.
+ * @property {string} [head]             The PR head it is attached to. Absent when it is not on the head.
+ * @property {string | null} [position]  Where the verified commit stands from the head, or null when it is the head.
  * @property {number} rendered
  * @property {number} failed
  * @property {'published' | 'failed'} [recording]
@@ -272,8 +283,124 @@ function asOwner(cwd, slug, args) {
   return token ? exec('gh', args, { cwd, env: { GH_TOKEN: token } }) : r;
 }
 
+const short = (/** @type {string} */ commit) => commit.slice(0, 7);
+
 /**
- * Publish the plan, unless the PR already carries exactly this evidence.
+ * The PR's head commit as GitHub has it, never as the checkout does. The branch's own ref is
+ * asked too, because the PR's copy can lag it for a moment after a push.
+ * @param {string} cwd @param {Slug} slug @param {number} number
+ * @returns {{head: string} | {error: string}}
+ */
+function readHead(cwd, slug, number) {
+  const path = `repos/${slug.owner}/${slug.repo}/pulls/${number}`;
+  const jq = '[.head.sha, .head.ref, .head.repo.full_name] | @json';
+  const r = exec('gh', ['api', path, '--jq', jq], { cwd });
+  if (!r.ok) return { error: firstLine(r.stderr) ?? `exit ${r.code}` };
+  /** @type {(string | null)[]} */
+  let fields = [];
+  try {
+    const parsed = JSON.parse(r.stdout);
+    if (Array.isArray(parsed)) fields = parsed;
+  } catch {
+    // Not the answer asked for, so the check below reports it.
+  }
+  const [sha, ref, repo] = fields;
+  if (!sha || !COMMIT_RE.test(sha)) return { error: 'the answer named no head commit' };
+  if (!ref || !repo) return { head: sha };
+  const branch = ref.split('/').map(encodeURIComponent).join('/');
+  const tip = exec('gh', ['api', `repos/${repo}/git/ref/heads/${branch}`, '--jq', '.object.sha'], { cwd });
+  const now = tip.stdout.trim();
+  return { head: tip.ok && COMMIT_RE.test(now) ? now : sha };
+}
+
+/**
+ * Where the verified commit stands from the head, or null when it is the head. It names the
+ * head, so it stays true after the next push.
+ * @param {string} cwd @param {Slug} slug @param {string} verified @param {string} head
+ * @returns {string | null}
+ */
+function positionOf(cwd, slug, verified, head) {
+  if (verified === head) return null;
+  const path = `repos/${slug.owner}/${slug.repo}/compare/${verified}...${head}`;
+  const r = exec('gh', ['api', path, '--jq', '[.status, .ahead_by] | @json'], { cwd });
+  /** @type {unknown[]} */
+  let answer = [];
+  try {
+    const parsed = r.ok ? JSON.parse(r.stdout) : [];
+    if (Array.isArray(parsed)) answer = parsed;
+  } catch {
+    // Read as no answer.
+  }
+  const [status, ahead] = answer;
+  if (status === 'ahead') return `${ahead} commit${ahead === 1 ? '' : 's'} before the head (${short(head)})`;
+  // A rebase or a force push took the verified commit out of the branch.
+  if (status === 'diverged' || status === 'behind') return `which is not in the history of the head (${short(head)})`;
+  return `which is not the head (${short(head)})`;
+}
+
+/**
+ * `body` with exactly this position sentence, or with none for null.
+ * @param {string} body @param {string} verified @param {string | null} position
+ */
+function withPosition(body, verified, position) {
+  const kept = body.replace(new RegExp(`${POSITION_LINE.source}\\n*`, 'm'), '');
+  if (position === null) return kept;
+  const at = short(verified);
+  const line = `**Verified at ${at}, ${position}.** Nothing committed after ${at} was verified. ${POSITION_MARKER}`;
+  const before = kept.indexOf(`\n${FAILURES_HEADING}\n`);
+  if (before === -1) return `${line}\n\n${kept}`;
+  return `${kept.slice(0, before + 1)}${line}\n\n${kept.slice(before + 1)}`;
+}
+
+/**
+ * @typedef {object} Followed
+ * @property {boolean} moved
+ * @property {string | null} position
+ * @property {string} [head]     Absent when the artifact is not on the head.
+ * @property {string} [warning]
+ */
+
+/**
+ * Attach a published artifact to the PR's head, uploading nothing. The document keeps its files'
+ * URLs, and its position sentence changes in the same edit. Writes nothing when both are right.
+ * @param {string} cwd @param {Slug} slug @param {number} number
+ * @param {FoundArtifact} found @param {string} verified @param {ReturnType<typeof readHead>} at
+ * @returns {Followed}
+ */
+function follow(cwd, slug, number, found, verified, at) {
+  const stated = found.body.match(POSITION_LINE);
+  const left = `the ${ARTIFACT_NAME} artifact was not moved to the PR's head`;
+  if ('error' in at) {
+    const warning = `${left}, because the head could not be read: ${at.error}`;
+    return { moved: false, position: stated?.[1] ?? null, warning };
+  }
+  const { head } = at;
+  if (found.commit === head && (verified === head ? !stated : stated?.[2] === short(head))) {
+    return { moved: false, position: stated?.[1] ?? null, head };
+  }
+
+  const position = positionOf(cwd, slug, verified, head);
+  const failed = (/** @type {string} */ why) => ({ moved: false, position, warning: `${left}: ${why}` });
+  if (!prArtifactExtension().installed) {
+    return failed(`the gh pr-artifact extension is not installed; \`${EXTENSION_INSTALL_HINT}\` adds it`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'mct-verification-'));
+  try {
+    const file = join(dir, 'verification.md');
+    writeFileSync(file, withPosition(found.body, verified, position));
+    const args = ['pr-artifact', 'edit', String(number), String(found.number), '--commit', head];
+    args.push('--repo', `${slug.owner}/${slug.repo}`, '--body-file', file);
+    const r = asOwner(cwd, slug, args);
+    if (!r.ok) return failed(firstLine(r.stderr) ?? `exit ${r.code}`);
+    return { moved: true, position, head };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Publish the plan, unless the PR already carries exactly this evidence. Evidence that is up on
+ * another commit is moved to the head instead.
  *
  * `failure` means no artifact holds this evidence, so the caller may post the comment instead.
  * `unknown` means GitHub could not say, while an artifact may well be up: the caller posts
@@ -289,16 +416,27 @@ export function publishArtifact(cwd, slug, number, plan, linked) {
   const names = plan.files.map((shot) => shot.name);
 
   const same = before.found.find(isSame);
+  /** @type {ReturnType<typeof readHead> | undefined} */
+  let at;
+  const head = () => {
+    at ??= readHead(cwd, slug, number);
+    return at;
+  };
+  const keep = (/** @type {FoundArtifact} */ found, /** @type {string | undefined} */ staged = undefined) => {
+    const { moved, warning, ...where } = follow(cwd, slug, number, found, plan.commit, head());
+    const kept = check(cwd, slug, number, plan, found.number, moved ? 'moved' : 'unchanged', staged);
+    return withWarning({ ...kept, ...where }, warning);
+  };
   // An upload that failed part way left a path from this machine in the document: try it again.
   const whole = (/** @type {string} */ body) =>
     !verifyRendered(body, names, null).failed && (!plan.recording || recordingState(body).state !== 'path');
   if (same && whole(same.body)) {
-    return { published: check(cwd, slug, number, plan, same.number, 'unchanged') };
+    return { published: keep(same) };
   }
   if (before.error && linked) return { unknown: `could not list the PR's artifacts: ${before.error}` };
   // Asked only now: evidence already up needs no extension, and must not go into a comment too.
   if (!prArtifactExtension().installed) {
-    if (same) return { published: check(cwd, slug, number, plan, same.number, 'unchanged') };
+    if (same) return { published: keep(same) };
     return { failure: `the gh pr-artifact extension is not installed; \`${EXTENSION_INSTALL_HINT}\` adds it` };
   }
   if (before.error) return { failure: `could not list the PR's artifacts: ${before.error}` };
@@ -308,11 +446,15 @@ export function publishArtifact(cwd, slug, number, plan, linked) {
     const uploads = plan.recording ? [...plan.files, plan.recording] : plan.files;
     const staged = stageFiles(dir, uploads);
     const file = join(dir, 'verification.md');
-    const body = plan.render((name) => staged.get(name) ?? name);
+    const target = head();
+    const position = 'head' in target ? positionOf(cwd, slug, plan.commit, target.head) : null;
+    const document = plan.render((name) => staged.get(name) ?? name);
+    const body = withPosition(document, plan.commit, position);
     writeFileSync(file, `${body}\n<!-- my-command-verification ${plan.digest} -->\n`);
 
     const args = ['pr-artifact', 'publish', String(number), '--repo', `${slug.owner}/${slug.repo}`];
-    args.push('--name', ARTIFACT_NAME, '--type', 'generic', '--body-file', file, '--commit', plan.commit);
+    args.push('--name', ARTIFACT_NAME, '--type', 'generic', '--body-file', file);
+    args.push('--commit', 'head' in target ? target.head : plan.commit);
     for (const path of staged.values()) args.push('--attach', path);
     const r = asOwner(cwd, slug, args);
 
@@ -320,13 +462,17 @@ export function publishArtifact(cwd, slug, number, plan, linked) {
     // success status, carries a reason, and still exits non-zero.
     const [status, id, , , reason] = r.stdout.split('\n')[0].split('\t');
     if ((status === 'created' || status === 'updated') && Number(id)) {
-      return { published: check(cwd, slug, number, plan, Number(id), status, dir) };
+      const up = { ...check(cwd, slug, number, plan, Number(id), status, dir), position };
+      if ('head' in target) return { published: { ...up, head: target.head } };
+      const lost = `the artifact is on the verified commit, because the PR's head could not be read: ${target.error}`;
+      return { published: withWarning(up, lost) };
     }
     // The save can land and its answer be lost, and the comment must not repeat it.
     const after = findArtifacts(cwd, slug, number);
     const landed = after.found.find(isSame);
     if (landed) {
-      return { published: check(cwd, slug, number, plan, landed.number, same ? 'unchanged' : 'updated', dir) };
+      const kept = keep(landed, dir);
+      return { published: same ? kept : { ...kept, status: 'updated' } };
     }
     const why = `publishing failed: ${reason || firstLine(r.stderr) || `exit ${r.code}`}`;
     if (after.error) return { unknown: `${why}, and the PR's artifacts could not be listed: ${after.error}` };
@@ -334,6 +480,12 @@ export function publishArtifact(cwd, slug, number, plan, linked) {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** @param {PublishedArtifact} published @param {string | undefined} warning @returns {PublishedArtifact} */
+function withWarning(published, warning) {
+  if (!warning) return published;
+  return { ...published, warning: [published.warning, warning].filter(Boolean).join('; ') };
 }
 
 /** The document and its versions, from the read-back's JSON. @param {string} text @returns {string[]} */
@@ -423,12 +575,32 @@ const isLine = (text) => text.startsWith('**Verification:** ') && text.trimEnd()
  * The PR body's one line on the evidence. It carries the outcome itself, because the link
  * opens the plain PR page for a reader who has not turned the artifacts preview on.
  * @param {ArtifactPlan} plan @param {string} url
+ * @param {string | null} [position]  Where the verified commit stands from the head.
  */
-export function verificationLine(plan, url) {
+export function verificationLine(plan, url, position = null) {
   const rounds = plan.rounds ? ` after ${plan.rounds} round${plan.rounds === 1 ? '' : 's'}` : '';
   const extra = plan.dirty ? ' plus uncommitted changes' : '';
-  const at = plan.commit ? ` at commit ${plan.commit.slice(0, 7)}${extra}` : '';
-  return `**Verification:** \`${plan.verdict}\` on the \`${plan.tier}\` tier${rounds}${at}. [Screenshots and gaps](${url}) (needs GitHub's artifacts preview). ${LINE_MARKER}`;
+  const from = position ? `, ${position}` : '';
+  const at = plan.commit ? `, verified at commit ${short(plan.commit)}${extra}${from}` : '';
+  return `**Verification:** \`${plan.verdict}\` on the \`${plan.tier}\` tier${rounds}${at}. [Screenshots and gaps](${url}). If the link only opens this PR page, turn on GitHub's artifacts preview to see them. ${LINE_MARKER}`;
+}
+
+const LINE_COMMIT = /( at commit ([0-9a-f]{7})(?: plus uncommitted changes)?)(?:, [^[]*?)?(\. \[)/;
+
+/**
+ * `body` with its verification line saying where the verified commit stands now. A line about
+ * another commit is left alone.
+ * @param {string} body @param {string} verified @param {string | null} position
+ */
+function restated(body, verified, position) {
+  const from = position ? `, ${position}` : '';
+  return body
+    .split('\n')
+    .map((text) => {
+      const m = isLine(text) ? text.match(LINE_COMMIT) : null;
+      return m && verified.startsWith(m[2]) ? text.replace(LINE_COMMIT, `$1${from}$3`) : text;
+    })
+    .join('\n');
 }
 
 /** The verification line a PR body already carries, or null. @param {string} body */
@@ -448,4 +620,66 @@ export function withLine(body, line) {
     .join('\n')
     .replace(/\s+$/, '');
   return line === null ? `${kept}\n` : `${kept}${kept ? '\n\n' : ''}${line}\n`;
+}
+
+/**
+ * Write the PR body, or nothing when it already reads that way. Answers with a warning when the
+ * edit was refused.
+ * @param {string} cwd @param {Slug | null} slug @param {number} number
+ * @param {string} body  The body as it stands. @param {string} next
+ * @returns {string | undefined}
+ */
+export function setBody(cwd, slug, number, body, next) {
+  if (next === body) return undefined;
+  const { result } = ghWrite(cwd, ['pr', 'edit', String(number), '--body', next], {
+    restFallback: slug
+      ? restCall(cwd, 'PATCH', `repos/${slug.owner}/${slug.repo}/pulls/${number}`, { body: next })
+      : undefined,
+  });
+  return result.ok ? undefined : 'could not update the verification line in the PR body';
+}
+
+/**
+ * @typedef {object} HeadReport
+ * @property {'moved' | 'unchanged' | 'none' | 'failed'} status
+ * @property {string} [reason]    Why there is nothing to move, under `none`.
+ * @property {string} [artifact]  The artifact's URL.
+ * @property {string} [commit]    The commit that was verified.
+ * @property {string} [head]      The PR head the artifact is attached to.
+ * @property {string | null} [position]
+ * @property {string} [warning]
+ */
+
+/**
+ * Keep the evidence already on a PR attached to its head, and both statements of the verified
+ * commit true. It reads everything from GitHub, so it needs no screenshots and no checkout of the
+ * branch. A failure is a `warning`, never an error.
+ * @param {string} cwd @param {Slug} slug @param {{number: number, url: string | null, body: string}} pr
+ * @returns {HeadReport}
+ */
+export function followHead(cwd, slug, pr) {
+  // `pr` takes the line out when a comment replaces the evidence, and the artifact left behind
+  // then holds an older run. Moving that one would put a stale verdict on the head.
+  const linked = Number(lineIn(pr.body)?.match(/\/artifacts\/(\d+)\)/)?.[1]);
+  if (!linked) return { status: 'none', reason: `the PR body links no ${ARTIFACT_NAME} artifact` };
+  const { found, error } = findArtifacts(cwd, slug, pr.number);
+  if (error) return { status: 'failed', warning: `could not list the PR's artifacts: ${error}` };
+  const artifact = found.find((entry) => entry.number === linked && MARKER_RE.test(entry.body));
+  if (!artifact) return { status: 'none', reason: `the PR has no ${ARTIFACT_NAME} artifact` };
+  const verified = artifact.body.match(VERIFIED_ROW)?.[1];
+  if (!verified) return { status: 'failed', warning: `the ${ARTIFACT_NAME} artifact names no verified commit` };
+
+  const at = follow(cwd, slug, pr.number, artifact, verified, readHead(cwd, slug, pr.number));
+  const line = at.head ? setBody(cwd, slug, pr.number, pr.body, restated(pr.body, verified, at.position)) : undefined;
+  const warning = [at.warning, line].filter(Boolean).join('; ');
+  /** @type {HeadReport} */
+  const report = {
+    status: at.moved ? 'moved' : at.head ? 'unchanged' : 'failed',
+    artifact: `${pr.url ?? `https://github.com/${slug.owner}/${slug.repo}/pull/${pr.number}`}/artifacts/${artifact.number}`,
+    commit: verified,
+    position: at.position,
+  };
+  if (at.head) report.head = at.head;
+  if (warning) report.warning = warning;
+  return report;
 }

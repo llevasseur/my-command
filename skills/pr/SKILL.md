@@ -64,9 +64,11 @@ open.
      what it proves, "What these shots do not prove", and the verifier's clean
      pass video when a green run has one. An `http` caption says the images were rendered
      from recorded HTTP exchanges and were not loaded in a browser; an `http`
-     run with no read-back publishes nothing. The version is tied to the commit
-     that was verified, which can be older than the PR head. The gate is the
-     recorded tier, not the diff or the verdict.
+     run with no read-back publishes nothing. It is attached to the PR's
+     head commit, because GitHub lists only the head's artifacts. The document
+     and the PR body still name the commit that was verified, and how many
+     commits before the head it is. The gate is the recorded tier, not the diff
+     or the verdict.
    - A shot with no recorded line is never published: the helper publishes no
      screenshots and lists each unlabelled image under `shotsUnlabelled`, by its
      absolute path in the device's shots folder. The PR itself is already created
@@ -80,8 +82,11 @@ open.
      nothing is left undescribed. Never invent a claim the image does not show,
      and never switch screenshots off to get past this.
    - `via` says which route was used, and it is never both. `artifact` comes with
-     the URL, the commit, and a status: `created`, `updated`, or `unchanged` when
-     nothing was published. `comment` is the fallback, a `## Screenshots` comment,
+     the URL, the verified `commit`, the `head` it is attached to, and a status:
+     `created`, `updated`, `moved` when the same evidence went to the new head
+     with no upload, or `unchanged` when nothing was written. Report `position`
+     when it is set: the head is later than what was verified. A failed move is
+     a warning, and the evidence is still up. `comment` is the fallback, a `## Screenshots` comment,
      and `fallback` says why: the `gh pr-artifact` extension is missing, the
      record names no commit, or publishing failed. When GitHub cannot say whether
      an artifact is already up, nothing is posted and the warning says so: make
@@ -91,8 +96,9 @@ open.
      hand.
    - The helper ends the PR body with one `**Verification:**` line giving the
      verdict and a link to the artifact, and replaces it on a re-run. The
-     Artifacts tab is a preview each reader turns on, and the link opens the
-     plain PR page for anyone who has not. Never write or copy that line.
+     Artifacts tab is a preview each reader turns on, and the line says what to
+     do when the link opens the plain PR page. That is a hint for the reader,
+     not something the run found missing. Never write or copy that line.
    - What was published is read back and reported as a rendered count and a failed
      count: every image must have an attachment-host URL that answers 2xx with
      image bytes, with no local path left behind. A failed count above zero, or a

@@ -54,12 +54,15 @@ Merging anything other than a branch's own base is the defect this rule exists t
    as your resolution. When it reports no recognized verification gate to run,
    that is not a pass: fall back to the repository's own documented gates, such
    as its test command, because a clean textual merge can still combine the two
-   sides into code that fails. Then push without force.
+   sides into code that fails. Then push without force, and run
+   `my-command-tools evidence <branch>`, which keeps the PR's `verification`
+   artifact attached to its newest commit. It exits 0 when there is nothing to
+   move, and a `warning` goes in the report without stopping anything.
 7. Finish. The current-branch and all-PRs modes return to the starting branch.
    Target mode has nothing to return to and instead removes its worktree from
    outside it (`my-command-tools worktree end --branch <branch>`), on every exit
    path including the aborted one. That removal is refused while the branch has
-   commits the remote lacks: push them, or if they predate this run leave the
+   commits the remote lacks: push them and run the `evidence` call again, or if they predate this run leave the
    worktree in place and report its path — never force it away. Report clean
    merges, resolved conflicts with file names, and human-blocked branches, **naming
    the base each branch was merged with** and marking the ones that fell back to the

@@ -159,6 +159,17 @@ export function ghWrite(cwd, args, opts = {}) {
 }
 
 /**
+ * The REST equivalent of a `gh pr` write, as a JSON body on stdin. REST accepts the
+ * credential GraphQL rejects for a repo owned by another of the user's accounts, so it is
+ * the fallback that needs no second login present.
+ * @param {string} cwd @param {string} method @param {string} path @param {unknown} body
+ * @returns {() => import('./proc.mjs').RunResult}
+ */
+export function restCall(cwd, method, path, body) {
+  return () => exec('gh', ['api', '--method', method, path, '--input', '-'], { cwd, input: JSON.stringify(body) });
+}
+
+/**
  * Read-only `gh` call returning parsed JSON, or null when the call failed or answered
  * something unparseable. Reads authenticate as any account with visibility, so they need
  * none of the recovery above.

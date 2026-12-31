@@ -118,6 +118,11 @@ calls it unmerged and refuses, and GitHub's auto-delete has usually already take
 the remote ref, so deleting it again errors. The verb decides each half against the
 merged PR and reports which was already done.
 
+**The evidence is on the head before the merge.** `my-command-tools evidence <number>` runs once
+after the last push, so the [`verification` artifact](pr.md#the-evidence-is-a-pull-request-artifact)
+shows on the merged PR whatever pushed last: `/clean`, a review fix, a CI repair or `/mc`. A failed
+move is reported and does not stop the merge.
+
 **Nothing merges without a passing full run on the exact commit being merged.** That is green
 CI whose checks run the repo's tests. Where the repo has none, it is one full local `verify` on
 the PR's head, reusing `/task`'s when it ran on the same commit. `--auto` skips the wait only

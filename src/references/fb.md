@@ -28,6 +28,7 @@ outside `path`.
 
 The verb re-verifies that the branch reached origin before removing it, and refuses if it has
 not. Push first, then re-run it. It also refuses uncommitted changes: commit and push the ones
-that belong to the work, or leave the worktree and report its path. Never force it, and never route around it with
+that belong to the work, or leave the worktree and report its path. After either push, run
+`my-command-tools evidence <branch>`, which keeps the PR's evidence on its newest commit. Never force it, and never route around it with
 `ExitWorktree({action: "remove"})`: a worktree `my-command-tools worktree begin` created is not
 the session tool's to remove.

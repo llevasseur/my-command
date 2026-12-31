@@ -97,7 +97,7 @@
     },
     "dev": {
       "flags": ["--dry-run", "--into", "--no-grill", "--parallel", "--resume", "--rounds", "--sequential", "--slug"],
-      "verbs": ["claims", "cleanup", "deploy-check", "prs", "section", "state", "verify", "worktree"],
+      "verbs": ["claims", "cleanup", "deploy-check", "evidence", "prs", "section", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none",
       "baseBranch": "defaultBranch"
@@ -136,7 +136,19 @@
         "--rebase",
         "--squash"
       ],
-      "verbs": ["claims", "cleanup", "deploy-check", "doctor", "pr", "prs", "section", "state", "verify", "worktree"],
+      "verbs": [
+        "claims",
+        "cleanup",
+        "deploy-check",
+        "doctor",
+        "evidence",
+        "pr",
+        "prs",
+        "section",
+        "state",
+        "verify",
+        "worktree"
+      ],
       "stores": [],
       "claudeProxy": "none",
       "baseBranch": "defaultBranch"
@@ -206,19 +218,19 @@
     },
     "mc": {
       "flags": ["--here", "--target"],
-      "verbs": ["cleanup", "prs", "state", "verify", "worktree"],
+      "verbs": ["cleanup", "evidence", "prs", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
     "merge-deps": {
       "flags": ["--auto", "--dry-run", "--label", "--merge", "--rebase", "--squash"],
-      "verbs": ["cleanup", "doctor", "prs", "state", "verify", "worktree"],
+      "verbs": ["cleanup", "doctor", "evidence", "prs", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
     "pr": {
       "flags": ["--base", "--draft", "--spec"],
-      "verbs": ["identity", "pr", "section", "shots", "state", "workflow", "worktree"],
+      "verbs": ["evidence", "identity", "pr", "section", "shots", "state", "workflow", "worktree"],
       "stores": ["shots"],
       "claudeProxy": "none"
     },
@@ -230,7 +242,7 @@
     },
     "review": {
       "flags": ["--defer-checks", "--here", "--target", "--worktree"],
-      "verbs": ["pr", "prs", "scope", "section", "state", "verify", "workflow", "worktree"],
+      "verbs": ["evidence", "pr", "prs", "scope", "section", "state", "verify", "workflow", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -254,7 +266,7 @@
     },
     "task-bootstrap": {
       "flags": ["--base", "--draft", "--here"],
-      "verbs": ["app", "browser", "commit", "doctor", "state", "worktree"],
+      "verbs": ["app", "browser", "commit", "doctor", "evidence", "state", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
@@ -280,6 +292,7 @@
         "cleanup",
         "commit",
         "doctor",
+        "evidence",
         "identity",
         "jev-record",
         "pr",
@@ -339,7 +352,7 @@
     },
     "wayfinder": {
       "flags": ["--add", "--base", "--defer-checks", "--draft", "--here", "--integration", "--unattended"],
-      "verbs": ["cleanup", "identity", "pr", "prs", "section", "state", "verify", "worktree"],
+      "verbs": ["cleanup", "evidence", "identity", "pr", "prs", "section", "state", "verify", "worktree"],
       "stores": [],
       "claudeProxy": "none"
     },
