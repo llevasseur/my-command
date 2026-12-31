@@ -26,6 +26,7 @@ import { run as abDiff } from './ab-diff.mjs';
 import { run as cleanup } from './cleanup.mjs';
 import { run as commit, usage as commitUsage } from './commit.mjs';
 import { run as concepts, line as conceptsLine } from './concepts.mjs';
+import { run as evidenceVerb } from './evidence.mjs';
 import { abGuard, bodyWarnings, run as pr, usage as prUsage } from './pr.mjs';
 import { run as scope } from './scope.mjs';
 import { usage as shotsUsage, run as shotsVerb } from './shots.mjs';
@@ -820,7 +821,8 @@ const COMMENT_URL = 'https://github.test/o/r/pull/9#issuecomment-77';
  * uploads the images and refuses the recording.
  * @param {Record<string, unknown>} json  What `gh pr view --json ...` should report.
  * @param {{commentFails?: boolean, createUrl?: string, attachMismatch?: boolean, artifacts?: boolean,
- *   artifactFails?: boolean, videoRejected?: boolean, lookupFails?: boolean, editFails?: boolean}} [options]
+ *   artifactFails?: boolean, videoRejected?: boolean, lookupFails?: boolean, editFails?: boolean,
+ *   headFails?: boolean, staleHead?: string}} [options]
  */
 function repoWithFakeGh(json, options = {}) {
   const { dir, git } = repoWithOrigin();
@@ -875,7 +877,7 @@ ${
     `#!/bin/sh
 echo "$@" >> ${JSON.stringify(log)}
 case "$1 $*" in
-  'extension '*|'pr-artifact '*|'api '*/artifacts*)
+  'extension '*|'pr-artifact '*|'api '*/artifacts*|'api '*/git/ref/*|'api '*/compare/*|'api '*'/pulls/9 --jq'*)
     exec ${JSON.stringify(process.execPath)} ${JSON.stringify(artifactStub)} "$@" ;;
 esac
 case "$1 $2" in
@@ -923,11 +925,17 @@ exit 0
  *
  * Like GitHub, it lists a version for an older commit only under `commit_oid=all`, filters by the
  * name it was published under, and answers `HTTP 502` to a listing under `lookupFails`.
+ *
+ * The PR's head is what the test's real `origin` holds, never what the checkout holds. `staleHead`
+ * is a head the PR still reports after the branch moved on, and `headFails` refuses to give one.
  * @param {{artifacts?: boolean, artifactFails?: boolean, videoRejected?: boolean, lookupFails?: boolean,
- *   editFails?: boolean}} options
+ *   editFails?: boolean, headFails?: boolean, staleHead?: string}} options
  */
 function fakeArtifacts(store, options) {
-  return `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+  return `import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const tip = () => git('ls-remote', 'origin', 'refs/heads/feat/x').split('\\t')[0];
 const store = ${JSON.stringify(store)};
 const options = ${JSON.stringify(options)};
 const args = process.argv.slice(2);
@@ -935,6 +943,18 @@ const versions = existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : [
 const after = (flag) => args.flatMap((arg, i) => (args[i - 1] === flag ? [arg] : []));
 if (args[0] === 'extension') {
   if (options.artifacts) console.log('gh pr-artifact\\tgithub/gh-pr-artifact\\tv0.5.1');
+} else if (args[0] === 'api' && args[1].endsWith('/pulls/9')) {
+  if (options.headFails) {
+    console.error('gh: HTTP 503');
+    process.exit(1);
+  }
+  console.log(JSON.stringify([options.staleHead ?? tip(), 'feat/x', 'o/r']));
+} else if (args[0] === 'api' && args[1].includes('/git/ref/heads/')) {
+  console.log(tip());
+} else if (args[0] === 'api' && args[1].includes('/compare/')) {
+  const [base, head] = args[1].split('/').pop().split('...');
+  const [behind, ahead] = git('rev-list', '--left-right', '--count', base + '...' + head).split('\\t').map(Number);
+  console.log(JSON.stringify([ahead && behind ? 'diverged' : ahead ? 'ahead' : behind ? 'behind' : 'identical', ahead]));
 } else if (args[0] === 'api') {
   const last = versions[versions.length - 1];
   if (!args.includes('--paginate')) {
@@ -943,7 +963,7 @@ if (args[0] === 'extension') {
     console.error('gh: HTTP 502');
     process.exit(1);
   } else if (last && args[2].includes('commit_oid=all') && after('--jq')[0].includes(JSON.stringify(last.name))) {
-    console.log(JSON.stringify([3, last.body]));
+    console.log(JSON.stringify([3, last.body, last.commit]));
   }
 } else if (args[1] === 'edit' && options.editFails) {
   console.error('gh: HTTP 500');
@@ -2922,10 +2942,12 @@ function withNotes({ dir, git }) {
 
 /** @param {unknown} r @returns {Record<string, unknown>} */
 const shotsOf = (r) => /** @type {never} */ (/** @type {{screenshots?: unknown}} */ (r).screenshots);
+const headOf = (/** @type {string} */ dir) =>
+  execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
 const LINE = /^\*\*Verification:\*\* .*<!-- my-command-verification -->$/gm;
 const runPr = (/** @type {string} */ dir) => pr(ctx(dir, [], { title: 'T', body: '- wrote notes' }));
 
-test('pr publishes the evidence as one artifact tied to the verified commit, and links it from the body', () => {
+test('pr publishes the evidence as one artifact on the head, names the verified commit, and links it', () => {
   const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
   const { dir, git, calls, versions, restore } = repo;
   try {
@@ -2948,6 +2970,8 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
     git(['commit', '-q', '--allow-empty', '-m', 'chore: later']);
 
     const r = runPr(dir);
+    const head = headOf(dir);
+    const position = `1 commit before the head (${head.slice(0, 7)})`;
     assert.deepEqual(shotsOf(r), {
       count: 2,
       via: 'artifact',
@@ -2955,6 +2979,8 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
       verdict: 'green',
       artifact: `${openPr({}).url}/artifacts/3`,
       commit: verified,
+      head,
+      position,
       status: 'created',
       rendered: 2,
       failed: 0,
@@ -2963,7 +2989,8 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
     assert.equal(/** @type {{shotsWarning?: string}} */ (r).shotsWarning, undefined);
     assert.equal(versions().length, 1);
     const [{ body, commit }] = versions();
-    assert.equal(commit, verified);
+    assert.equal(commit, head);
+    assert.ok(body.includes(`**Verified at ${verified.slice(0, 7)}, ${position}.** Nothing committed after`));
     assert.match(body, new RegExp(`^\\| \`green\` \\| \`t3-preview\` \\| 2 \\| ${verified} \\|$`, 'm'));
     assert.match(body, /^- \*\*console\*\*: TypeError on load \(cause not established\)$/m);
     assert.match(
@@ -2975,7 +3002,10 @@ test('pr publishes the evidence as one artifact tied to the verified commit, and
     assert.doesNotMatch(calls(), /^pr comment/m);
     const edits = calls().match(LINE);
     assert.equal(edits?.length, 1);
-    assert.match(edits?.[0] ?? '', /`green` on the `t3-preview` tier after 2 rounds at commit [0-9a-f]{7}\. \[/);
+    const said = `\`green\` on the \`t3-preview\` tier after 2 rounds, verified at commit ${verified.slice(0, 7)}, ${position}. [`;
+    assert.ok(edits?.[0].includes(said));
+    // A hint for one symptom, not a finding about this PR.
+    assert.match(edits?.[0] ?? '', /If the link only opens this PR page, turn on GitHub's artifacts preview/);
   } finally {
     restore();
   }
@@ -3442,6 +3472,239 @@ test('pr keeps a line of the description that only quotes the verification marke
         .pop() ?? '';
     assert.ok(last.includes(quoted));
     assert.equal(last.match(LINE)?.length, 1);
+  } finally {
+    restore();
+  }
+});
+
+/**
+ * A PR whose evidence is up on the commit that was verified, with the body line `pr` wrote.
+ * @param {ReturnType<typeof repoWithFakeGh>} repo
+ */
+function withEvidence(repo) {
+  const verified = withNotes(repo);
+  captured(repo.dir, 'playwright', ['home.png']);
+  runPr(repo.dir);
+  keepLine(repo);
+  return verified;
+}
+
+/** Commit and push without `pr`, the way `/mc` does. @param {ReturnType<typeof repoWithFakeGh>} repo */
+function pushLater({ dir, git }, message = 'chore: later') {
+  git(['commit', '-q', '--allow-empty', '-m', message]);
+  git(['push', '-q', 'origin', 'HEAD']);
+  return headOf(dir);
+}
+
+const follow = (/** @type {string} */ dir) => evidenceVerb(ctx(dir, ['9']));
+const edits = (/** @type {string} */ log) => (log.match(/^pr-artifact edit .*$/gm) ?? []).map(String);
+
+test('pr says nothing about a later head when the head is the verified commit', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, restore } = repo;
+  try {
+    const verified = withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    const r = shotsOf(runPr(dir));
+    assert.equal(r.commit, verified);
+    assert.equal(r.head, verified);
+    assert.equal(r.position, undefined);
+    assert.equal(versions()[0].commit, verified);
+    assert.doesNotMatch(versions()[0].body, /Verified at/);
+    assert.match(calls().match(LINE)?.[0] ?? '', /, verified at commit [0-9a-f]{7}\. \[/);
+  } finally {
+    restore();
+  }
+});
+
+test('pr moves unchanged evidence to the new head without uploading it again', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, git, calls, versions, restore } = repo;
+  try {
+    const verified = withEvidence(repo);
+    git(['commit', '-q', '--allow-empty', '-m', 'fix: review']);
+    git(['commit', '-q', '--allow-empty', '-m', 'fix: review again']);
+    const r = shotsOf(runPr(dir));
+    const head = headOf(dir);
+    assert.equal(r.status, 'moved');
+    assert.equal(r.commit, verified);
+    assert.equal(r.head, head);
+    assert.equal(r.rendered, 1);
+
+    assert.equal(calls().match(/^pr-artifact publish /gm)?.length, 1);
+    assert.equal(edits(calls()).length, 1);
+    assert.match(edits(calls())[0], new RegExp(`^pr-artifact edit 9 3 --commit ${head} `));
+    assert.doesNotMatch(edits(calls())[0], /--attach/);
+
+    const [first, second] = versions();
+    const url = /https:\/\/github\.com\/user-attachments\/\S+?(?=\))/;
+    assert.equal(second.commit, head);
+    assert.equal(second.body.match(url)?.[0], first.body.match(url)?.[0]);
+    const said = `${verified.slice(0, 7)}, 2 commits before the head (${head.slice(0, 7)})`;
+    assert.ok(second.body.includes(`**Verified at ${said}.**`));
+    assert.ok(calls().match(LINE)?.pop()?.includes(`verified at commit ${said}. [`));
+  } finally {
+    restore();
+  }
+});
+
+test('evidence writes nothing when the artifact is on the head already', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, restore } = repo;
+  try {
+    const verified = withEvidence(repo);
+    const writes = () => calls().match(/^(pr edit|pr comment|pr-artifact) .*$/gm)?.length;
+    const before = writes();
+    const r = follow(dir);
+    assert.deepEqual([r.status, r.commit, r.head, r.position], ['unchanged', verified, verified, null]);
+
+    pushLater(repo);
+    assert.equal(follow(dir).status, 'moved');
+    keepLine(repo);
+    const moved = writes();
+    assert.notEqual(moved, before);
+    assert.equal(follow(dir).status, 'unchanged');
+    assert.equal(writes(), moved);
+    assert.equal(versions().length, 2);
+  } finally {
+    restore();
+  }
+});
+
+test('evidence restates one sentence and one line as commits keep landing', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, restore } = repo;
+  try {
+    const verified = withEvidence(repo);
+    const original = versions()[0].body;
+    for (const count of [1, 2]) {
+      const head = pushLater(repo);
+      const r = follow(dir);
+      const plural = count === 1 ? '' : 's';
+      assert.equal(r.position, `${count} commit${plural} before the head (${head.slice(0, 7)})`);
+      assert.equal(r.commit, verified);
+      const latest = versions()[count];
+      assert.equal(latest.commit, head);
+      // Everything but the one sentence is what was published.
+      assert.equal(latest.body.match(/Verified at/g)?.length, 1);
+      assert.equal(latest.body.replace(/^\*\*Verified at .*\n\n/m, ''), original);
+      const line = keepLine(repo);
+      assert.equal(line.match(/before the head/g)?.length, 1);
+      assert.ok(line.includes(String(r.position)));
+    }
+    assert.equal(calls().match(/^pr-artifact publish /gm)?.length, 1);
+  } finally {
+    restore();
+  }
+});
+
+test('evidence takes the head from GitHub when the checkout is ahead, and from the branch when the PR lags', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, git, versions, setArtifacts, restore } = repo;
+  try {
+    const verified = withEvidence(repo);
+    const pushed = pushLater(repo);
+    git(['commit', '-q', '--allow-empty', '-m', 'wip: not pushed']);
+    setArtifacts({ artifacts: true, staleHead: verified });
+    assert.equal(follow(dir).head, pushed);
+    assert.equal(versions()[1].commit, pushed);
+  } finally {
+    restore();
+  }
+});
+
+test('evidence does not count commits from a verified commit a rebase took away', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, git, restore } = repo;
+  try {
+    withEvidence(repo);
+    git(['commit', '-q', '--amend', '-m', 'docs: notes, reworded']);
+    git(['push', '-q', '--force', 'origin', 'HEAD']);
+    const said = `which is not in the history of the head (${headOf(dir).slice(0, 7)})`;
+    assert.equal(follow(dir).position, said);
+  } finally {
+    restore();
+  }
+});
+
+test('a failed move is a warning, and never a second copy of the evidence', () => {
+  for (const [options, why] of /** @type {[Parameters<typeof fakeArtifacts>[1], RegExp][]} */ ([
+    [{ artifacts: true, editFails: true }, /was not moved to the PR's head: gh: HTTP 500/],
+    [{ artifacts: true, headFails: true }, /was not moved .* the head could not be read: gh: HTTP 503/],
+    [{}, /was not moved .*not installed; `gh extension install/],
+    [{ artifacts: true, lookupFails: true }, /could not list the PR's artifacts: gh: HTTP 502/],
+  ])) {
+    const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+    const { dir, calls, versions, setArtifacts, restore } = repo;
+    try {
+      const verified = withEvidence(repo);
+      pushLater(repo);
+      setArtifacts(options);
+      const r = follow(dir);
+      assert.equal(r.status, 'failed');
+      assert.match(String(r.warning), why);
+      assert.equal(r.head, undefined);
+
+      const p = /** @type {{action: string, shotsWarning: string}} */ (runPr(dir));
+      assert.equal(p.action, 'updated');
+      assert.match(p.shotsWarning, options.lookupFails ? /HTTP 502/ : why);
+      assert.deepEqual(
+        versions().map((version) => version.commit),
+        [verified],
+      );
+      assert.doesNotMatch(calls(), /^pr comment/m);
+    } finally {
+      restore();
+    }
+  }
+});
+
+test('pr publishes on the verified commit, with a warning, when the head cannot be read', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true, headFails: true });
+  const { dir, git, versions, calls, restore } = repo;
+  try {
+    const verified = withNotes(repo);
+    captured(dir, 'playwright', ['home.png']);
+    git(['commit', '-q', '--allow-empty', '-m', 'chore: later']);
+    const r = runPr(dir);
+    assert.equal(shotsOf(r).status, 'created');
+    assert.equal(shotsOf(r).head, undefined);
+    assert.equal(versions()[0].commit, verified);
+    assert.match(
+      String(/** @type {{shotsWarning?: string}} */ (r).shotsWarning),
+      /head could not be read: gh: HTTP 503/,
+    );
+    assert.doesNotMatch(calls(), /^pr comment/m);
+  } finally {
+    restore();
+  }
+});
+
+test('pr moves the artifact the body links when it has no evidence of its own to publish', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, git, versions, restore } = repo;
+  try {
+    const commit = withEvidence(repo);
+    git(['commit', '-q', '--allow-empty', '-m', 'fix: review']);
+    const r = pr(ctx(dir, [], { title: 'T', body: '- wrote notes', 'no-shots': true }));
+    const { screenshots, evidenceMoved } = /** @type {{screenshots?: unknown, evidenceMoved?: unknown}} */ (r);
+    assert.equal(screenshots, undefined);
+    assert.deepEqual(evidenceMoved, { artifact: `${openPr({}).url}/artifacts/3`, commit, head: headOf(dir) });
+    assert.equal(versions()[1].commit, headOf(dir));
+  } finally {
+    restore();
+  }
+});
+
+test('evidence has nothing to move without an artifact or an open PR', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, setView, restore } = repo;
+  try {
+    withNotes(repo);
+    assert.deepEqual(follow(dir), { status: 'none', reason: 'the PR has no verification artifact' });
+    setView(openPr({ body: '', state: 'MERGED' }));
+    assert.deepEqual(follow(dir), { status: 'none', reason: 'the PR is merged' });
+    assert.doesNotMatch(calls(), /^pr-artifact |^pr edit /m);
   } finally {
     restore();
   }

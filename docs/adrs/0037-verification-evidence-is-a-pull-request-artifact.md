@@ -12,7 +12,11 @@ ratified: false
 
 ## Status
 
-Accepted. The request set the direction: an artifact named `verification`, tied to the verified
+Accepted, with decision 2 superseded by
+[ADR 0038](0038-the-verification-artifact-follows-the-pull-request-head.md): the artifact is now
+attached to the PR's head, and its text names the verified commit. The rest stands.
+
+The request set the direction: an artifact named `verification`, tied to the verified
 commit, with the comment as the fallback. **The choices under "Decided here" were made by
 `/task`, not ratified by a human**, under
 [ADR 0005](0005-agent-authored-decisions-are-marked-in-frontmatter.md).
@@ -50,7 +54,7 @@ Artifacts tab was not checked by eye.
 
 1. **One generic Markdown artifact named `verification`.** Attachments work only on Markdown
    artifacts, so it is not HTML.
-2. **Tied to the verified commit.** `shots record` writes `HEAD` into `verdict.json`, and `pr`
+2. **Tied to the verified commit.** Superseded by ADR 0038. `shots record` writes `HEAD` into `verdict.json`, and `pr`
    passes it as `--commit`.
 3. **The comment stays as the fallback**, and one run never reaches both. `doctor` reports the
    extension. Nothing installs it.
@@ -85,7 +89,7 @@ Artifacts tab was not checked by eye.
 ## Consequences
 
 - When `/clean` commits after `/verify`, GitHub's default artifact list leaves the evidence out.
-  The body link still opens it for anyone with the preview.
+  The body link still opens it for anyone with the preview. ADR 0038 removes this one.
 - The preview can change. A break shows up as `via: comment` with the reason, not as lost
   evidence.
 - The comment code, its marker and its "Earlier captures" links stay for the fallback.

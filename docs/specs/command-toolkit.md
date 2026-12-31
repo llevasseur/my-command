@@ -32,6 +32,7 @@ noise, what a PR description should say, or whether a failure is worth fixing.
 | `commit` | stage an explicit path list and commit, with guards |
 | `pr` | push, then create or update the branch's PR; `--dry-run` prints what it would publish and publishes nothing |
 | `prs view\|list\|checks` | read-only pull-request lookups; never writes |
+| `evidence` | attach a PR's `verification` artifact to its current head, after a push `pr` did not make and before a merge; uploads nothing and always exits 0 |
 | `worktree begin\|end\|reap\|list` | the isolated-workspace lifecycle, and which worktrees have outlived their branch |
 | `shots dir\|record\|read\|prune` | where to capture before capturing, and what a verification loop did — driver tier, verdict, rounds — written beside the screenshots it took, read back across every run that recorded one, and aged out of the keep after 7 days |
 | `bundle init\|sync-ignore\|where\|new\|save\|ls\|search\|gap\|gc\|serve` | a gitignored scratch folder as a vault: scaffold it, find this repo's vaults, list, search, create and save entries, log gaps, report what its one ignore file hides, and serve a read-only browser UI over every registered vault. See [bundle](../features/bundle.md) |
@@ -241,17 +242,26 @@ reserved for what genuinely could not be published: images sitting beside no rec
 a comment `gh` refused, or the overflow past one comment's file limit.
 
 **They go out as one Markdown pull request artifact named `verification`**
-([ADR 0037](../adrs/0037-verification-evidence-is-a-pull-request-artifact.md)), through
+([ADR 0037](../adrs/0037-verification-evidence-is-a-pull-request-artifact.md),
+[ADR 0038](../adrs/0038-the-verification-artifact-follows-the-pull-request-head.md)), through
 `gh pr-artifact publish <n> --name verification --body-file <path> --commit <oid> --attach <file>`.
-`<oid>` is the record's `commit`. `lib/pr-artifact.mjs` owns this route:
+`<oid>` is the PR's head as GitHub reports it. `lib/pr-artifact.mjs` owns this route:
 
 - The document carries `<!-- my-command-verification <digest> -->`, over its words and its files.
   `pr` lists the PR's artifacts with `commit_oid=all` first, since the default list hides a
-  version whose commit is not the PR head, and publishes nothing when the digest is there.
+  version whose commit is not the PR head, and uploads nothing when the digest is there.
+- **The verified commit is stated in words, not by the association.** When the head is later, the
+  document has one sentence ending in `<!-- my-command-verified-at -->`, and the body line says the
+  same: the verified commit, the count from GitHub's compare endpoint, and the id of the head it
+  counted to. The digest leaves that sentence out. A rebased-away commit gets no count.
+- `evidence [<pr>]`, and `pr` on an unchanged or an evidence-free run, move the artifact with one
+  `gh pr-artifact edit <n> <artifact> --commit <head> --body-file <path>`. The file is the document
+  as GitHub has it with that sentence replaced, so the image URLs stay and nothing is attached.
+  `evidence` works from GitHub alone. A failure is a `warning`, never an exit code or a comment.
 - The artifact is read back from its endpoint and its images requested, as the comment's are.
 - The PR body gets one line ending in `<!-- my-command-verification -->`. The verb finds the old
   line by that marker, so a re-run replaces it.
-- `screenshots.via` is `artifact` with `artifact`, `commit` and `status`, or `comment` with
+- `screenshots.via` is `artifact` with `artifact`, `commit`, `head`, `position` and `status`, or `comment` with
   `comment` and `fallback`.
 
 **The fallback is an attachment comment**, for a missing extension, a record with no commit, or a
@@ -1058,10 +1068,12 @@ with `allowJs` + `checkJs` + `noEmit`, run as `pnpm run check:toolkit`.
 - [ ] `scripts/install-marketplace-personal.sh` prints `npm i -g playwright` when that
       field is absent, runs nothing, and exits 0 either way.
 - [ ] `doctor` reports `prArtifact` as `{installed, version, hint}`, and installs nothing.
-- [ ] `pr` publishes a branch's evidence to one `verification` artifact tied to the recorded
-      commit, publishes nothing on an unchanged re-run, and keeps exactly one verification line
+- [ ] `pr` publishes a branch's evidence to one `verification` artifact on the PR's head that
+      names the recorded commit, uploads nothing on an unchanged re-run, and keeps exactly one verification line
       in the PR body; it posts the comment, with the reason, only when no artifact holds that
       run's evidence.
+- [ ] `evidence` moves an artifact on an older commit to the head with no `--attach`, writes
+      nothing when it is there, and on a failure warns, exits 0 and posts no comment.
 - [ ] `doctor` reports `gitExcludes` with the resolved `path` of `core.excludesFile` and a
       `patterns` map naming which of `.playwright-cli/` and `.my-command/` that file
       declares, so a half-written state reads as one present and one `missing` rather than

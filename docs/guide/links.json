@@ -43,7 +43,7 @@
   },
   "dev": {
     "command": "6aaf17038a7c",
-    "skill": "cef4dfc46f3b",
+    "skill": "f80788bfc4fe",
     "doc": "e26f41526080",
     "walkthrough": "ce132c75e76d"
   },
@@ -67,9 +67,9 @@
   },
   "god": {
     "command": "35882c8dc892",
-    "skill": "2da4500e592a",
-    "doc": "c24268efc697",
-    "walkthrough": "7fcf35194dfb"
+    "skill": "c2367c34caec",
+    "doc": "92a88c0ba8cd",
+    "walkthrough": "3d85f305f2a7"
   },
   "health": {
     "command": "20d241d7aad7",
@@ -114,15 +114,15 @@
     "walkthrough": "2f984632060b"
   },
   "mc": {
-    "command": "b1e640d60347",
-    "skill": "a33864172ad8",
-    "doc": "111464b171dd",
-    "walkthrough": "79aae1e8f694"
+    "command": "499a9bb3f80b",
+    "skill": "c5a564465709",
+    "doc": "e88dc44e7f7d",
+    "walkthrough": "890505dd88d9"
   },
   "merge-deps": {
     "command": "8d467dee999b",
-    "skill": "8d2dfbf093b9",
-    "doc": "ac129499f731",
+    "skill": "3c311b943a5e",
+    "doc": "3a76c9a928c4",
     "walkthrough": "eb86bae0dfa7"
   },
   "observer": {
@@ -132,10 +132,10 @@
     "walkthrough": "eb92a9257995"
   },
   "pr": {
-    "command": "27cdfafd8304",
-    "skill": "6291ac4843f6",
-    "doc": "2e4157dca6a8",
-    "walkthrough": "f799abb654e8"
+    "command": "1bcee2d9c318",
+    "skill": "cff677b3f5bd",
+    "doc": "16fffed35df6",
+    "walkthrough": "15841e57a9c8"
   },
   "read-tweet": {
     "command": "a4e605d92cec",
@@ -145,7 +145,7 @@
   },
   "review": {
     "command": "a688341754b7",
-    "skill": "5d5291d84ef6",
+    "skill": "453d8dee7bff",
     "doc": "86d675969d14",
     "walkthrough": "421330edc7df"
   },
@@ -168,8 +168,8 @@
     "walkthrough": "cadd59c4d55c"
   },
   "task": {
-    "command": "2e4830f3ad20",
-    "skill": "0da07c7c36d5",
+    "command": "35e3b976e8df",
+    "skill": "dd14fe2f443a",
     "doc": "8ed0cba72e37",
     "walkthrough": "946488fd4f93"
   },
@@ -200,8 +200,8 @@
     "walkthrough": "733927e8750e"
   },
   "tools/pr": {
-    "source": "7dee41a07d97",
-    "walkthrough": "9c8d79f25b90"
+    "source": "1b5ee9c9f90c",
+    "walkthrough": "2116d31b4825"
   },
   "tools/sandbox": {
     "source": "bb8f461f123c",
@@ -255,7 +255,7 @@
   },
   "wayfinder": {
     "command": "3e28da315b98",
-    "skill": "f572968c1b16",
+    "skill": "3e3029856413",
     "doc": "67258b3b59d3",
     "walkthrough": "a852c90bab88"
   },

@@ -4,8 +4,16 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bool, str } from '../lib/flags.mjs';
-import { ghWrite, originSlug } from '../lib/gh.mjs';
-import { artifactPlan, lineIn, publishArtifact, verificationLine, withLine } from '../lib/pr-artifact.mjs';
+import { ghWrite, originSlug, restCall } from '../lib/gh.mjs';
+import {
+  artifactPlan,
+  followHead,
+  lineIn,
+  publishArtifact,
+  setBody,
+  verificationLine,
+  withLine,
+} from '../lib/pr-artifact.mjs';
 import { run as exec, ToolkitError, UsageError } from '../lib/proc.mjs';
 import { commitsSince, currentBranch, defaultBranch, repoRoot, resolveBase } from '../lib/repo.mjs';
 import { inSandbox } from '../lib/sandbox-root.mjs';
@@ -75,12 +83,15 @@ A branch whose screenshots were taken by a **browser** tier, or by the \`http\` 
 \`saw:\` read-back for its evidence pages, gets its evidence published as one Markdown pull
 request artifact named \`verification\`: the verdict, tier, rounds and commit, the recorded
 failures, the labelled screenshots, "What these shots do not prove", and the verifier's clean
-pass video, \`clean-pass.webm\` or \`.mp4\`, when a green run has one. No other video is published. The version is tied to the commit \`shots record\` wrote, not to the
-PR head. The gate is the recorded tier, not the diff or the verdict: a red run still shows its
+pass video, \`clean-pass.webm\` or \`.mp4\`, when a green run has one. No other video is published. It is attached to the PR's head commit,
+read from GitHub, because GitHub lists only the head's artifacts. The document and the body line
+name the commit \`shots record\` wrote, and how far before the head it is. The gate is the recorded tier, not the diff or the verdict: a red run still shows its
 screenshots.
 
 A re-run publishes a new version under the same name, so GitHub's version history keeps the
-earlier ones, and a re-run with the same evidence publishes nothing. The PR body ends with one
+earlier ones. A re-run with the same evidence uploads nothing: it moves the artifact to the new
+head, or writes nothing when it is there already. A run with nothing to publish moves the artifact
+the PR body links. \`evidence\` does the same after a push this verb did not make. The PR body ends with one
 line giving the verdict, tier, rounds and commit, with a link to the artifact. That line is
 replaced on a re-run, and carried over when a run has nothing to publish.
 
@@ -93,8 +104,9 @@ comment is one
 shots, links an earlier run's comment as "Earlier captures: <url>", and holds no recording.
 
 \`screenshots\` reports the count, tier and verdict, and \`via\`: \`artifact\` or \`comment\`.
-\`artifact\` comes with the URL, the \`commit\`, a \`status\` of \`created\`, \`updated\` or
-\`unchanged\`, \`dirty\` when the checkout had uncommitted changes, and \`leftOut\`, the
+\`artifact\` comes with the URL, the verified \`commit\`, the \`head\` it is attached to, the
+\`position\` of one from the other when they differ, a \`status\` of \`created\`, \`updated\`,
+\`moved\` or \`unchanged\`, \`dirty\` when the checkout had uncommitted changes, and \`leftOut\`, the
 recorded runs whose images neither a version nor a comment carries. \`comment\` comes with its URL and \`fallback\`, why the artifact was not used.
 
 **Every image needs a label and a sentence.** While any shot has no record line, nothing is
@@ -166,17 +178,6 @@ function firstCommitSubject(cwd, base) {
 }
 
 /**
- * The REST equivalent of a `gh pr` write, as a JSON body on stdin. REST accepts the
- * credential GraphQL rejects for a repo owned by another of the user's accounts, so it is
- * the fallback that needs no second login present.
- * @param {string} cwd @param {string} method @param {string} path @param {unknown} body
- * @returns {() => import('../lib/proc.mjs').RunResult}
- */
-function restCall(cwd, method, path, body) {
-  return () => exec('gh', ['api', '--method', method, path, '--input', '-'], { cwd, input: JSON.stringify(body) });
-}
-
-/**
  * What the verb reports back — one shape for every path. `assetsPreserved` is an update's
  * count; `bodyWarnings` appears only when the description's shape is worth flagging. A dry
  * run reports `create` or `update` in the present tense, carries the `title` and `body` it
@@ -207,8 +208,10 @@ function restCall(cwd, method, path, body) {
  * @property {string} tier     The driver tier that took them.
  * @property {string} verdict  The verdict the verification loop ended on.
  * @property {string} [artifact]  The artifact's URL.
- * @property {string} [commit]    The commit the artifact is tied to.
- * @property {'created' | 'updated' | 'unchanged'} [status]  What this run did to the artifact.
+ * @property {string} [commit]    The commit that was verified.
+ * @property {string} [head]      The PR head the artifact is attached to. Absent when it is not on the head.
+ * @property {string} [position]  Where the verified commit stands from the head, when it is not the head.
+ * @property {'created' | 'updated' | 'moved' | 'unchanged'} [status]  What this run did to the artifact.
  * @property {'published' | 'failed'} [recording]
  * @property {boolean} [dirty]    The checkout held uncommitted changes when that commit was verified.
  * @property {string[]} [leftOut] Recorded runs whose images no version and no comment carries.
@@ -388,7 +391,11 @@ function screenshots(ctx, cwd, branch) {
   return attachShots(cwd, branch);
 }
 
-/** @typedef {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[]}} EvidenceReport */
+/**
+ * `evidenceMoved` is set when nothing was published and an earlier run's artifact moved to the head.
+ * @typedef {{screenshots?: Screenshots, shotsWarning?: string, shotsUnlabelled?: string[],
+ *   evidenceMoved?: {artifact?: string, commit?: string, head?: string}}} EvidenceReport
+ */
 
 /**
  * Publish the branch's evidence and report where it went, or nothing at all on the silent paths.
@@ -401,15 +408,25 @@ function screenshots(ctx, cwd, branch) {
  * @returns {EvidenceReport}
  */
 function evidence(cwd, slug, shots, target, body) {
-  if (shots.warning) return { shotsWarning: shots.warning };
-  if (!shots.comment) return {};
   const { number, url } = target;
+  // With nothing new to publish, this push still left the evidence already up on an older commit.
+  const standing = (/** @type {EvidenceReport} */ report) => {
+    if (!slug || number === null || lineIn(body) === null) return report;
+    const { status, artifact, commit, head, warning } = followHead(cwd, slug, { number, url, body });
+    const warnings = [report.shotsWarning, warning].filter(Boolean);
+    if (warnings.length) report.shotsWarning = warnings.join('; ');
+    if (status === 'moved') report.evidenceMoved = { artifact, commit, head };
+    return report;
+  };
+  if (shots.warning) return standing({ shotsWarning: shots.warning });
+  if (!shots.comment) return standing({});
   if (number === null) return { shotsWarning: 'no PR number to publish the screenshots to' };
 
   const linked = lineIn(body) !== null;
   const tried = artifactReport(cwd, slug, number, url, linked);
   if ('report' in tried) {
-    const warning = tried.line ? setLine(cwd, slug, number, body, tried.line) : undefined;
+    if (tried.report.shotsUnlabelled) return standing(tried.report);
+    const warning = tried.line ? setBody(cwd, slug, number, body, withLine(body, tried.line)) : undefined;
     const warnings = [tried.report.shotsWarning, warning].filter(Boolean);
     return warnings.length ? { ...tried.report, shotsWarning: warnings.join('; ') } : tried.report;
   }
@@ -424,7 +441,7 @@ function evidence(cwd, slug, shots, target, body) {
   }
   report.screenshots.fallback = tried.fallback;
   // The old line gives an earlier run's verdict, which the comment has now replaced.
-  const warning = setLine(cwd, slug, number, body, null);
+  const warning = setBody(cwd, slug, number, body, withLine(body, null));
   if (warning) report.shotsWarning = [report.shotsWarning, warning].filter(Boolean).join('; ');
   return report;
 }
@@ -465,6 +482,8 @@ function artifactReport(cwd, slug, number, prUrl, linked) {
     rendered: published.rendered,
     failed: published.failed,
   };
+  if (published.head) screenshots.head = published.head;
+  if (published.position) screenshots.position = published.position;
   if (published.recording) screenshots.recording = published.recording;
   if (plan.dirty) screenshots.dirty = true;
 
@@ -483,25 +502,7 @@ function artifactReport(cwd, slug, number, prUrl, linked) {
   const report = { screenshots };
   const warnings = [published.warning, plan.warning].filter(Boolean);
   if (warnings.length) report.shotsWarning = warnings.join('; ');
-  return { report, line: verificationLine(plan, url) };
-}
-
-/**
- * Put `line` in the PR body, or take the old one out for null. Writes nothing when the body
- * already reads that way, and answers with a warning when the edit was refused.
- * @param {string} cwd @param {{owner: string, repo: string} | null} slug
- * @param {number} number @param {string} body @param {string | null} line
- * @returns {string | undefined}
- */
-function setLine(cwd, slug, number, body, line) {
-  const next = withLine(body, line);
-  if (next === body) return undefined;
-  const { result } = ghWrite(cwd, ['pr', 'edit', String(number), '--body', next], {
-    restFallback: slug
-      ? restCall(cwd, 'PATCH', `repos/${slug.owner}/${slug.repo}/pulls/${number}`, { body: next })
-      : undefined,
-  });
-  return result.ok ? undefined : 'could not update the verification line in the PR body';
+  return { report, line: verificationLine(plan, url, published.position) };
 }
 
 /**

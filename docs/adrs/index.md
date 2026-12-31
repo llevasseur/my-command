@@ -48,4 +48,5 @@ Add one with `okq new adr "<title>"`.
 | The http tier publishes screenshots of its recorded exchanges, under its own label | [0035-the-http-tier-publishes-rendered-exchange-evidence.md](0035-the-http-tier-publishes-rendered-exchange-evidence.md) |
 | Copilot CLI skills are patched from the Codex skills at install time | [0036-copilot-skills-are-patched-from-the-codex-skills-at-install-time.md](0036-copilot-skills-are-patched-from-the-codex-skills-at-install-time.md) |
 | Verification evidence is a pull request artifact, with the screenshot comment as the fallback | [0037-verification-evidence-is-a-pull-request-artifact.md](0037-verification-evidence-is-a-pull-request-artifact.md) |
+| The verification artifact follows the pull request head, and its text names the verified commit | [0038-the-verification-artifact-follows-the-pull-request-head.md](0038-the-verification-artifact-follows-the-pull-request-head.md) |
 <!-- okq:index:end -->

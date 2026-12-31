@@ -20,6 +20,7 @@ import * as commit from './verbs/commit.mjs';
 import * as concepts from './verbs/concepts.mjs';
 import * as deployCheck from './verbs/deploy-check.mjs';
 import * as doctor from './verbs/doctor.mjs';
+import * as evidence from './verbs/evidence.mjs';
 import * as identity from './verbs/identity.mjs';
 import * as jevRecord from './verbs/jev-record.mjs';
 import * as judge from './verbs/judge.mjs';
@@ -66,6 +67,7 @@ const VERBS = {
   commit,
   pr,
   prs,
+  evidence,
   worktree,
   workflow,
   sandbox,

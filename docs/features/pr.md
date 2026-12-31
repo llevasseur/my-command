@@ -130,21 +130,31 @@ Artifacts tab, through GitHub's `gh pr-artifact` extension
   T3 Code. It may refuse a video that is too large for the plan. The document then says so,
   and `recording` reads `failed`.
 
-**The version is tied to the commit that was verified**, which `shots record` writes into
-`verdict.json` as `commit`, not to the PR head. `/clean` often commits after `/verify`, so the
-two differ. GitHub's own list of artifacts then leaves this one out by default, because that
-list shows only versions for the current head. The link in the PR body still opens it. When the
-checkout had uncommitted or untracked files, the document, the body line and `dirty` all say so.
+**It is attached to the PR's head, and it names the commit that was verified**
+([ADR 0038](../adrs/0038-the-verification-artifact-follows-the-pull-request-head.md)). GitHub and
+T3 Code list only the head's artifacts, so evidence left on an older commit looks missing. `pr`
+reads the head from GitHub, not from the checkout. The verified commit is the one `shots record`
+wrote into `verdict.json`. When the head is later, the document and the PR body line both say so,
+for example "verified at commit a3c3b1a, 2 commits before the head (cb233eb)". The sentence names
+the head it counted to, so it is still true after another push. When the checkout had uncommitted
+or untracked files, the document, the body line and `dirty` all say so.
+
+**A later push moves it.** `pr` moves the artifact for its own pushes. After any other push, and
+before each merge, the commands run `my-command-tools evidence <pr>`. It changes the commit and
+that one sentence in a single edit, keeps the uploaded images, and writes nothing when the
+artifact is on the head already. A failed move is a warning. It never blocks a push, a PR or a
+merge, and it never posts the evidence again as a comment.
 
 **A re-run adds a version under the same name.** GitHub's version history keeps the earlier
 runs, so this path has no "Earlier captures" link and deletes nothing. A digest hidden in the
-document covers its words and its files. A re-run with the same digest publishes nothing, and
-`status` reads `unchanged`. Each publish carries only the newest run. `leftOut` names every
+document covers its words and its files. A re-run with the same digest uploads nothing.
+`status` reads `moved` when the artifact went to a new head, and `unchanged` when it was there. Each publish carries only the newest run. `leftOut` names every
 recorded run whose images are in no version and in no comment still on the PR.
 
 **The PR body ends with one `**Verification:**` line**: the verdict, tier, rounds and commit,
 then the link. The Artifacts tab is a preview each user turns on, and for anyone who has not,
-the link opens the plain PR page. So the line states the outcome itself. A re-run replaces it,
+the link opens the plain PR page. So the line states the outcome itself, and ends with what to do
+if that happens. That hint is on every PR and is not the result of a check. A re-run replaces it,
 and an update with nothing to publish carries it over.
 
 **The screenshot comment is the fallback.** `pr` posts it when the extension is missing, the

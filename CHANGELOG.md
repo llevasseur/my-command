@@ -5,6 +5,13 @@ All notable changes to MyCommand are recorded here. The format follows
 versions — the plugin publishes continuously and installed copies track the
 latest commit (SHA-based versioning), so changes are grouped by date.
 
+## 2026-12-31
+
+### Fixed
+
+- **`/verify`'s evidence no longer disappears from a PR when more commits land.** GitHub and T3 Code list only the artifacts on a PR's newest commit, so a `/clean` commit, a review fix or a `/mc` merge hid them. `/pr`, `/mc` and every command that merges now move the `verification` artifact to the newest commit without uploading the images again. The document and the PR's Verification line still name the commit that was verified, and say how many commits before the newest one it is. See [pr](docs/features/pr.md#the-evidence-is-a-pull-request-artifact).
+- **The Verification line's note about GitHub's artifacts preview reads as a hint.** It now tells you to turn the preview on if the link only opens the PR page. It used to look like a check had found something missing.
+
 ## 2026-12-30
 
 ### Added

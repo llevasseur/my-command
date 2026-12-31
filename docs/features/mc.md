@@ -28,6 +28,9 @@ Preconditions come from the toolkit's `state` verb — repo check, starting bran
 default branch, and the clean-tree check in one call. Then for each in-scope branch:
 resolve its base, merge `origin/<base>`, resolve conflicts (regenerating generated
 indexes where a resolver script exists), sanity-check with `verify`, and push the result.
+Last, `my-command-tools evidence <branch>` attaches the PR's
+[`verification` artifact](pr.md#the-evidence-is-a-pull-request-artifact) to the new head. A
+failure there is a warning in the summary.
 
 ### The base is per branch, read from its PR
 

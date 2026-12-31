@@ -31,7 +31,8 @@ Parse `--target <PR-number-or-branch>`, `--here`, `--worktree <path>`, `--defer-
      session merely entered is not owned by the session worktree tool; step back
      out, then remove it through the repository helper from outside the worktree,
      which re-verifies the branch reached origin — push rather than forcing if it
-     refuses. If another live session still holds it, stop and report the path as
+     refuses, then run `my-command-tools evidence <branch>` so the pull request's
+     evidence stays on its head. If another live session still holds it, stop and report the path as
      left in place.
 5. Report what was applied, every rejected finding with its reason, and the reviewer’s actual inherited model, feedback agent models and gaps, and the final
    PR state in a text-only outcome.

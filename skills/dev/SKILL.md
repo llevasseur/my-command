@@ -315,7 +315,10 @@ Never reach for an administrator override, a raw API call standing in for the
 merge, or a re-run under a different token. Never merge a red pull request and
 never force-push. Merge only on a passing full run that covers the exact commit:
 green checks that run the repository's tests, or a full local
-`my-command-tools verify` where it has none. Delete a merged branch as its own step rather than as a flag on
+`my-command-tools verify` where it has none. After the last push and before the
+merge, run `my-command-tools evidence <number>` once: it attaches the PR's
+`verification` artifact to the head commit, uploads nothing, and exits 0. A
+`warning` from it goes in the report and never holds up the merge. Delete a merged branch as its own step rather than as a flag on
 the merge, and address a worktree by passing its path as a flag rather than by
 changing directory into it. A refusal that comes from the harness rather than from
 the forge is final: surface it and carry on with the rest of the run.
