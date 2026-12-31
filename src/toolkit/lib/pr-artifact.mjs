@@ -658,12 +658,13 @@ export function setBody(cwd, slug, number, body, next) {
  * @returns {HeadReport}
  */
 export function followHead(cwd, slug, pr) {
+  // `pr` takes the line out when a comment replaces the evidence, and the artifact left behind
+  // then holds an older run. Moving that one would put a stale verdict on the head.
+  const linked = Number(lineIn(pr.body)?.match(/\/artifacts\/(\d+)\)/)?.[1]);
+  if (!linked) return { status: 'none', reason: `the PR body links no ${ARTIFACT_NAME} artifact` };
   const { found, error } = findArtifacts(cwd, slug, pr.number);
   if (error) return { status: 'failed', warning: `could not list the PR's artifacts: ${error}` };
-  // One marked document per publisher can stand under the name. The body links the one that counts.
-  const ours = found.filter((entry) => MARKER_RE.test(entry.body));
-  const linked = Number(lineIn(pr.body)?.match(/\/artifacts\/(\d+)\)/)?.[1]);
-  const artifact = ours.find((entry) => entry.number === linked) ?? ours[ours.length - 1];
+  const artifact = found.find((entry) => entry.number === linked && MARKER_RE.test(entry.body));
   if (!artifact) return { status: 'none', reason: `the PR has no ${ARTIFACT_NAME} artifact` };
   const verified = artifact.body.match(VERIFIED_ROW)?.[1];
   if (!verified) return { status: 'failed', warning: `the ${ARTIFACT_NAME} artifact names no verified commit` };

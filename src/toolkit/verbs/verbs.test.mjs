@@ -3696,12 +3696,55 @@ test('pr moves the artifact the body links when it has no evidence of its own to
   }
 });
 
+test('evidence leaves an artifact alone once a comment has replaced it', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, calls, versions, setView, setArtifacts, restore } = repo;
+  try {
+    const verified = withEvidence(repo);
+    captured(dir, 'playwright', ['home.png'], { verdict: 'red' });
+    setArtifacts({ artifacts: true, artifactFails: true });
+    assert.equal(shotsOf(runPr(dir)).via, 'comment');
+    const body =
+      calls()
+        .split(/^pr edit .*--body /m)
+        .pop() ?? '';
+    assert.doesNotMatch(body, /Verification:/);
+
+    setView(openPr({ body: '- wrote notes' }));
+    setArtifacts({ artifacts: true });
+    pushLater(repo);
+    assert.equal(follow(dir).status, 'none');
+    assert.deepEqual(
+      versions().map((version) => version.commit),
+      [verified],
+    );
+  } finally {
+    restore();
+  }
+});
+
+test('evidence does not take a PR number from another repository\u2019s URL', () => {
+  const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
+  const { dir, versions, restore } = repo;
+  try {
+    withEvidence(repo);
+    pushLater(repo);
+    const r = evidenceVerb(ctx(dir, ['https://github.com/other/repo/pull/9']));
+    assert.equal(r.status, 'none');
+    assert.match(String(r.reason), /the PR is in other\/repo/);
+    assert.equal(versions().length, 1);
+  } finally {
+    restore();
+  }
+});
+
 test('evidence has nothing to move without an artifact or an open PR', () => {
   const repo = repoWithFakeGh(openPr({ body: '' }), { artifacts: true });
   const { dir, calls, setView, restore } = repo;
   try {
     withNotes(repo);
-    assert.deepEqual(follow(dir), { status: 'none', reason: 'the PR has no verification artifact' });
+    const none = { status: 'none', reason: 'the PR body links no verification artifact' };
+    assert.deepEqual(follow(dir), none);
     setView(openPr({ body: '', state: 'MERGED' }));
     assert.deepEqual(follow(dir), { status: 'none', reason: 'the PR is merged' });
     assert.doesNotMatch(calls(), /^pr-artifact |^pr edit /m);

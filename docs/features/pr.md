@@ -142,7 +142,8 @@ or untracked files, the document, the body line and `dirty` all say so.
 **A later push moves it.** `pr` moves the artifact for its own pushes. After any other push, and
 before each merge, the commands run `my-command-tools evidence <pr>`. It changes the commit and
 that one sentence in a single edit, keeps the uploaded images, and writes nothing when the
-artifact is on the head already. A failed move is a warning. It never blocks a push, a PR or a
+artifact is on the head already. It moves only the artifact the body line links, so evidence that a
+fallback comment has replaced stays where it was. A failed move is a warning. It never blocks a push, a PR or a
 merge, and it never posts the evidence again as a comment.
 
 **A re-run adds a version under the same name.** GitHub's version history keeps the earlier

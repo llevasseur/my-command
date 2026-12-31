@@ -257,7 +257,7 @@ steps as written, in the current checkout.
    **TARGET mode:** nothing to return to — `HEAD` never moved. Instead, tear the worktree
    down: `my-command-tools worktree end --branch <branch>`, run from outside `<path>`. The
    verb re-verifies that `HEAD` reached origin before removing, so a refusal means the merge
-   commit is not pushed — push it rather than passing `--force`. Tear down on **every** exit
+   commit is not pushed — push it and repeat step 8 above rather than passing `--force`. Tear down on **every** exit
    path, including the unresolved-conflict one: after `git merge --abort` the worktree holds
    nothing this run authored, just a clean checkout of `<branch>`. If removal refuses there —
    `<branch>` carried unpushed commits before this run — that is the user's work, not yours

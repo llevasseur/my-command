@@ -10,8 +10,9 @@ import { repoRoot } from '../lib/repo.mjs';
 export const usage = `evidence [<pr>]
 
 Attach the PR's \`verification\` artifact to the PR's current head commit, so GitHub still lists
-it after later commits. <pr> is a number, branch or URL, and defaults to the current branch's PR.
-Run it after a push \`pr\` did not make, and before a merge.
+it after later commits. <pr> is a number, branch or URL in this checkout's repository, and defaults
+to the current branch's PR. Run it after a push \`pr\` did not make, and before a merge. It moves
+only the artifact the PR body's Verification line links.
 
 It uploads nothing and reads the head from GitHub. The verified commit stays named: the document
 and the PR body's Verification line say which commit that is, and how far before the head.
@@ -27,6 +28,10 @@ export function run(ctx) {
   const target = ctx.positionals[0];
   const slug = originSlug(cwd);
   if (!slug) return { status: 'none', reason: 'the origin remote names no GitHub repository' };
+  const named = target?.match(/^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/)?.[1];
+  if (named && named.toLowerCase() !== `${slug.owner}/${slug.repo}`.toLowerCase()) {
+    return { status: 'none', reason: `the PR is in ${named}, and this checkout is ${slug.owner}/${slug.repo}` };
+  }
 
   const args = ['pr', 'view', ...(target ? [target] : []), '--json', 'number,url,state,body'];
   const r = exec('gh', args, { cwd });

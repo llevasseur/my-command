@@ -59,6 +59,8 @@ this revision" and can take it to mean that nothing was verified.
   copy can lag the ref just after a push.
 - **`evidence` reads only GitHub.** The verified commit comes from the document, so it works from any
   checkout and after the screenshots have aged out.
+- **Only the artifact the PR body links is moved.** `pr` takes the line out when a fallback comment
+  replaces the evidence. The artifact left behind holds an older verdict, so it stays off the head.
 - **When the head cannot be read, a new artifact goes on the verified commit** with a warning, and
   the next `pr` or `evidence` moves it.
 

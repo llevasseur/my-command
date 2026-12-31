@@ -31,5 +31,6 @@ down with the repository helper from outside that path.
 ## Teardown is refused
 
 The helper re-verifies that the branch reached origin before removing the
-worktree, and refuses if it has not. Push first, then run it again. Never force
-it.
+worktree, and refuses if it has not. Push first, run
+`my-command-tools evidence <branch>` so the pull request's evidence stays on its
+newest commit, then run it again. Never force it.
