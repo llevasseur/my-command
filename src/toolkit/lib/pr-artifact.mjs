@@ -5,15 +5,13 @@
 // which uploads each `--attach` file and rewrites the body's reference to it. The screenshot
 // comment in `shots.mjs` is the fallback. ADR 0037 and ADR 0038 carry the reasoning.
 //
-// GitHub's default list hides an artifact whose commit is not the PR head. So the artifact is
-// attached to the head, and `evidence` moves it there after a later push. The commit that was
-// verified is a separate fact, and the document and the PR body line state it in words: which
-// commit, and where it stands from a head they name by id, so the sentence is still true once
-// that head is an old one. A move rewrites that sentence and keeps the uploaded files' URLs.
+// GitHub's default list hides an artifact whose commit is not the PR head, so the artifact is
+// attached to the head and `evidence` moves it after a later push. The document and the PR body
+// line name the verified commit and where it stands from a head they name by id, so the sentence
+// stays true once that head is old. A move rewrites that sentence and keeps the files' URLs.
 //
-// Two more facts about the API were measured rather than documented. It accepts any commit id.
-// And every upload mints a new URL, so an unchanged run is recognised by a digest in the
-// document, never by comparing bodies.
+// Measured, not documented: the API accepts any commit id, and every upload mints a new URL, so
+// an unchanged run is recognised by a digest in the document, never by comparing bodies.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
